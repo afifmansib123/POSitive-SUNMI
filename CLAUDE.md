@@ -76,10 +76,28 @@ after the code, from the code:
   is added to the app's `devDependencies` at React Native's version.
 - The local database (`src/db.ts`) holds two kinds of table. COPIES of the backend's data are
   written only by `src/sync.ts` and never edited; a cursor is saved in the same transaction as
-  the rows it belongs to. (What the terminal makes itself comes in chapter 12.)
+  the rows it belongs to. What the terminal makes itself: see below.
 - Nothing that happens at a scan may wait for the network: lookups and pricing read the local
   database, synchronously.
 - Never commit `android/local.properties`, build output or a release keystore. (`debug.keystore` is the public one every React Native project carries.)
+
+### What the terminal makes (chapter 12)
+
+- The local database has two kinds of table. Copies (catalogue, settings, stock levels): written
+  only by `sync.ts`. `documents` and `counters`: what this terminal made. A `documents` row is
+  never deleted and never edited except `state`, `answer`, `sent_at` and `printed`.
+- A document is made in `terminal.ts`, through `store()`: the row holds the request itself
+  (`path`, `body`). Whatever must change with it (its number's counter, the shift id in `meta`)
+  goes into the same `executeBatch`. Never raise a counter in a statement of its own.
+- A stored sale is a paid sale: its body says `offline: true`, whatever the connection.
+- Nothing `await`s between reading a counter and `store()`.
+- Order: stored, then printed, then `markPrinted`. Never print first.
+- Only `outbox.ts` sends documents: in `seq` order, one at a time. An answer either stores
+  (`sent`), refuses for good (`refused`, kept) or means wait (the `WAIT` list: stop, try again).
+  A document that others depend on must never be set aside: its refusals belong in `WAIT`.
+- Counters never go down. At sign-in they are raised to the backend's last number (TAX-14).
+- Number formats come from `@positive/documents`, on both sides.
+- Do not save source files while a run on the device is in progress: the development build reloads.
 
 ## Pricing
 

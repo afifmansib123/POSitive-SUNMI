@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@op-engineering/op-sqlite": "^19.0.6",
+    "@positive/documents": "workspace:*",
     "@positive/error-codes": "workspace:*",
     "@positive/pricing": "workspace:*",
     "@react-native/new-app-screen": "0.88.1",

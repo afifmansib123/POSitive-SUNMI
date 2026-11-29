@@ -10,4 +10,5 @@ export const DEV = {
   password: 'owner-password',
   shopCode: 'DH01',
   terminalSerial: 'TEST-D3PRO-0001',
+  cashierPin: '2222',
 };

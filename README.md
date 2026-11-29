@@ -11,8 +11,9 @@ Retail point of sale for Bangladesh, on Sunmi devices. One cloud backend, an And
 | `docs/requirements/` | Product Requirements (the one document that governs scope) and the Feature List |
 | `docs/chapters/` | One document per chapter: what was built, every command, versions, alternatives rejected |
 | `apps/backend` | The backend (NestJS, Postgres) |
-| `apps/pos` | The Android POS app (React Native): a local copy of the catalogue, sync, lookup and pricing on the device. A development screen only, so far |
+| `apps/pos` | The Android POS app (React Native): a local copy of the catalogue, sync, lookup and pricing on the device; shifts and sales made and numbered on the terminal, and uploaded by a queue. A development screen only, so far |
 | `packages/error-codes` | Error codes and their English and Bangla messages, shared by all apps |
+| `packages/documents` | Invoice and credit note numbers: the format and the fiscal year. The terminal issues them, the backend checks them |
 | `packages/pricing` | The pricing engine: prices, promotions, discounts and VAT of a cart, plus cash rounding and fee arithmetic. Runs on the terminal and on the backend |
 
 ## Run it

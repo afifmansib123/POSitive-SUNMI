@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 11 (the terminal's own catalogue), tag `ch11`.
-- **Tests:** backend as in chapter 9: 173 end-to-end tests, 18 unit tests, 79 tests in `packages/pricing`. The app's proofs are lines the device printed, pasted into its chapter documents: golden cases 12 of 12; first sync of 83,359 rows in 20 s; 200 offline scans at a median of 12 to 15 ms (Sunmi V2s).
-- **Built so far:** the whole backend of the pilot's first shop, and `apps/pos`: a React Native app with a local SQLite copy of the catalogue, sync down by cursor, lookup by barcode and name, and pricing from local data. It only has a development screen. Nothing is made on the terminal yet (no shifts, no sales), no web app.
+- **Last finished:** Chapter 12 (what the terminal makes, and getting it to the backend), tag `ch12`.
+- **Tests:** backend as in chapter 9: 173 end-to-end tests, 18 unit tests, 79 tests in `packages/pricing`. The app's proofs are lines the device printed, pasted into its chapter documents: golden cases 12 of 12; first sync of 83,359 rows in 20 s; 200 offline scans at a median of 12 to 15 ms; gate G3, first reading: 1,500 sales made with no backend through 20 kills, uploaded in 249 s through two cuts, every one at the backend once, no number missing or repeated, none flagged (Sunmi V2s).
+- **Built so far:** the whole backend of the pilot's first shop, and `apps/pos`: a React Native app with a local SQLite copy of the catalogue, sync down by cursor, lookup by barcode and name, pricing from local data, shifts and cash sales made and numbered on the terminal, and an upload queue. It only has a development screen. No printing, no staff on the terminal, no web app.
 - **From chapter 10 on, the owner's Mac is where the work happens** (it has the Android SDK and the device on USB). The build machine in the cloud holds no newer copy.
 - **On the owner's Mac** a Claude session with a terminal there can pull, install, migrate and test by itself; the owner only pushes.
 
@@ -65,8 +65,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 9 | Reports and the VAT report | done |
 | 10 | POS app: the app in the workspace; the shared engine proven on a Sunmi device | done |
 | 11 | POS app: local database and sync down; gate G1 (scan speed), first reading on a V2s | done |
-| 12 | POS app: documents made on the terminal, number counters, upload queue; gate G3 (offline storage and sync) | next |
-| 13 | POS app: Sunmi hardware (printer, scanner, drawer, display, scale); gate G2 (Bangla printing) | planned |
+| 12 | POS app: documents made on the terminal, number counters, upload queue; gate G3 (offline storage and sync), first reading on a V2s | done |
+| 13 | POS app: Sunmi hardware (printer, scanner, drawer, display, scale); gate G2 (Bangla printing) | next |
 | 14 | POS selling screen, cash sale end to end, printing | planned |
 | 15 | Offline queue and slow connection | planned |
 | 16 | Back office web: foundation, products, opening data import | planned |
@@ -81,18 +81,24 @@ Backend first, then the Android app, then the web. The order may change; scope m
 
 On 2026-11-30 the app's foundation was split from one chapter into four (10 to 13), and every later chapter moved up by three. Chapter documents 1 to 9 name later chapters by their old numbers: add three to any number above 10 you read there.
 
-## Next: chapter 12, what the terminal makes, and getting it to the backend
+## Next: chapter 13, the Sunmi hardware
 
-Read the Product Requirements: section 12.1 gate G3, OFF-01, OFF-04 to OFF-07, OFF-16, TAX-05, TAX-14, and section 10's first paragraph ("offline is not a separate mode"). Read `docs/chapters/chapter-05-sales.md` (the backend side of everything this chapter sends) and `apps/backend/scripts/sell-demo.ts`, which is this chapter in miniature against an in-memory map.
+Read the Product Requirements: section 12.1 gate G2, and the requirements on printing, the scanner, the drawer, the customer display and the scale (search for POS-025, POS-030 and "ESC/POS"). Read `docs/chapters/chapter-12-terminal-documents.md`, step 12.3: `markPrinted` is where the printer joins.
 
 Scope:
 
-- **Staff on the terminal** (OFF-03): employees, their PIN check and permissions must work with no connection. The backend has no feed for staff yet; add one (what a terminal may hold of a PIN is a design question: the backend stores an HMAC with a server-side pepper, which a terminal must not receive. Decide, with the owner if needed, and say why).
-- **Local tables for what the terminal makes**: shifts, cash movements, sales with lines and payments, refunds, voids; each row written before anything is printed or shown as done (OFF-04).
-- **The two counters** (invoice, credit note): one row each, raised in the same transaction that stores the document, never reused; continued from `GET /v1/sales/sequences` and `/refunds/sequences` on a reinstalled terminal (TAX-14). Move the number helpers from `apps/backend/src/v1/sales/sale/invoice-number.ts` into a shared package first.
-- **Making a sale on the terminal**: price with `priceLocally`, check itself with `verifyResult`, take the number, store, mark for upload. No screen yet; a development button that makes a basket.
-- **The upload queue**: in order (shift before its sales, sale before its refund), each by `PUT` with its own id, `offline: true` when it was not sent at the moment it was made; what the backend refuses for order (`SHIFT_NOT_FOUND`, `SALE_NOT_FOUND`) is retried, what it stores flagged is kept as stored; nothing is deleted locally until the backend has answered for it.
-- **Gate G3, a first reading**: 1,500 sales with no connection; the app killed 20 times, some of them between "paid" and "printed"; then reconnect and cut the connection twice during the upload. Passes when no sale is lost, no number repeated or skipped, every sale reaches the backend exactly once, the upload finishes within 10 minutes, and `GET /v1/reports/attention` shows no flag that says the two engines disagreed. Power cuts need a hand on the device: the owner pulls the battery or holds the power button; `adb shell am force-stop` and `adb shell reboot` do the rest.
+- **A native module** (Kotlin, in `apps/pos/android`) with one TypeScript face, so nothing else in the app knows which device it runs on: `print(receipt)`, `openDrawer()`, `onScan(listener)`, `showOnCustomerDisplay(...)`, `readScale()`. Behind it: Sunmi's printer service for the built-in printer, and plain ESC/POS for a generic printer.
+- **The receipt as data** (lines of text, columns, a QR code, a cut), made by a function in a shared package from a stored sale, and turned into printer commands by the module. The same data must print on 58 mm and 80 mm.
+- **Bangla on paper** (gate G2): conjuncts and vowel signs must come out right. Find out by printing whether the printer's own text mode can do it; if not, the receipt is drawn as an image on the device and printed as a bitmap. Measure the time per receipt.
+- **The scanner**: the built-in one on a handheld (Sunmi sends scans as a broadcast), and a USB or Bluetooth gun on the counter (it types like a keyboard). Both end in the lookup of chapter 11.
+- **Stored, then printed, then marked** (chapter 12): print sales and kill between the steps; a restart must offer the reprint.
+- **Gate G2, a first reading on the V2s** (58 mm): a receipt with Bangla product names, the VAT lines and the invoice number, read by a person who reads Bangla (the owner).
+- What the V2s cannot show waits for the hardware: 80 mm, the drawer, the customer display, the gun, the generic printer, the scale. Write the module's face for all of them now; mark what has not met its device.
+
+## Open questions for the owner
+
+- **Staff and PINs on the terminal (OFF-03).** A cashier's PIN must be checked with no connection. The backend stores a PIN as an HMAC with a secret pepper that must never reach a terminal. Proposal, to be confirmed: the backend sends each terminal, for each employee of its shop, a slow salted hash of the PIN (a salt per terminal) next to name, role and permissions. A stolen terminal then gives up four-digit PINs to anyone patient, which no scheme can prevent for a four-digit secret checked offline; what limits the harm is that a PIN is only worth something at a bound terminal inside the shop, and that a manager can change PINs and unbind a terminal. The alternative, PINs checked only online, breaks OFF-03. To be built in chapter 14, with the sign-in screen.
+- **Gate G3 on real power cuts.** Five times during a run of sales: hold the power button until the device is off (or pull the battery where it comes out). Needs the owner's hand and a build that starts without the computer.
 
 ## Decisions already made
 
@@ -113,12 +119,13 @@ Scope:
 | A payment provider is one class behind the `PaymentProvider` interface; a test provider stands in until the owner names the real ones | Requirements section 8. See `docs/chapters/chapter-06-payments.md` |
 | Credit note numbers are the terminal's sequence marked CN (`DH01-T1-2627-CN000012`); a void is an issued number reported as not used | Agreed with the owner. See `docs/chapters/chapter-07-refunds.md` |
 | Cash rounding is recorded on the cash payment and never changes the sale | The invoice and its VAT stay exact; a mixed payment rounds only its cash part |
+| What the terminal makes is one row per document, holding the request itself; a number's counter is raised in the transaction that stores its document; the queue sends in the order of making and stops on an answer that means wait | See `docs/chapters/chapter-12-terminal-documents.md` |
 | Sales, shifts and cash movements carry ids made on the terminal and arrive by `PUT` | The id is the duplicate-protection key, and offline records need an id before the backend exists for them |
 
 ## Only the owner can do these
 
 - **Play Protect on the development device.** Every new build makes the device ask "Send app for a security check?", and `adb install` waits for the answer. So far it was answered "Don't send" each time by a tap sent over `adb`. The owner may switch the question off for installs over USB (`adb shell settings put global verifier_verify_adb_installs 0`); it is his device and his decision.
-- Hardware. On the desk now: a Sunmi V2s (handheld, 58 mm printer, Android 11), good for chapters 11 to 13 as a first reading. Still needed: a **Sunmi V3** (the launch handheld: G1, G2 and G3 must be repeated on it to count); a **Sunmi D3 PRO** with its customer display (the launch counter terminal: all three gates, 80 mm printing, the second screen); a **cash drawer** on the D3 PRO's drawer port; a **barcode scanner gun** (USB or Bluetooth) for the counter; **one generic ESC/POS printer** (gate G2 names one); the shop's **scale** and one of its **label-scale barcodes** (POS-025, POS-030), which can wait until chapter 14.
+- Hardware. On the desk now: a Sunmi V2s (handheld, 58 mm printer, Android 11), good for chapters 11 to 13 as a first reading (in chapter 13: its own printer and scanner only). Still needed: a **Sunmi V3** (the launch handheld: G1, G2 and G3 must be repeated on it to count); a **Sunmi D3 PRO** with its customer display (the launch counter terminal: all three gates, 80 mm printing, the second screen); a **cash drawer** on the D3 PRO's drawer port; a **barcode scanner gun** (USB or Bluetooth) for the counter; **one generic ESC/POS printer** (gate G2 names one); the shop's **scale** and one of its **label-scale barcodes** (POS-025, POS-030), which can wait until chapter 14.
 - Naming the Bangla QR provider and the card acquirer; getting their sandboxes.
 - The VAT consultant's answers: the shop's VAT regime, per-terminal invoice sequences, buyer details added later, supplementary duty.
 - Confirming that customers and store credit are shared between the two shops.
@@ -142,3 +149,4 @@ Scope:
 | 2026-11-30 | ch10 | The POS app created (bare React Native 0.88.1) and the pricing engine's golden cases replayed on a Sunmi V2s: 12 of 12, in 77 ms, on Hermes. The app's foundation was split into four chapters; later chapters moved up by three. |
 | 2026-11-30 | ch11 | The app's local catalogue and sync down. On a Sunmi V2s: 83,359 rows in 20 s; a killed first load resumes; 200 offline scans at a median of 12 to 15 ms against a limit of 500 (gate G1, first reading; to be repeated on a V3 and a D3 PRO). |
 | 2026-11-30 | ch08 fix | The product, not a test: `GET /v1/stock/levels` paged by time alone, so when more levels than one page had changed in the same instant, every page began with the same rows and a terminal fetching them never finished. A full page is now continued by a cursor (timestamp to the microsecond, and variant id). Found by the app's first sync against 26,668 levels written in one statement. |
+| 2026-11-30 | ch12 | Shifts and cash sales made on the terminal, its invoice counter, the upload queue; the number helpers moved to `packages/documents`. Gate G3, first reading on a Sunmi V2s: passed, with the limits written in the chapter (process kills, not power cuts; a stopped backend, not a weak network). Found and fixed by the first run: a refused shift made every sale wait for ever, and a cleared terminal numbered from 1 again (TAX-14). Staff on the terminal moved to chapter 14, with a question for the owner. The development database still holds the first run's 15 sales flagged `invoice_repeat`. |

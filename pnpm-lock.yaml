@@ -203,6 +203,9 @@ importers:
       '@nestjs/platform-express':
         specifier: ^12.0.1
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@12.6.3)(rxjs@7.8.2)(supports-color@7.2.0)
+      '@positive/documents':
+        specifier: workspace:*
+        version: link:../../packages/documents
       '@positive/error-codes':
         specifier: workspace:*
         version: link:../../packages/error-codes
@@ -211,7 +214,7 @@ importers:
         version: link:../../packages/pricing
       drizzle-orm:
         specifier: 0.45.4
-        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+        version: 0.45.4(@op-engineering/op-sqlite@19.0.6(react-native@0.88.1(@babel/core@7.29.16(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@6.0.3))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0))(@types/pg@8.23.1)(pg@8.23.1)
       mqtt:
         specifier: 5.16.1
         version: 5.16.1(supports-color@7.2.0)
@@ -291,6 +294,9 @@ importers:
       '@op-engineering/op-sqlite':
         specifier: ^19.0.6
         version: 19.0.6(react-native@0.88.1(@babel/core@7.29.16(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@6.0.3))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)
+      '@positive/documents':
+        specifier: workspace:*
+        version: link:../../packages/documents
       '@positive/error-codes':
         specifier: workspace:*
         version: link:../../packages/error-codes
@@ -342,6 +348,12 @@ importers:
         version: 19.3.3
       typescript:
         specifier: ^6.0.3
+        version: 6.0.3
+
+  packages/documents:
+    devDependencies:
+      typescript:
+        specifier: 6.0.3
         version: 6.0.3
 
   packages/error-codes:
@@ -6394,8 +6406,9 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.15
 
-  drizzle-orm@0.45.4(@types/pg@8.23.1)(pg@8.23.1):
+  drizzle-orm@0.45.4(@op-engineering/op-sqlite@19.0.6(react-native@0.88.1(@babel/core@7.29.16(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@6.0.3))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0))(@types/pg@8.23.1)(pg@8.23.1):
     optionalDependencies:
+      '@op-engineering/op-sqlite': 19.0.6(react-native@0.88.1(@babel/core@7.29.16(supports-color@7.2.0))(@react-native-community/cli@20.2.0(supports-color@7.2.0)(typescript@6.0.3))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@7.2.0))(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)
       '@types/pg': 8.23.1
       pg: 8.23.1
 

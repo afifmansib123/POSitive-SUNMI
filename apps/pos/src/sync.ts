@@ -65,14 +65,18 @@ export async function syncSettings() {
 
 export async function syncStock() {
   let total = 0;
+  let cursor: string | null = null;
+  const since = meta('stockSince');
   for (;;) {
-    const since = meta('stockSince');
-    const page = await api<{ levels: { variantId: string; quantity: number; soldOut: boolean }[]; since: string; more: boolean }>(`/stock/levels${since ? `?since=${encodeURIComponent(since)}` : ''}`);
+    const query = [since ? `since=${encodeURIComponent(since)}` : '', cursor ? `cursor=${encodeURIComponent(cursor)}` : ''].filter(Boolean).join('&');
+    const page: { levels: { variantId: string; quantity: number; soldOut: boolean }[]; since: string | null; more: boolean; cursor: string | null } = await api(`/stock/levels${query ? `?${query}` : ''}`);
     await db.executeBatch([
       ...page.levels.map((l): Command => ['insert or replace into stock_levels values (?, ?, ?)', [l.variantId, l.quantity, bool(l.soldOut)]]),
-      ['insert or replace into meta (key, value) values (?, ?)', ['stockSince', page.since]],
+      // `since` moves on only when the last page has been written: killed before that, the next run asks from the old one again.
+      ...(page.more ? [] : [['insert or replace into meta (key, value) values (?, ?)', ['stockSince', page.since!]] as Command]),
     ]);
     total += page.levels.length;
     if (!page.more) return total;
+    cursor = page.cursor;
   }
 }

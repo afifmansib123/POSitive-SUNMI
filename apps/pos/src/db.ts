@@ -23,6 +23,18 @@ const SCHEMA = [
   `create table if not exists payment_methods (id text primary key, type text not null, name text not null, name_bn text, enabled integer not null,
      sort_order integer not null, fee_rate integer not null, requires_reference integer not null)`,
   `create table if not exists stock_levels (variant_id text primary key, quantity integer not null, sold_out integer not null)`,
+  // ---- From here on: NOT copies. These two tables hold what this terminal itself made. ----
+  // Every document the terminal makes (a shift, a sale, a refund...) is one row: the request the
+  // backend will get, word for word, and whether it got it. `seq` is the order they were made in,
+  // which is the order they must be sent in. A row is never deleted and never edited, except
+  // for its state.
+  `create table if not exists documents (
+     seq integer primary key autoincrement, id text not null unique, kind text not null, path text not null, body text not null,
+     number text, made_at text not null, printed integer not null default 0,
+     state text not null default 'pending', answer text, sent_at text)`,
+  `create index if not exists documents_state on documents (state, seq)`,
+  // The terminal's own number sequences (TAX-05): the last serial it issued, per kind and fiscal year.
+  `create table if not exists counters (kind text not null, fiscal_year text not null, value integer not null, primary key (kind, fiscal_year))`,
   // The indexes are what gate G1 is about: a scan must find its line among 30,000 barcodes at once.
   `create unique index if not exists barcodes_code on barcodes (code)`,
   `create index if not exists variants_product on variants (product_id)`,

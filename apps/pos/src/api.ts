@@ -1,5 +1,6 @@
 import { DEV } from './config';
-import { meta, db } from './db';
+import { fiscalYearOf } from '@positive/documents';
+import { db, meta, one } from './db';
 
 // Every call to the backend goes through here. An answer is the envelope of chapter 2:
 // { ok: true, data } or { ok: false, error, message }.
@@ -30,6 +31,31 @@ export async function signIn() {
   await db.executeBatch([
     ['insert or replace into meta (key, value) values (?, ?)', ['token', data.token]],
     ['insert or replace into meta (key, value) values (?, ?)', ['shopId', shop.id]],
+    ['insert or replace into meta (key, value) values (?, ?)', ['shopCode', shop.code]],
+  ]);
+  // Who this terminal is, and who is at it. A real terminal learns both when a manager binds it
+  // and a cashier types a PIN (chapter 14); for now: the seeded terminal and the seeded cashier.
+  const terminal = (await api<{ serial: string; code: string }[]>('/terminals')).find((t) => t.serial === DEV.terminalSerial);
+  const who = await api<{ employee: { id: string } }>('/pin/check', { method: 'POST', body: { pin: DEV.cashierPin } });
+  // If the backend knows an open shift of this terminal and we know none, it is ours from before
+  // (a reinstall, cleared data): carry on in it. Opening a second one would be refused, and every
+  // sale made in it would wait behind that refusal.
+  // TAX-14: "the backend keeps the last number received from each terminal; a reinstalled terminal
+  // continues from that number." Our counters never go backwards, and never start below what the
+  // backend has already seen from this terminal.
+  const fy = fiscalYearOf(new Date());
+  const lastOf = async (path: string) => (await api<{ terminalCode: string; fiscalYear: string; last: number }[]>(path)).find((q) => q.terminalCode === terminal!.code && q.fiscalYear === fy)?.last ?? 0;
+  const counters: [string, (string | number)[]][] = [];
+  for (const [kind, path] of [['invoice', '/sales/sequences'], ['credit_note', '/refunds/sequences']] as const) {
+    const ours = one<{ value: number }>('select value from counters where kind = ? and fiscal_year = ?', [kind, fy])?.value ?? 0;
+    counters.push(['insert or replace into counters (kind, fiscal_year, value) values (?, ?, ?)', [kind, fy, Math.max(ours, await lastOf(path))]]);
+  }
+  const open = await api<{ id: string } | null>('/shifts/current');
+  await db.executeBatch([
+    ...counters,
+    ['insert or replace into meta (key, value) values (?, ?)', ['terminalCode', terminal!.code]],
+    ['insert or replace into meta (key, value) values (?, ?)', ['employeeId', who.employee.id]],
+    ...(open && !meta('shiftId') ? [['insert or replace into meta (key, value) values (?, ?)', ['shiftId', open.id]] as [string, string[]]] : []),
   ]);
   return shop;
 }

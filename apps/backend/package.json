@@ -35,6 +35,7 @@
     "@nestjs/core": "^12.0.1",
     "@nestjs/jwt": "12.0.5",
     "@nestjs/platform-express": "^12.0.1",
+    "@positive/documents": "workspace:*",
     "@positive/error-codes": "workspace:*",
     "@positive/pricing": "workspace:*",
     "drizzle-orm": "0.45.4",
