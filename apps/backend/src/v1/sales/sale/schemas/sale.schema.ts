@@ -129,6 +129,8 @@ export const saleLines = pgTable(
     vat: bigint({ mode: 'number' }).notNull(),
     total: bigint({ mode: 'number' }).notNull(),
     discountGiven: jsonb().$type<Cart['discount']>(),
+    // What the goods of this line cost the shop: quantity x the moving average cost at the moment of the sale.
+    cost: bigint({ mode: 'number' }),
   },
   (t) => [uniqueIndex('sale_lines_sale_no').on(t.saleId, t.lineNo), index('sale_lines_variant').on(t.shopId, t.variantId)],
 );

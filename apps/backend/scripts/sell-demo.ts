@@ -61,6 +61,14 @@ const fy = fiscalYearOf(new Date());
 let serial = (await call('GET', '/sales/sequences', pos)).data.find((s: any) => s.terminalId === terminal.id && s.fiscalYear === fy)?.last ?? 0;
 console.log(`Shift ${shift.id.slice(0, 8)} is open with a float of ${taka(shift.openingFloat)}; last invoice serial ${serial}\n`);
 
+// ----- chapter 8: the shelf. Receive a hundred bars at 30.00 if fewer than fifty are left. -----
+const stockOf = async () => (await call('GET', '/stock?search=Demo%20soap', web)).data.items.find((i: any) => i.variantId === variant.id);
+if ((await stockOf()).quantity < 50_000) {
+  await call('PUT', `/stock-documents/${randomUUID()}`, web, { type: 'in', lines: [{ variantId: variant.id, quantity: 100_000, unitCost: 3000 }] });
+  console.log('Received 100 bars of Demo soap at 30.00');
+}
+const shelfBefore = (await stockOf()).quantity;
+
 // ----- selling -----
 // Chapter 6: the cash payment is rounded to the coin in use; other methods come from the shop's list.
 const cashMethod = () => all('paymentMethods').find((m) => m.type === 'cash');
@@ -134,5 +142,7 @@ const summary = (await call('GET', `/shifts/${shift.id}`, pos)).data;
 console.log(`\nShift so far: ${summary.sales} sales, ${taka(summary.total)} sold, ${summary.refunds} refunds, ${taka(summary.refundTotal)} back, ${taka(summary.expectedCash)} expected in the drawer`);
 const sequence = (await call('GET', '/sales/sequences', pos)).data.find((s: any) => s.terminalId === terminal.id && s.fiscalYear === fy);
 for (const m of summary.byMethod) console.log(`   ${m.name.padEnd(10)} ${String(m.payments).padStart(2)} payments  gross ${taka(m.gross)}  fee ${taka(m.fee)}  net ${taka(m.net)}`);
+const shelf = await stockOf();
+console.log(`Demo soap on the shelf: ${shelfBefore / 1000} before, ${shelf.quantity / 1000} now, worth ${taka(shelf.value)} at an average cost of ${taka(shelf.avgCost)}`);
 console.log(`Invoice numbers of ${terminal.code}: 1 to ${sequence.last}, gaps ${JSON.stringify(sequence.gaps)}, repeats ${JSON.stringify(sequence.repeats)}`);
 console.log(`Flagged and waiting for the manager: ${(await call('GET', '/sales?flagged=open', web)).data.total}`);

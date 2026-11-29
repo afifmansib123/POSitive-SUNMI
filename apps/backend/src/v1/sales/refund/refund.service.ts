@@ -13,6 +13,7 @@ import { paymentMethods, PROVIDER_TYPES } from '../../payments/method/schemas/pa
 import { ProviderPaymentService } from '../../payments/provider/provider-payment.service.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
 import { SettingsService } from '../../platform/settings/settings.service.js';
+import { StockService } from '../../stock/stock.service.js';
 import { ActorService } from '../actor.js';
 import { creditNoteNoFits, fiscalYearOf, parseCreditNoteNo } from '../sale/invoice-number.js';
 import { type SaleFlag, saleLines, salePayments, sales } from '../sale/schemas/sale.schema.js';
@@ -33,6 +34,7 @@ export class RefundService {
     private readonly settings: SettingsService,
     private readonly provider: ProviderPaymentService,
     private readonly audit: AuditService,
+    private readonly stock: StockService,
   ) {}
 
   // PUT /refunds/:id - the terminal hands over a refund it made: a credit note.
@@ -145,7 +147,15 @@ export class RefundService {
         });
         await tx.insert(refundLines).values(lines);
         if (payments.length) await tx.insert(refundPayments).values(payments.map((p) => ({ ...p, originalAmount: undefined, shopId, refundId: id, shiftId: shift.id })));
-        // STOCK (chapter 8): put the lines marked 'restock' back, write off the others, inside this transaction.
+        // Stock (chapter 8), in this same transaction. Returned goods come back at the current
+        // average cost. Goods marked write_off come back and leave again as a loss, so the
+        // ledger shows both what was returned and what was thrown away.
+        const back = lines.filter((l) => l.saleLineId && sold.find((s) => s.id === l.saleLineId)?.variantId);
+        const variantOf = (l: (typeof lines)[number]) => sold.find((s) => s.id === l.saleLineId)!.variantId!;
+        await this.stock.move(tx, shopId, id, refundedAt, back.flatMap((l) => [
+          { variantId: variantOf(l), quantity: l.quantity, type: 'refund' as const },
+          ...(l.stock === 'write_off' ? [{ variantId: variantOf(l), quantity: -l.quantity, type: 'loss' as const, note: `returned damaged: ${dto.reason}` }] : []),
+        ]));
         await this.audit.record({ ...ctx, employeeId: employeeId ?? undefined }, {
           action: 'refund.create', entity: 'refund', entityId: id,
           after: { creditNoteNo: dto.creditNoteNo, invoiceNo: sale.invoiceNo, total: dto.totals.total, reason: dto.reason, offline: dto.offline, flags: all.map((f) => f.code) },

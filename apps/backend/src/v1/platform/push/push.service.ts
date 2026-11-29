@@ -4,6 +4,7 @@ import mqtt, { type MqttClient } from 'mqtt';
 import { env } from '../../../config/env.js';
 
 export type PushAction =
+  | 'stock.changed'
   | 'payment.updated'
   | 'settings.changed'
   | 'permissions.changed'

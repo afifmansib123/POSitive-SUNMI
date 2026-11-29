@@ -148,6 +148,9 @@ describe('setup', () => {
     rice = await make('Rice 1 kg', grocery.id, 5500, { nameBn: 'চাল ১ কেজি' });
     novel = await make('Novel', books.id, 30000);
     tv = await make('Television', grocery.id, 3_000_000);
+    // Since chapter 8 a sale deducts stock, and an offline sale of something not in stock is flagged.
+    // These tests are about other things, so the shop receives plenty of everything first.
+    expect((await call('put', `/stock-documents/${randomUUID()}`, owner, { type: 'in', lines: [v(rice), v(novel), v(tv)].map((variantId) => ({ variantId, quantity: 100_000_000, unitCost: 1000 })) })).status).toBe(200);
     await till.sync();
     await handheld.sync();
   });

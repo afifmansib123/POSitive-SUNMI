@@ -156,6 +156,9 @@ describe('setup', () => {
     const make = async (name: string, price: number) => (await call('post', '/products', owner, { name, categoryId: category.id, unitId: pc, variants: [{ price, isDefault: true }] })).body.data.variants[0].id;
     soap = await make('Soap', 4000);
     tea = await make('Tea', 25000);
+    // Since chapter 8 a sale deducts stock, and an offline sale of something not in stock is flagged.
+    // These tests are about other things, so the shop receives plenty of everything first.
+    expect((await call('put', `/stock-documents/${randomUUID()}`, owner, { type: 'in', lines: [soap, tea].map((variantId) => ({ variantId, quantity: 100_000_000, unitCost: 1000 })) })).status).toBe(200);
     await call('post', '/payment-methods', owner, { type: 'record', name: 'bKash', feeRate: 0, requiresReference: true });
     await call('post', '/payment-methods', owner, { type: 'qr_dynamic', name: 'Bangla QR', feeRate: 150, feeReturnedOnRefund: true });
     await till.sync();

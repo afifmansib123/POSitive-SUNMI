@@ -17,6 +17,7 @@ import { SalePaymentService } from '../../payments/sale-payment.service.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
 import { SettingsService } from '../../platform/settings/settings.service.js';
 import { PricingService } from '../../pricing/check/pricing.service.js';
+import { costOf, StockService } from '../../stock/stock.service.js';
 import { ActorService } from '../actor.js';
 import { refundLines, voids } from '../refund/schemas/refund.schema.js';
 import { sequenceReport } from '../sequence.js';
@@ -26,6 +27,11 @@ import { fiscalYearOf, invoiceNoFits, parseInvoiceNo } from './invoice-number.js
 import { type SaleFlag, saleLines, salePayments, sales } from './schemas/sale.schema.js';
 
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+// Thrown inside the sale's transaction to undo it and ask for an approval outside it.
+class OversellNeedsApproval extends Error {
+  constructor(readonly short: { variantId: string; quantity: number }[]) { super('oversell needs approval'); }
+}
 
 @Injectable()
 export class SaleService {
@@ -38,6 +44,7 @@ export class SaleService {
     private readonly audit: AuditService,
     private readonly salePayments: SalePaymentService,
     private readonly providerPayments: ProviderPaymentService,
+    private readonly stock: StockService,
   ) {}
 
   // PUT /sales/:id - the terminal hands over a sale it priced, numbered and took payment for.
@@ -151,10 +158,34 @@ export class SaleService {
     // 11. Store it. Inserts only: no row that another sale needs is locked, so two terminals
     //     of one shop never wait for each other.
     const names = await this.namesFor(shopId, cart);
+    // What to do if the sale takes stock below zero (POS-036, setting stock.oversell_policy):
+    // allow and warn let it through (the warning is the terminal's job), pin wants someone who
+    // may oversell, block refuses. Read NOW, before the transaction: see the note on store().
+    const oversell = {
+      policy: (await this.settings.all(shopId)).find((s) => s.key === 'stock.oversell_policy')!.value as string,
+      allowed: Boolean(employeeId && (await this.pins.grants(employeeId)).permissions.includes(permissionCode(ctx.client, 'OVERSELL'))),
+    };
+    // Inside the transaction below, every query goes through `tx`. A query through `this.db`
+    // would ask the pool for a SECOND connection while holding the first; twenty sales doing that
+    // at once take every connection and wait for each other for ever.
     const store = (invoiceRepeat: boolean) =>
       this.db.transaction(async (tx) => {
         const t = result.totals;
-        const all = invoiceRepeat ? [...flags, { code: 'invoice_repeat', detail: { invoiceNo: dto.invoiceNo } }] : flags;
+        const all = invoiceRepeat ? [...flags, { code: 'invoice_repeat', detail: { invoiceNo: dto.invoiceNo } }] : [...flags];
+        // Stock falls here, in the sale's own transaction (WS-049): a sale that is not stored
+        // deducts nothing, and one that is stored has deducted everything. Open-price lines and
+        // items the catalogue does not know have no stock.
+        const stocked = result.lines.filter((l) => l.variantId && names.has(l.variantId));
+        const moved = await this.stock.move(tx, shopId, id, soldAt, stocked.map((l) => ({ variantId: l.variantId!, quantity: -l.quantity, type: 'sale' as const })));
+        const costs = new Map(stocked.map((l, i) => [l.id, costOf(l.quantity, moved[i]!.unitCost)]));
+        const short = [...new Map(moved.filter((m) => m.wentNegative).map((m) => [m.variantId, m.quantity])).entries()].map(([variantId, quantity]) => ({ variantId, quantity }));
+        if (short.length) {
+          // The sale took a variant below zero. An OFFLINE sale is past choosing: it is stored
+          // and listed for the manager (OFF-07, OFF-08). Online the shop's policy decides.
+          if (dto.offline) all.push({ code: 'stock_negative', detail: { short } });
+          else if (oversell.policy === 'block') throw new AppError('STOCK_INSUFFICIENT', { short });
+          else if (oversell.policy === 'pin' && !oversell.allowed) throw new OversellNeedsApproval(short);
+        }
         await tx.insert(sales).values({
           id, shopId, terminalId: terminal.id, shiftId: shift.id, employeeId, salespersonId,
           invoiceNo: dto.invoiceNo, fiscalYear: number.fiscalYear, serial: number.serial, invoiceRepeat,
@@ -176,6 +207,7 @@ export class SaleService {
               quantity: l.quantity, price: l.price, per: l.per, priceChanged: l.priceChanged, gross: l.gross,
               promotionId: l.promotionId, promotionDiscount: l.promotionDiscount, manualDiscount: l.manualDiscount, orderDiscount: l.orderDiscount, amount: l.amount,
               vatItemId: l.vatItemId, vatRate: l.vatRate, sdRate: l.sdRate, exempt: l.exempt, base: l.base, sd: l.sd, vat: l.vat, total: l.total,
+              cost: costs.get(l.id) ?? null,
             };
           }),
         );
@@ -183,7 +215,6 @@ export class SaleService {
         // A payment the provider collected is used up by this sale, and by no other.
         for (const providerPaymentId of payments.attach) await this.providerPayments.attach(tx, providerPaymentId);
         for (const credit of payments.credits) await this.salePayments.useCredit(tx, credit);
-        // STOCK (chapter 8): deduct the lines of this sale here, inside this transaction.
         await this.audit.record({ ...ctx, employeeId: employeeId ?? undefined }, {
           action: 'sale.create', entity: 'sale', entityId: id,
           after: { invoiceNo: dto.invoiceNo, total: t.total, offline: dto.offline, flags: all.map((f) => f.code) },
@@ -191,7 +222,17 @@ export class SaleService {
       });
 
     try {
-      await store(false);
+      await store(false).catch(async (e) => {
+        if (!(e instanceof OversellNeedsApproval)) throw e;
+        // Only inside the transaction do we learn that stock went below zero, and the approval
+        // cannot be used up in there (it needs its own connection). So: the transaction was undone,
+        // the approval is used up here, and the sale is stored again with the go-ahead.
+        const code = permissionCode(ctx.client, 'OVERSELL');
+        const approval = dto.approvals.find((a) => a.permission === 'OVERSELL');
+        if (!approval?.authorisationId || !(await this.pins.consume(shopId, approval.authorisationId, code))) throw new AppError('APPROVAL_REQUIRED', { permission: code, short: e.short });
+        oversell.allowed = true;
+        await store(false);
+      });
     } catch (e) {
       const index = uniqueViolation(e);
       if (index === 'sales_pkey') {

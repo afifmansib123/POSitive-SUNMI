@@ -48,12 +48,16 @@ import { SalePaymentService } from './payments/sale-payment.service.js';
 import { RefundService } from './sales/refund/refund.service.js';
 import { RefundsController } from './sales/refund/refunds.controller.js';
 import { VoidService } from './sales/refund/void.service.js';
+import { StockDocumentService } from './stock/stock-document.service.js';
+import { StockQueryService } from './stock/stock-query.service.js';
+import { StockController } from './stock/stock.controller.js';
+import { StockService } from './stock/stock.service.js';
 
 @Module({
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
     HealthController, AuthController, ShopController, TerminalController,
-    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController,
+    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController, StockController,
   ],
   providers: [
     AuthService, ShopRepository, ShopService, TerminalService, RoleService,
@@ -61,6 +65,7 @@ import { VoidService } from './sales/refund/void.service.js';
     CatalogueWriter, UnitService, CategoryService, ProductService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,
     ActorService, ShiftService, SaleService, RefundService, VoidService,
+    StockService, StockDocumentService, StockQueryService,
     PaymentMethodService, ProviderPaymentService, SalePaymentService, ReconciliationService,
     // The one place that decides which provider the backend talks to. A real provider is one more line here.
     { provide: PAYMENT_PROVIDER, useFactory: () => (env.PAYMENT_PROVIDER === 'test' ? new TestProvider() : null) },

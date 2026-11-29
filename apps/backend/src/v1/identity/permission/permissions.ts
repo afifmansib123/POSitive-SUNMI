@@ -8,6 +8,7 @@ export const PERMISSIONS = {
   VOID: ['POS', 'HANDHELD'],
   PRICE_CHANGE: ['POS', 'HANDHELD'],
   DISCOUNT_OVER_LIMIT: ['POS', 'HANDHELD'],
+  OVERSELL: ['POS', 'HANDHELD'], // sell what the books say is not there, when the shop's policy asks for a PIN
   OPEN_DRAWER: ['POS'],
   SHIFT_CLOSE: ['POS', 'HANDHELD'],
   STOCK_DOCUMENTS: ['HANDHELD', 'WEB'],

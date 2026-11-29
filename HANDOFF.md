@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 7 (refunds, voids and exchanges), tag `ch07`.
-- **Tests:** 142 end-to-end tests and 14 unit tests in the backend, 79 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
-- **Built so far:** the backend core, the catalogue with terminal sync, the shared pricing engine, sales handed over by terminals inside shifts, payments with a provider adapter and reconciliation, and refunds: credit notes from recorded values, refund routes with retry, exchanges, voided numbers. No stock yet. No Android app and no web app.
+- **Last finished:** Chapter 8 (stock), tag `ch08`.
+- **Tests:** 161 end-to-end tests and 14 unit tests in the backend, 79 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
+- **Built so far:** the backend core, the catalogue with terminal sync, the shared pricing engine, sales handed over by terminals inside shifts, payments with a provider adapter and reconciliation, refunds and exchanges, and stock: a ledger and levels, deduction inside the sale's transaction, moving average cost, batches, stock documents and stocktake. No reports yet. No Android app and no web app.
 - **On the owner's Mac** a Claude session with a terminal there can pull, install, migrate and test by itself; the owner only pushes.
 
 ## Run it
@@ -58,8 +58,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 5 | Sales: submit, check, settle, invoice numbers; shifts and cash | done |
 | 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | done |
 | 7 | Refunds, void, exchange, credit notes | done |
-| 8 | Stock: documents, batches, moving average, deduction at settlement, stocktake | next |
-| 9 | Reports and the VAT report | planned |
+| 8 | Stock: documents, batches, moving average, deduction at settlement, stocktake | done |
+| 9 | Reports and the VAT report | next |
 | 10 | Android app foundation: local database, sync, Sunmi hardware module; prototype gates G1 to G3 | planned |
 | 11 | POS selling screen, cash sale end to end, printing | planned |
 | 12 | Offline queue and slow connection | planned |
@@ -73,26 +73,24 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 20 | Between shops: transfers, cross-shop returns and store credit | planned |
 | 21 | Hardening: every acceptance scenario on real devices | planned |
 
-## Next: chapter 8, stock
+## Next: chapter 9, reports and the VAT report
 
-Read the Product Requirements: WS-040 to WS-054 (stock list, stock documents, deduction, costing, settings), POS-036 and POS-038 (stock check on add, sold out), OFF-07 and OFF-08 (stock deducted even below zero, negative stock listed), HH-002, HH-004 and HH-008 for what the handheld will later send. Backend only.
+Read the Product Requirements: POS-180 to POS-188 (reports on the POS and their rules), TAX-07 (the VAT report), OFF-08 (the offline report), PAY-10 and PAY-12 (gross, fee and net; refunds as their own lines), POS-170 to POS-176 (daily close), and the report rows of the back-office and owner-view sections (6.7, 6.8). Backend only; this chapter is the last before the Android app.
 
-Scope:
+Everything a report needs is already stored; this chapter only reads. Scope:
 
-- **Stock per variant per shop**, in thousandths, with a ledger of movements: every change is one movement row (what, how much, why, which document, cost), and the stock figure is kept in step with the ledger in the same transaction.
-- **Deduction at settlement** (WS-049): in `SaleService.submit`, at the comment `STOCK (chapter 8)`, inside the sale's transaction, whatever the number of lines. A pack barcode deducts its quantity of the base variant. Open-price lines have no stock. Offline sales deduct even below zero (OFF-07) and negative stock is listed for the manager (OFF-08).
-- **Refunds** (the second `STOCK` comment, in `RefundService`): lines marked `restock` come back, lines marked `write_off` are recorded as a loss.
-- **No shop-wide lock.** Many sales of one shop deduct at once; two sales of the same product must both be counted. Decide how (an atomic `update ... set quantity = quantity - x`, rows locked in a fixed order to avoid deadlocks) and prove it with a concurrency test.
-- **Moving average cost** per variant per shop (WS-052), updated on every stock-in, used to value every stock-out and the cost of goods sold on a sale line.
-- **Stock documents** (WS-043 to WS-048): stock-in, stock-out, loss with a reason, stocktake with hold and submit (count, difference, adjustment). Made on a terminal or in the back office; a document has an id from its maker and is safe to repeat, like sales. Permission `STOCK_DOCUMENTS` exists since chapter 2.
-- **Batches with expiry** (WS-040 to WS-042): stock-in may carry a batch and an expiry date; oldest first when deducting.
-- **Oversell policy** (POS-036): the setting `stock.oversell_policy` (allow, warn, pin, block) exists since chapter 2. Online, `block` refuses a sale that would go below zero and `pin` needs a manager's approval; offline the sale is stored and flagged.
-- **Stock levels to the terminals**: the terminal shows stock and "sold out" (POS-035, POS-038). Decide whether levels ride in the catalogue feed or have a lighter feed of their own, since they change with every sale; say why in the chapter.
-- Reading: stock list with value, low stock, expiry; the movements of one variant; negative stock.
+- **Rules first** (POS-188): any range by day or month, days being calendar days in Dhaka; one helper for ranges used by every report. Reports read sales and refunds as stored (never re-priced), and refunds are their own lines, never subtracted silently.
+- **Business overview** and **sales statistics** (POS-180, POS-182): sales, refunds, net, VAT, number of invoices, average sale, by day and by hour.
+- **Sales by item and by category** (POS-183): quantity, amount, discount, VAT, cost (from `sale_lines.cost`, chapter 8) and margin; returns shown beside sales.
+- **Payments by method** (POS-184, PAY-10, PAY-12): gross, fee (actual where reconciled, expected otherwise), net; refunds as their own lines with the fee coming back.
+- **The VAT report** (TAX-07): sales and VAT by rate for a period, with exempt and supplementary duty apart; the invoice list ordered by terminal and serial with voided numbers marked void and credit notes listed against their invoices; exportable (CSV now; Excel in the back-office chapter). The sequence report of chapter 5 and 7 belongs beside it.
+- **The offline report** (OFF-08): flagged sales and refunds by kind of flag, negative stock.
+- **Daily close** (POS-170 to POS-176): all shifts of a day, cash expected and counted, methods as gross, fee and net.
+- **Stock value and movements** over a period, from the ledger.
+- Permission `REPORTS_VIEW` exists since chapter 2 (POS and web).
+- Decide and say: reports are computed from the tables when asked (with the right indexes), or kept in summary tables. Measure at pilot size (a year of sales for one shop) before choosing.
 
-Not in chapter 8: suppliers, purchase orders and supplier returns (chapter 16), transfers between shops (chapter 20), reorder suggestions (chapter 16).
-
-Still open from chapter 7, to be scheduled with the owner: buyer details added after the sale (TAX-11) with the back-office number sequence (TAX-13), and the actual fee of a refund in reconciliation.
+Still open, to be scheduled with the owner: buyer details added after the sale (TAX-11) with the back-office number sequence (TAX-13), and the actual fee of a refund in reconciliation.
 
 ## Decisions already made
 
@@ -106,6 +104,7 @@ Still open from chapter 7, to be scheduled with the owner: buyer details added a
 | Pricing in one shared package, proven equal on both sides by golden cases | See `docs/chapters/chapter-04-pricing.md` |
 | One best automatic promotion per line; totals are sums of lines | Explainable receipts and exact partial refunds |
 | The terminal makes a sale and the backend checks it: refuse while online and unpaid, store and flag when made offline | Requirements section 10. See `docs/chapters/chapter-05-sales.md` |
+| Stock is a ledger plus a level, changed only through `StockService.move` inside the causing document's transaction; no shop lock, rows taken in sorted order | See `docs/chapters/chapter-08-stock.md` |
 | A payment provider is one class behind the `PaymentProvider` interface; a test provider stands in until the owner names the real ones | Requirements section 8. See `docs/chapters/chapter-06-payments.md` |
 | Credit note numbers are the terminal's sequence marked CN (`DH01-T1-2627-CN000012`); a void is an issued number reported as not used | Agreed with the owner. See `docs/chapters/chapter-07-refunds.md` |
 | Cash rounding is recorded on the cash payment and never changes the sale | The invoice and its VAT stay exact; a mixed payment rounds only its cash part |
@@ -131,3 +130,4 @@ Still open from chapter 7, to be scheduled with the owner: buyer details added a
 | 2026-11-29 | ch06 | Payments built and tested. The request shape of a payment changed from `method: 'cash'` to `methodId`, so chapter 5's tests and demo were changed where they build a payment. The migration gives existing shops their cash method and points the payments stored so far at it. A local `.env` made earlier needs `PAYMENT_PROVIDER=test`. |
 | 2026-11-30 | ch07 | Refunds, voids and exchanges built and tested. The provider adapter's `refund` gained a repeat-safe key. Found and fixed: a sale or refund sent twice at the same moment could be refused because its other copy had just been stored (present since chapter 6, failing about one test run in ten). Not built, on purpose: buyer details added later (TAX-11) and the back-office sequence (TAX-13); the actual fee of a refund in reconciliation. |
 | 2026-11-30 | ch07 fix | A test, not the product: the test of two racing refunds repaired the credit note sequence only on paper when the second request won (its check read a counter that `submit()` had already moved), so about one run in twenty of the suite failed in the sequence check. Found while building chapter 8. |
+| 2026-11-30 | ch08 | Stock built and tested. Found and fixed during the build: a query through the connection pool inside the sale's transaction made 24 simultaneous sales wait for each other for ever. The earlier test files give their shops stock before selling. |

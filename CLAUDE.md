@@ -36,7 +36,7 @@ after the code, from the code:
 
 - ES modules: imports of our own files end in `.js`.
 - Backend layout: `apps/backend/src/v1/<domain>/<module>/` with `schemas/`, `dto/`, a service and a
-  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales, payments.
+  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales, payments, stock.
 - Tables are Drizzle schemas exported from `src/db/schema.ts`. Column names are not written in
   quotes; `casing: 'snake_case'` names them. Every schema change gets a generated migration
   (`pnpm db:generate --name <what>`); never edit an applied migration. When rows that already
@@ -92,6 +92,18 @@ after the code, from the code:
 - Storing a sale takes no lock that another sale could wait for: inserts only. Uniqueness comes
   from indexes.
 - Totals of a shift are computed when asked, never stored.
+
+## Stock
+
+- Stock changes only through `StockService.move(tx, ...)`, inside the transaction of the document
+  that causes it. It writes the ledger row and the level together.
+- Never read a level and then write it. Change it in one statement (`quantity = quantity + x`),
+  or lock the row first (`.for('update')`) as the stocktake does.
+- Rows are taken in sorted order of variant id (`move()` does it), so transactions cannot wait
+  for each other in a circle.
+- Inside a transaction every query goes through `tx`. Never `this.db`, and never a service that
+  uses it (settings, permissions, PIN approvals): read those before the transaction starts.
+- Levels may be negative. Cost is the moving average, changed only by stock coming in at a cost.
 
 ## Refunds
 

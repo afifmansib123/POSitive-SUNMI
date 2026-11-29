@@ -57,7 +57,7 @@ export const saleDto = z.object({
   //   online:  authorisationId, from POST /pin/authorise (chapter 2); it is used up by this sale
   //   offline: approvedBy, the manager whose PIN the terminal checked against its local copy
   approvals: z.array(z.object({
-    permission: z.enum(['DISCOUNT_OVER_LIMIT', 'PRICE_CHANGE']), authorisationId: z.uuid().optional(), approvedBy: z.uuid().optional(),
+    permission: z.enum(['DISCOUNT_OVER_LIMIT', 'PRICE_CHANGE', 'OVERSELL']), authorisationId: z.uuid().optional(), approvedBy: z.uuid().optional(),
   })).max(4).default([]),
   note: z.string().trim().max(200).optional(),
 });

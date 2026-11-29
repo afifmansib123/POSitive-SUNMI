@@ -43,6 +43,13 @@
       "when": 1795971188792,
       "tag": "0005_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795973109907,
+      "tag": "0006_stock",
+      "breakpoints": true
     }
   ]
 }
