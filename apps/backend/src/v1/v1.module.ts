@@ -1,0 +1,43 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
+import { env } from '../config/env.js';
+import { AuthController } from './identity/auth/auth.controller.js';
+import { AuthService } from './identity/auth/auth.service.js';
+import { ContextGuard } from './identity/auth/context.guard.js';
+import { PermissionGuard } from './identity/permission/permission.guard.js';
+import { PinController } from './identity/pin/pin.controller.js';
+import { PinService } from './identity/pin/pin.service.js';
+import { RoleController } from './identity/role/role.controller.js';
+import { RoleService } from './identity/role/role.service.js';
+import { EmployeeController } from './organization/employee/employee.controller.js';
+import { EmployeeService } from './organization/employee/employee.service.js';
+import { ShopController } from './organization/shop/shop.controller.js';
+import { ShopRepository } from './organization/shop/shop.repository.js';
+import { ShopService } from './organization/shop/shop.service.js';
+import { TerminalController } from './organization/terminal/terminal.controller.js';
+import { TerminalService } from './organization/terminal/terminal.service.js';
+import { AuditController } from './platform/audit/audit.controller.js';
+import { AuditService } from './platform/audit/audit.service.js';
+import { HealthController } from './platform/health/health.controller.js';
+import { IdempotencyInterceptor } from './platform/idempotency/idempotency.interceptor.js';
+import { PushService } from './platform/push/push.service.js';
+import { SettingsController } from './platform/settings/settings.controller.js';
+import { SettingsService } from './platform/settings/settings.service.js';
+
+@Module({
+  imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
+  controllers: [
+    HealthController, AuthController, ShopController, TerminalController,
+    RoleController, EmployeeController, PinController, SettingsController, AuditController,
+  ],
+  providers: [
+    AuthService, ShopRepository, ShopService, TerminalService, RoleService,
+    EmployeeService, PinService, SettingsService, AuditService, PushService,
+    // Order matters: first find out who is calling, then check what they may do.
+    { provide: APP_GUARD, useClass: ContextGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
+  ],
+})
+export class V1Module {}

@@ -10,7 +10,8 @@ Retail point of sale for Bangladesh, on Sunmi devices. One cloud backend, an And
 | `CLAUDE.md` | Rules every change follows |
 | `docs/requirements/` | Product Requirements (the one document that governs scope) and the Feature List |
 | `docs/chapters/` | One document per chapter: what was built, every command, versions, alternatives rejected |
-| `apps/backend` | The backend (NestJS) |
+| `apps/backend` | The backend (NestJS, Postgres) |
+| `packages/error-codes` | Error codes and their English and Bangla messages, shared by all apps |
 
 ## Run it
 
@@ -21,5 +22,8 @@ pnpm install
 docker compose up -d  # Postgres on 5434, MQTT on 1883
 cd apps/backend
 cp .env.example .env
+pnpm db:migrate
+pnpm seed
+pnpm test:e2e      # 26 tests
 pnpm dev           # http://localhost:3000/v1/health
 ```

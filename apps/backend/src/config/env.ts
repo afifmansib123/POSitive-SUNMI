@@ -7,6 +7,8 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(3000),
   DATABASE_URL: z.string().startsWith('postgres'),
+  JWT_SECRET: z.string().min(32),
+  PIN_PEPPER: z.string().min(32),
   MQTT_URL: z.string().default('mqtt://localhost:1883'),
 });
 

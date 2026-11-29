@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 1 (workspace and local environment), tag `ch01`.
-- **Tests:** none yet. The checks are `pnpm build`, the type-check, the linter and the health request.
-- **Built so far:** the workspace and a backend that starts and answers a health request. No business code yet.
+- **Last finished:** Chapter 2 (backend core), tag `ch02`.
+- **Tests:** 26 end-to-end tests and 3 unit tests, all passing.
+- **Built so far:** the backend core. No selling yet, no Android app and no web app.
 
 ## Run it
 
@@ -23,10 +23,16 @@ pnpm install
 docker compose up -d                # Postgres on 5434, Mosquitto (MQTT) on 1883
 cd apps/backend
 cp .env.example .env                # once; fine as it is for development
+pnpm db:migrate
+pnpm seed                           # shop DH01, owner@positive.test / owner-password, PINs 1111 2222 3333
+pnpm test                           # unit tests
+pnpm test:e2e                       # end-to-end tests; they use their own database, positive_test
 pnpm dev                            # http://localhost:3000/v1/health
 ```
 
-A clean database: `docker compose down -v && docker compose up -d`.
+Useful: `pnpm push:listen` prints what devices would receive.
+
+A clean database: `docker compose down -v && docker compose up -d`, then migrate and seed again.
 
 ## How the work proceeds
 
@@ -44,8 +50,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | # | Chapter | Status |
 | --- | --- | --- |
 | 1 | Workspace and local environment | done |
-| 2 | Backend core | next |
-| 3 | Catalogue and terminal sync | planned |
+| 2 | Backend core | done |
+| 3 | Catalogue and terminal sync | next |
 | 4 | Pricing engine and VAT | planned |
 | 5 | Sales: submit, check, settle, invoice numbers; shifts and cash | planned |
 | 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | planned |
@@ -65,16 +71,16 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 20 | Between shops: transfers, cross-shop returns and store credit | planned |
 | 21 | Hardening: every acceptance scenario on real devices | planned |
 
-## Next: chapter 2, backend core
+## Next: chapter 3, catalogue and terminal sync
 
-Shops, terminals bound by Sunmi serial number, staff with PINs, roles and permissions per client, one-time PIN authorisation, shop settings, duplicate protection by idempotency key, push to devices over MQTT, and the audit trail. Database through Drizzle on Postgres; one shared package for error codes with English and Bangla text. See the Product Requirements, sections 3, 6.1 and 6.11.
+Products, variants, barcodes and packs, categories, units, search, batch price changes, and a changes-only feed for terminals. See the Product Requirements, sections 6.2 and 6.7.
 
 ## Decisions already made
 
 | Decision | Why |
 | --- | --- |
 | One TypeScript monorepo (pnpm, Turborepo) | The requirements need the same pricing engine on the terminal and the backend |
-| NestJS 12, Postgres 16 | See `docs/chapters/`, "Alternatives rejected" in each chapter |
+| NestJS 12, Postgres 16, Drizzle | See `docs/chapters/`, "Alternatives rejected" in each chapter |
 | Android app in React Native with SQLite and a native Sunmi module | So the shared packages run on the terminal. To be proven by prototype gate G3 before the app is built |
 | MQTT for push | Topics, delivery levels and reconnect built in |
 
@@ -91,3 +97,4 @@ Shops, terminals bound by Sunmi serial number, staff with PINs, roles and permis
 | Date | Commit | Note |
 | --- | --- | --- |
 | 2026-11-29 | ch01 | Workspace, local services, backend skeleton. |
+| 2026-11-29 | ch02 | Backend core built and tested. Found and fixed during the build: the owner bypass applied on the POS too, so a cashier on an owner-signed terminal could do everything. |

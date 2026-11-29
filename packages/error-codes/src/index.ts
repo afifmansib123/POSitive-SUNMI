@@ -1,0 +1,47 @@
+// Every error the backend can return, in one place.
+// code: what the apps switch on. http: the HTTP status. en / bn: what the user reads.
+export interface ErrorDef {
+  code: string;
+  http: number;
+  en: string;
+  bn: string;
+}
+
+export const ERRORS = {
+  // 10xxxx platform
+  VALIDATION: { code: '100001', http: 400, en: 'Check the values and try again.', bn: 'তথ্যগুলো দেখে আবার চেষ্টা করুন।' },
+  NOT_FOUND: { code: '100002', http: 404, en: 'Not found.', bn: 'পাওয়া যায়নি।' },
+  VERSION_CONFLICT: { code: '100003', http: 409, en: 'Someone else changed this. Reload and try again.', bn: 'অন্য কেউ এটি পরিবর্তন করেছে। রিলোড করে আবার চেষ্টা করুন।' },
+  DUPLICATE_IN_PROGRESS: { code: '100004', http: 409, en: 'This request is already being processed.', bn: 'এই অনুরোধটি ইতিমধ্যে প্রক্রিয়াধীন।' },
+  IDEMPOTENCY_KEY_REUSED: { code: '100005', http: 422, en: 'This request key was already used for a different request.', bn: 'এই কী অন্য অনুরোধে ব্যবহৃত হয়েছে।' },
+  INTERNAL: { code: '100999', http: 500, en: 'Something went wrong. Try again.', bn: 'কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।' },
+  // 11xxxx sign-in and access
+  UNAUTHENTICATED: { code: '110001', http: 401, en: 'Sign in again.', bn: 'আবার সাইন ইন করুন।' },
+  BAD_CREDENTIALS: { code: '110002', http: 401, en: 'Wrong phone, e-mail or password.', bn: 'ফোন, ই-মেইল বা পাসওয়ার্ড ভুল।' },
+  NO_SHOP_ACCESS: { code: '110003', http: 403, en: 'You have no access to this shop.', bn: 'এই দোকানে আপনার প্রবেশাধিকার নেই।' },
+  NO_PERMISSION: { code: '110004', http: 403, en: 'You are not allowed to do this.', bn: 'এটি করার অনুমতি আপনার নেই।' },
+  ACCOUNT_TAKEN: { code: '110005', http: 409, en: 'This phone or e-mail is already registered.', bn: 'এই ফোন বা ই-মেইল ইতিমধ্যে নিবন্ধিত।' },
+  // 12xxxx shops and terminals
+  SHOP_CODE_TAKEN: { code: '120001', http: 409, en: 'This shop code is already used.', bn: 'এই দোকান কোড ইতিমধ্যে ব্যবহৃত।' },
+  TERMINAL_NOT_BOUND: { code: '120002', http: 404, en: 'This device is not bound to a shop.', bn: 'এই ডিভাইসটি কোনো দোকানের সাথে যুক্ত নয়।' },
+  SERIAL_TAKEN: { code: '120003', http: 409, en: 'This device is already bound to a shop.', bn: 'এই ডিভাইসটি ইতিমধ্যে একটি দোকানের সাথে যুক্ত।' },
+  // 13xxxx staff, roles, PIN
+  PIN_WRONG: { code: '130001', http: 401, en: 'Wrong PIN.', bn: 'পিন ভুল।' },
+  PIN_LOCKED: { code: '130002', http: 429, en: 'Too many wrong PINs. Wait a minute.', bn: 'অনেকবার ভুল পিন। এক মিনিট অপেক্ষা করুন।' },
+  PIN_TAKEN: { code: '130003', http: 409, en: 'Another employee already uses this PIN.', bn: 'অন্য একজন কর্মী এই পিন ব্যবহার করছেন।' },
+  PIN_AUTH_INVALID: { code: '130004', http: 403, en: 'The authorisation has expired or was already used.', bn: 'অনুমোদনের মেয়াদ শেষ বা ইতিমধ্যে ব্যবহৃত।' },
+  EMPLOYEE_DISABLED: { code: '130005', http: 403, en: 'This employee is disabled.', bn: 'এই কর্মী নিষ্ক্রিয়।' },
+  MANAGER_PROTECTED: { code: '130006', http: 409, en: 'The manager (00001) cannot be disabled or deleted.', bn: 'ম্যানেজার (০০০০১) নিষ্ক্রিয় বা মুছে ফেলা যাবে না।' },
+  EMPLOYEE_NOT_DISABLED: { code: '130007', http: 409, en: 'Only a disabled employee can be deleted.', bn: 'শুধু নিষ্ক্রিয় কর্মী মুছে ফেলা যায়।' },
+  ROLE_IN_USE: { code: '130008', http: 409, en: 'This role is still given to employees.', bn: 'এই ভূমিকা এখনও কর্মীদের দেওয়া আছে।' },
+  ROLE_SYSTEM: { code: '130009', http: 409, en: 'A built-in role cannot be deleted.', bn: 'বিল্ট-ইন ভূমিকা মুছে ফেলা যাবে না।' },
+  // 14xxxx settings
+  SETTING_UNKNOWN: { code: '140001', http: 404, en: 'Unknown setting.', bn: 'অজানা সেটিং।' },
+} as const satisfies Record<string, ErrorDef>;
+
+export type ErrorKey = keyof typeof ERRORS;
+export type Lang = 'en' | 'bn';
+
+export function errorMessage(key: ErrorKey, lang: Lang = 'en'): string {
+  return ERRORS[key][lang];
+}
