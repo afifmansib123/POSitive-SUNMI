@@ -115,6 +115,10 @@ let till: Terminal;
 let cashierWeb: Caller;
 let soap: string, tea: string; // variant ids: soap 41.37, tea 250.00
 const today = () => new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10); // the calendar day in Dhaka
+// "Ten minutes ago", for sales made offline - but never before today began in Dhaka. The
+// reconciliation tests count today's payments, and for the first ten minutes after midnight
+// in Dhaka "ten minutes ago" was yesterday.
+const earlierToday = () => new Date(Math.max(Date.now() - 600_000, new Date(`${today()}T00:00:00+06:00`).getTime() + 1000)).toISOString();
 const setting = async (key: string, value: unknown) => {
   const version = (await call('get', '/settings', owner)).body.data.find((s: any) => s.key === key).version;
   expect((await call('put', `/settings/${key}`, owner, { value, version })).status).toBe(200);
@@ -301,7 +305,7 @@ describe('payments the cashier records', () => {
   });
 
   it('made offline they are stored; a method the shop no longer has is flagged', async () => {
-    const at = () => new Date(Date.now() - 600_000).toISOString();
+    const at = () => earlierToday();
     const bkash = till.method('bKash (printed QR)').id;
     const ok = await till.sell([{ variantId: tea, quantity: 1000 }], (t) => [{ methodId: bkash, amount: 20000, reference: 'TXN8850' }, till.cash(t - 20000)], { offline: true, at: at() });
     expect(ok.body.data).toMatchObject({ offline: true, flagged: false });
@@ -399,7 +403,7 @@ describe('a payment collected by the provider (dynamic QR)', () => {
     expect((await call('put', `/payments/${randomUUID()}`, owner, { methodId: qr, saleId: randomUUID(), amount: 100, employeeId: till.employee.id })).body.error).toBe('TERMINAL_NOT_BOUND');
     expect((await ask(randomUUID(), randomUUID(), 0)).body.error).toBe('VALIDATION');
     // an offline sale cannot have been paid through the provider
-    const offline = await till.sell(lines(), (t) => [{ methodId: qr, amount: t }], { offline: true, at: new Date(Date.now() - 600_000).toISOString() });
+    const offline = await till.sell(lines(), (t) => [{ methodId: qr, amount: t }], { offline: true, at: earlierToday() });
     expect(offline.body.data.flags.map((f: any) => f.code)).toEqual(['payment_needs_connection']);
   });
 });
