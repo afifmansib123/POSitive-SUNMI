@@ -7,3 +7,4 @@ export { comparePricing, type Difference, type DifferenceReason } from './compar
 export { buildPriceData, type CatalogueRows } from './build.js';
 export { verifyResult, type Issue } from './verify.js';
 export { cashRounding, expectedFee, roundCash } from './payment.js';
+export { refundLine, refundTotals, type RecordedLine, type RefundAmounts } from './refund.js';

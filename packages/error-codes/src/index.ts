@@ -75,6 +75,15 @@ export const ERRORS = {
   PAYMENT_NEEDS_CONNECTION: { code: '180008', http: 409, en: 'This payment method needs a connection.', bn: 'এই পেমেন্ট পদ্ধতির জন্য সংযোগ প্রয়োজন।' },
   PAYMENT_PROVIDER_UNAVAILABLE: { code: '180009', http: 503, en: 'The payment provider is not answering. Use another method.', bn: 'পেমেন্ট প্রোভাইডার সাড়া দিচ্ছে না। অন্য পদ্ধতি ব্যবহার করুন।' },
   STATEMENT_INVALID: { code: '180010', http: 422, en: 'The statement file could not be read.', bn: 'স্টেটমেন্ট ফাইলটি পড়া যায়নি।' },
+  // 19xxxx refunds, voids, exchanges
+  SALE_NOT_FOUND: { code: '190001', http: 404, en: 'This sale is not known here yet. Sync the sale first.', bn: 'এই বিক্রয়টি এখনও এখানে নেই। আগে বিক্রয়টি সিঙ্ক করুন।' },
+  REFUND_EXCEEDS_SALE: { code: '190002', http: 409, en: 'More is being returned than is left of this sale.', bn: 'এই বিক্রয়ের অবশিষ্টের চেয়ে বেশি ফেরত দেওয়া হচ্ছে।' },
+  REFUND_DOES_NOT_ADD_UP: { code: '190003', http: 422, en: 'The amounts of this refund are not those recorded on the sale.', bn: 'এই রিফান্ডের হিসাব বিক্রয়ে নথিভুক্ত হিসাবের সাথে মিলছে না।' },
+  REFUND_PAYMENT_MISMATCH: { code: '190004', http: 422, en: 'What is paid back does not equal the refund.', bn: 'ফেরত দেওয়া টাকা রিফান্ডের সমান নয়।' },
+  CREDIT_NOTE_NUMBER_INVALID: { code: '190005', http: 422, en: 'The credit note number does not belong to this terminal and date.', bn: 'ক্রেডিট নোট নম্বরটি এই টার্মিনাল ও তারিখের নয়।' },
+  CREDIT_NOTE_NUMBER_TAKEN: { code: '190006', http: 409, en: 'This credit note number was already used.', bn: 'এই ক্রেডিট নোট নম্বর ইতিমধ্যে ব্যবহৃত।' },
+  REFUND_PAYMENT_NOT_PENDING: { code: '190007', http: 409, en: 'This refund payment is not waiting to be sent.', bn: 'এই রিফান্ড পেমেন্টটি পাঠানোর অপেক্ষায় নেই।' },
+  EXCHANGE_CREDIT_INVALID: { code: '190008', http: 409, en: 'The exchange credit does not belong to this sale or was already used.', bn: 'এক্সচেঞ্জ ক্রেডিটটি এই বিক্রয়ের নয় বা ইতিমধ্যে ব্যবহৃত।' },
 } as const satisfies Record<string, ErrorDef>;
 
 export type ErrorKey = keyof typeof ERRORS;

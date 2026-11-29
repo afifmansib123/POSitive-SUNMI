@@ -1,10 +1,10 @@
 // A terminal in one file: it syncs, opens a shift, prices and numbers sales itself, and hands
 // them to the backend. Run it and read the output next to chapter 5.
 //   pnpm sell:demo            (the backend must be running, on a seeded database)
-import { buildPriceData, type Cart, cashRounding, priceCart } from '@positive/pricing';
+import { buildPriceData, type Cart, cashRounding, priceCart, refundLine } from '@positive/pricing';
 import { randomUUID } from 'node:crypto';
 import { env } from '../src/config/env.js';
-import { fiscalYearOf, formatInvoiceNo } from '../src/v1/sales/sale/invoice-number.js';
+import { fiscalYearOf, formatCreditNoteNo, formatInvoiceNo } from '../src/v1/sales/sale/invoice-number.js';
 
 const api = `http://localhost:${env.PORT}/v1`;
 const taka = (poisha: number) => (poisha / 100).toFixed(2);
@@ -111,8 +111,27 @@ const card = all('paymentMethods').find((m) => m.name === 'Demo card' && !m.dele
 const mixed = await send('6. Three bars: 100.00 by card, the rest in cash', build(3000, { pay: (total) => [{ methodId: card.id, amount: 10000, approvalCode: 'A1B2C3', last4: '4242' }, cash(total - 10000)] }));
 for (const p of mixed.data?.payments ?? []) console.log(`   ${p.methodName.padEnd(10)} ${taka(p.amount).padStart(8)}  fee ${taka(p.expectedFee)}  net ${taka(p.net)}${p.rounding ? `  cash rounding ${taka(p.rounding)}` : ''}`);
 
+// ----- chapter 7: one bar of the very first sale comes back. The manager refunds it. -----
+const managerPin = await call('POST', '/pin/check', pos, { pin: '1111' });
+const manager = { ...pos, 'x-employee-token': managerPin.data.employeeToken };
+const sold = (await call('GET', `/sales/${first.id}`, pos)).data;
+const line = sold.lines[0];
+if (line.returned < line.quantity) {
+  const amounts = refundLine(line, line.returned, 1000, sold.pricesIncludeVat);
+  const creditSerial = (await call('GET', '/refunds/sequences', pos)).data.find((s: any) => s.terminalId === terminal.id && s.fiscalYear === fy)?.last ?? 0;
+  const back = cash(amounts.total);
+  const refund = await call('PUT', `/refunds/${randomUUID()}`, manager, {
+    saleId: sold.id, shiftId: shift.id, employeeId: managerPin.data.employee.id, refundedAt: new Date().toISOString(), reason: 'Wrong scent',
+    creditNoteNo: formatCreditNoteNo(shop.code, terminal.code, fy, creditSerial + 1),
+    lines: [{ lineId: line.lineId, quantity: 1000, amounts }],
+    totals: { amount: amounts.amount, base: amounts.base, sd: amounts.sd, vat: amounts.vat, total: amounts.total },
+    payments: [{ methodId: back.methodId, amount: back.amount, rounding: back.rounding }],
+  });
+  console.log(`7. One bar of ${sold.invoiceNo} comes back\n   ${refund.ok ? `credit note ${refund.data.creditNoteNo}  ${taka(refund.data.total)} back in cash, VAT ${taka(refund.data.vat)}` : `refused ${refund.error}`}`);
+}
+
 const summary = (await call('GET', `/shifts/${shift.id}`, pos)).data;
-console.log(`\nShift so far: ${summary.sales} sales, ${taka(summary.total)} sold, ${taka(summary.expectedCash)} expected in the drawer`);
+console.log(`\nShift so far: ${summary.sales} sales, ${taka(summary.total)} sold, ${summary.refunds} refunds, ${taka(summary.refundTotal)} back, ${taka(summary.expectedCash)} expected in the drawer`);
 const sequence = (await call('GET', '/sales/sequences', pos)).data.find((s: any) => s.terminalId === terminal.id && s.fiscalYear === fy);
 for (const m of summary.byMethod) console.log(`   ${m.name.padEnd(10)} ${String(m.payments).padStart(2)} payments  gross ${taka(m.gross)}  fee ${taka(m.fee)}  net ${taka(m.net)}`);
 console.log(`Invoice numbers of ${terminal.code}: 1 to ${sequence.last}, gaps ${JSON.stringify(sequence.gaps)}, repeats ${JSON.stringify(sequence.repeats)}`);

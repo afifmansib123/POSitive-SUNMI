@@ -6,6 +6,7 @@ import { type Db, InjectDb } from '../../../db/db.module.js';
 import { uniqueViolation } from '../../catalogue/catalogue-writer.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
 import { ActorService } from '../actor.js';
+import { refundPayments, refunds } from '../refund/schemas/refund.schema.js';
 import { salePayments, sales } from '../sale/schemas/sale.schema.js';
 import type { CashMovementDto, CloseShiftDto, OpenShiftDto } from './dto/shift.dto.js';
 import { shiftCashMovements, shifts } from './schemas/shift.schema.js';
@@ -134,15 +135,26 @@ export class ShiftService {
     // What the cash sales put in the drawer: their amounts, as cash rounding changed them.
     const cash = byMethod.filter((m) => m.method === 'cash');
     const cashSales = cash.reduce((a, m) => a + m.gross + m.rounding, 0);
+    // Refunds made in this shift, by the route the money took. Cash refunds left the drawer.
+    const refundsByMethod = await this.db
+      .select({ method: refundPayments.method, name: refundPayments.methodName, payments: count(), amount: n(refundPayments.amount), rounding: n(refundPayments.rounding), feeReturned: n(refundPayments.feeReturned) })
+      .from(refundPayments)
+      .where(eq(refundPayments.shiftId, id))
+      .groupBy(refundPayments.method, refundPayments.methodName)
+      .orderBy(refundPayments.method, refundPayments.methodName);
+    const [refunded] = await this.db.select({ refunds: count(), total: n(refunds.total) }).from(refunds).where(eq(refunds.shiftId, id));
+    const cashRefunds = refundsByMethod.filter((m) => m.method === 'cash').reduce((a, m) => a + m.amount + m.rounding, 0);
+
     const cashIn = movements.filter((m) => m.type === 'in').reduce((a, m) => a + m.amount, 0);
     const cashOut = movements.filter((m) => m.type === 'out').reduce((a, m) => a + m.amount, 0);
-    const expectedCash = shift.openingFloat + cashSales + cashIn - cashOut;
+    const expectedCash = shift.openingFloat + cashSales - cashRefunds + cashIn - cashOut;
     return {
       ...shift,
       state: shift.closedAt ? ('closed' as const) : ('open' as const),
       sales: sold!.sales, total: sold!.total, vat: sold!.vat, flagged: sold!.flagged,
       byMethod,
-      cashSales, cashIn, cashOut, expectedCash,
+      refunds: refunded!.refunds, refundTotal: refunded!.total, refundsByMethod,
+      cashSales, cashRefunds, cashIn, cashOut, expectedCash,
       // Over (+) or short (-). Known only once the cash has been counted.
       difference: shift.countedCash === null ? null : shift.countedCash - expectedCash,
       movements,

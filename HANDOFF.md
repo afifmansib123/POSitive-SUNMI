@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 6 (payments), tag `ch06`.
-- **Tests:** 123 end-to-end tests and 13 unit tests in the backend, 73 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
-- **Built so far:** the backend core, the catalogue with terminal sync, the shared pricing engine with VAT items and promotions, sales handed over by terminals (online or made offline) inside shifts, and payments: a shop's own methods, mixed payments, cash rounding, fees as gross / fee / net, a payment adapter with a test provider behind it, and daily reconciliation. No refunds, no stock yet. No Android app and no web app.
+- **Last finished:** Chapter 7 (refunds, voids and exchanges), tag `ch07`.
+- **Tests:** 142 end-to-end tests and 14 unit tests in the backend, 79 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
+- **Built so far:** the backend core, the catalogue with terminal sync, the shared pricing engine, sales handed over by terminals inside shifts, payments with a provider adapter and reconciliation, and refunds: credit notes from recorded values, refund routes with retry, exchanges, voided numbers. No stock yet. No Android app and no web app.
 - **On the owner's Mac** a Claude session with a terminal there can pull, install, migrate and test by itself; the owner only pushes.
 
 ## Run it
@@ -57,8 +57,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 4 | Pricing engine and VAT | done |
 | 5 | Sales: submit, check, settle, invoice numbers; shifts and cash | done |
 | 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | done |
-| 7 | Refunds, void, exchange, credit notes | next |
-| 8 | Stock: documents, batches, moving average, deduction at settlement, stocktake | planned |
+| 7 | Refunds, void, exchange, credit notes | done |
+| 8 | Stock: documents, batches, moving average, deduction at settlement, stocktake | next |
 | 9 | Reports and the VAT report | planned |
 | 10 | Android app foundation: local database, sync, Sunmi hardware module; prototype gates G1 to G3 | planned |
 | 11 | POS selling screen, cash sale end to end, printing | planned |
@@ -73,25 +73,26 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 20 | Between shops: transfers, cross-shop returns and store credit | planned |
 | 21 | Hardening: every acceptance scenario on real devices | planned |
 
-## Next: chapter 7, refunds, voids, exchanges and credit notes
+## Next: chapter 8, stock
 
-Read the Product Requirements: POS-120 to POS-134, the two paragraphs under the table of section 6.4 ("Refund rule" and "Refund or void of a sale not yet synced"), TAX-06, TAX-09, TAX-11, TAX-12, TAX-13, PAY-07 and PAY-12. Backend only.
+Read the Product Requirements: WS-040 to WS-054 (stock list, stock documents, deduction, costing, settings), POS-036 and POS-038 (stock check on add, sold out), OFF-07 and OFF-08 (stock deducted even below zero, negative stock listed), HH-002, HH-004 and HH-008 for what the handheld will later send. Backend only.
 
 Scope:
 
-- **The refund rule.** A refund is calculated from the values stored on the sale's lines (chapter 5 stores every field of `PricedLine`), never re-priced. For a returned quantity it gives back that share of the line's amounts; the last unit takes the rounding remainder, so refunds of all units add up to exactly what was paid. Put that arithmetic in `packages/pricing` (a new file, like `payment.ts`), with tests that refund lines unit by unit and in every split, and prove the sums.
-- **A refund is a document of its own**, made on the terminal like a sale: its own id, `PUT /v1/refunds/<id>`, online or made offline, checked through the same `wrong()` idea. It names the sale, the lines and quantities, the reason, who did it (`REFUND` permission, or a manager's approval as in chapter 5).
-- **Credit note numbers** (TAX-06): a second sequence per terminal and fiscal year under the same rule as invoice numbers, with its own gap and repeat report. Decide the printed form with the owner if the requirements do not fix it (for example `DH01-T1-2627-CN000012`); say what was chosen and why in the chapter.
-- **Limits.** The backend rejects a refund that exceeds the remaining refundable quantity of a line or the remaining amount of the sale. Two refunds of the same line arriving together must not both pass: this needs a guard that is not a shop-wide lock (lock the sale's row, or a constraint).
-- **Refund payments** (POS-122 to POS-125, PAY-07): a refund method per original payment: cash from the drawer (counts in the shift), a record-only method, or through the provider (`PaymentProvider.refund`, already in the interface) with a status and retry when the provider does not answer. The fee on a refunded payment follows the method's `feeReturnedOnRefund` (PAY-12): expected fee movement stored, replaced in reconciliation.
-- **Void** (POS-127): the requirements say "void an unpaid sale, with a required reason", and TAX-05 says a voided number stays in the VAT report marked void. Since chapter 5 stores only finished sales, work out with the requirements what a void is here (most likely: an invoice number the terminal issued and then abandoned, reported so the sequence has no unexplained gap) and state it in the chapter.
-- **Exchange** (POS-130, TAX-12): returned and new items in one transaction: a credit note for the returned lines, a new invoice for the new lines, only the difference paid or refunded; the two documents linked.
-- **Buyer details added later** (TAX-11): credit note for the original, new invoice with the buyer block; from a terminal's sequence, or from the back-office sequence `DH01-BO-2627-000012` issued by the backend (TAX-13), which does not exist yet.
-- **Unsynced sales:** a refund made offline may arrive before or with its sale; it uploads after the sale it belongs to (same ordering rule as shifts and sales in chapter 5).
-- Sales keep their rule: never updated. Refunded quantities are computed from refund rows, or kept in a separate table.
-- The shift summary gains cash refunds; the place marked `STOCK` gains its counterpart for stock coming back or being written off (chapter 8 fills both).
+- **Stock per variant per shop**, in thousandths, with a ledger of movements: every change is one movement row (what, how much, why, which document, cost), and the stock figure is kept in step with the ledger in the same transaction.
+- **Deduction at settlement** (WS-049): in `SaleService.submit`, at the comment `STOCK (chapter 8)`, inside the sale's transaction, whatever the number of lines. A pack barcode deducts its quantity of the base variant. Open-price lines have no stock. Offline sales deduct even below zero (OFF-07) and negative stock is listed for the manager (OFF-08).
+- **Refunds** (the second `STOCK` comment, in `RefundService`): lines marked `restock` come back, lines marked `write_off` are recorded as a loss.
+- **No shop-wide lock.** Many sales of one shop deduct at once; two sales of the same product must both be counted. Decide how (an atomic `update ... set quantity = quantity - x`, rows locked in a fixed order to avoid deadlocks) and prove it with a concurrency test.
+- **Moving average cost** per variant per shop (WS-052), updated on every stock-in, used to value every stock-out and the cost of goods sold on a sale line.
+- **Stock documents** (WS-043 to WS-048): stock-in, stock-out, loss with a reason, stocktake with hold and submit (count, difference, adjustment). Made on a terminal or in the back office; a document has an id from its maker and is safe to repeat, like sales. Permission `STOCK_DOCUMENTS` exists since chapter 2.
+- **Batches with expiry** (WS-040 to WS-042): stock-in may carry a batch and an expiry date; oldest first when deducting.
+- **Oversell policy** (POS-036): the setting `stock.oversell_policy` (allow, warn, pin, block) exists since chapter 2. Online, `block` refuses a sale that would go below zero and `pin` needs a manager's approval; offline the sale is stored and flagged.
+- **Stock levels to the terminals**: the terminal shows stock and "sold out" (POS-035, POS-038). Decide whether levels ride in the catalogue feed or have a lighter feed of their own, since they change with every sale; say why in the chapter.
+- Reading: stock list with value, low stock, expiry; the movements of one variant; negative stock.
 
-Not in chapter 7: store credit as a refund route (chapter 18), return at another branch (chapter 20), stock movements (chapter 8).
+Not in chapter 8: suppliers, purchase orders and supplier returns (chapter 16), transfers between shops (chapter 20), reorder suggestions (chapter 16).
+
+Still open from chapter 7, to be scheduled with the owner: buyer details added after the sale (TAX-11) with the back-office number sequence (TAX-13), and the actual fee of a refund in reconciliation.
 
 ## Decisions already made
 
@@ -106,6 +107,7 @@ Not in chapter 7: store credit as a refund route (chapter 18), return at another
 | One best automatic promotion per line; totals are sums of lines | Explainable receipts and exact partial refunds |
 | The terminal makes a sale and the backend checks it: refuse while online and unpaid, store and flag when made offline | Requirements section 10. See `docs/chapters/chapter-05-sales.md` |
 | A payment provider is one class behind the `PaymentProvider` interface; a test provider stands in until the owner names the real ones | Requirements section 8. See `docs/chapters/chapter-06-payments.md` |
+| Credit note numbers are the terminal's sequence marked CN (`DH01-T1-2627-CN000012`); a void is an issued number reported as not used | Agreed with the owner. See `docs/chapters/chapter-07-refunds.md` |
 | Cash rounding is recorded on the cash payment and never changes the sale | The invoice and its VAT stay exact; a mixed payment rounds only its cash part |
 | Sales, shifts and cash movements carry ids made on the terminal and arrive by `PUT` | The id is the duplicate-protection key, and offline records need an id before the backend exists for them |
 
@@ -127,3 +129,4 @@ Not in chapter 7: store credit as a refund route (chapter 18), return at another
 | 2026-11-29 | ch04 | Pricing engine, VAT items, promotions, price check built and tested. Found and fixed during the build: promotion times were compared as text instead of as moments. The migration adds the three built-in VAT items and the two new permissions to shops that already exist. Run on the owner's Mac and pushed. |
 | 2026-11-29 | ch05 | Sales, shifts and cash built and tested. `packages/pricing` gained `verifyResult` (does a sale add up), with no rule change. Found and fixed during the build: an offline cart the pricing engine refuses would have been answered with an error instead of stored. |
 | 2026-11-29 | ch06 | Payments built and tested. The request shape of a payment changed from `method: 'cash'` to `methodId`, so chapter 5's tests and demo were changed where they build a payment. The migration gives existing shops their cash method and points the payments stored so far at it. A local `.env` made earlier needs `PAYMENT_PROVIDER=test`. |
+| 2026-11-30 | ch07 | Refunds, voids and exchanges built and tested. The provider adapter's `refund` gained a repeat-safe key. Found and fixed: a sale or refund sent twice at the same moment could be refused because its other copy had just been stored (present since chapter 6, failing about one test run in ten). Not built, on purpose: buyer details added later (TAX-11) and the back-office sequence (TAX-13); the actual fee of a refund in reconciliation. |

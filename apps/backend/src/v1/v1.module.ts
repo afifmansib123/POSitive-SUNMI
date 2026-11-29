@@ -45,19 +45,22 @@ import { ProviderPaymentService } from './payments/provider/provider-payment.ser
 import { TestProvider } from './payments/provider/test-provider.js';
 import { ReconciliationService } from './payments/reconciliation/reconciliation.service.js';
 import { SalePaymentService } from './payments/sale-payment.service.js';
+import { RefundService } from './sales/refund/refund.service.js';
+import { RefundsController } from './sales/refund/refunds.controller.js';
+import { VoidService } from './sales/refund/void.service.js';
 
 @Module({
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
     HealthController, AuthController, ShopController, TerminalController,
-    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController,
+    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController,
   ],
   providers: [
     AuthService, ShopRepository, ShopService, TerminalService, RoleService,
     EmployeeService, PinService, SettingsService, AuditService, PushService,
     CatalogueWriter, UnitService, CategoryService, ProductService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,
-    ActorService, ShiftService, SaleService,
+    ActorService, ShiftService, SaleService, RefundService, VoidService,
     PaymentMethodService, ProviderPaymentService, SalePaymentService, ReconciliationService,
     // The one place that decides which provider the backend talks to. A real provider is one more line here.
     { provide: PAYMENT_PROVIDER, useFactory: () => (env.PAYMENT_PROVIDER === 'test' ? new TestProvider() : null) },

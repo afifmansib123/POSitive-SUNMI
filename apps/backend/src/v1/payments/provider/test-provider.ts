@@ -38,9 +38,20 @@ export class TestProvider implements PaymentProvider {
     return this.status(ref);
   }
 
-  async refund(ref: string, _amount: number) {
+  private refunds = new Map<string, { refundRef: string; ref: string; amount: number }>();
+  async refund(ref: string, amount: number, key: string) {
     this.answer();
-    return { refundRef: `${ref}-R${Date.now()}` };
+    const done = this.refunds.get(key);
+    if (done) return { refundRef: done.refundRef }; // the same request again: nothing is refunded twice
+    const p = this.payments.get(ref);
+    if (!p || p.status !== 'paid') throw new Error('nothing to refund');
+    const refundRef = `${ref}-R${this.refunds.size + 1}`;
+    this.refunds.set(key, { refundRef, ref, amount });
+    return { refundRef };
+  }
+  // What this provider has paid back for one of its payments (only a test provider can be asked this).
+  refunded(ref: string): number {
+    return [...this.refunds.values()].filter((r) => r.ref === ref).reduce((a, r) => a + r.amount, 0);
   }
 
   async settlementRecords(day: string): Promise<SettlementRecord[]> {

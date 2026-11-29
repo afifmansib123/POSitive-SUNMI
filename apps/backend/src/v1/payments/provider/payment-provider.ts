@@ -30,8 +30,9 @@ export interface PaymentProvider {
   status(ref: string): Promise<ProviderState>;
   // 3. Stop a payment that has not been paid. Answers with where it stands afterwards.
   cancel(ref: string): Promise<ProviderState>;
-  // 4. Give money back (used by refunds, chapter 7).
-  refund(ref: string, amount: number): Promise<{ refundRef: string }>;
+  // 4. Give money back. `key` is ours and makes the call safe to repeat: asked twice with the
+  //    same key, the provider refunds once and gives the same answer.
+  refund(ref: string, amount: number, key: string): Promise<{ refundRef: string }>;
   // 5. The provider's own list of what it collected on one day (a calendar day in Dhaka, YYYY-MM-DD).
   settlementRecords(day: string): Promise<SettlementRecord[]>;
 }

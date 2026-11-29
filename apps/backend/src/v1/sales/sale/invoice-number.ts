@@ -29,3 +29,24 @@ export function invoiceNoFits(invoiceNo: string, shopCode: string, terminalCode:
   const p = parseInvoiceNo(invoiceNo);
   return Boolean(p && p.serial >= 1 && p.shopCode === shopCode && p.terminalCode === terminalCode && p.fiscalYear === fiscalYearOf(soldAt));
 }
+
+// ----- credit notes (TAX-06) -----
+// A credit note has its own sequence per terminal and fiscal year, under the same rule.
+// It is told apart from an invoice by the letters CN before the serial: DH01-T1-2627-CN000012.
+
+export function formatCreditNoteNo(shopCode: string, terminalCode: string, fiscalYear: string, serial: number): string {
+  return `${shopCode}-${terminalCode}-${fiscalYear}-CN${String(serial).padStart(6, '0')}`;
+}
+
+export const CREDIT_NOTE_NO_PATTERN = /^([A-Za-z0-9]{1,12})-([A-Za-z0-9]{1,4})-(\d{4})-CN(\d{6,9})$/;
+
+export function parseCreditNoteNo(creditNoteNo: string) {
+  const m = CREDIT_NOTE_NO_PATTERN.exec(creditNoteNo);
+  if (!m) return null;
+  return { shopCode: m[1]!, terminalCode: m[2]!, fiscalYear: m[3]!, serial: Number(m[4]) };
+}
+
+export function creditNoteNoFits(creditNoteNo: string, shopCode: string, terminalCode: string, at: Date): boolean {
+  const p = parseCreditNoteNo(creditNoteNo);
+  return Boolean(p && p.serial >= 1 && p.shopCode === shopCode && p.terminalCode === terminalCode && p.fiscalYear === fiscalYearOf(at));
+}

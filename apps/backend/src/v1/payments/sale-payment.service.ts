@@ -1,16 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { ErrorKey } from '@positive/error-codes';
 import { cashRounding, expectedFee } from '@positive/pricing';
 import { AppError } from '../../common/app-error.js';
+import type { Tx } from '../catalogue/catalogue-writer.js';
 import { type Db, InjectDb } from '../../db/db.module.js';
 import { SettingsService } from '../platform/settings/settings.service.js';
+import { refundPayments } from '../sales/refund/schemas/refund.schema.js';
 import type { SaleFlag } from '../sales/sale/schemas/sale.schema.js';
 import { paymentMethods, PROVIDER_TYPES } from './method/schemas/payment-method.schema.js';
 import { ProviderPaymentService } from './provider/provider-payment.service.js';
 
 export interface PaymentInput {
-  methodId: string;
+  methodId?: string;
+  exchangeRefundId?: string;
   amount: number;
   tendered?: number;
   change?: number;
@@ -20,6 +23,8 @@ export interface PaymentInput {
   last4?: string;
   providerPaymentId?: string;
 }
+
+const NO_DETAILS = { tendered: null, change: null, rounding: 0, approvalCode: null, last4: null, providerPaymentId: null, feeRate: 0, expectedFee: 0 };
 
 // Checks the payments of a sale against the shop's methods, and turns them into the rows to store.
 // `wrong` is the sale's own: it refuses an online sale and flags an offline one (chapter 5).
@@ -32,13 +37,26 @@ export class SalePaymentService {
   ) {}
 
   async prepare(shopId: string, sale: { id: string; offline: boolean }, payments: PaymentInput[], wrong: (error: ErrorKey, flag: SaleFlag) => void) {
-    if (!payments.length) return { rows: [], attach: [] as string[] };
-    const methods = await this.db.select().from(paymentMethods).where(and(eq(paymentMethods.shopId, shopId), inArray(paymentMethods.id, [...new Set(payments.map((p) => p.methodId))])));
+    if (!payments.length) return { rows: [], attach: [] as string[], credits: [] as string[] };
+    const methods = await this.db.select().from(paymentMethods).where(and(eq(paymentMethods.shopId, shopId), inArray(paymentMethods.id, [...new Set(payments.flatMap((p) => (p.methodId ? [p.methodId] : [])))])));
     const unit = (await this.settings.all(shopId)).find((s) => s.key === 'payment.cash_rounding_unit')!.value as number;
     const attach: string[] = [];
+    const credits: string[] = []; // exchange credits this sale takes up
 
     const rows = [];
     for (const [i, p] of payments.entries()) {
+      if (p.exchangeRefundId) {
+        // Chapter 7: the credit of a refund that was made as the first half of an exchange.
+        // It must have been made for exactly this sale and this amount, and not be used yet.
+        const [credit] = await this.db.select({ id: refundPayments.id }).from(refundPayments).where(and(
+          eq(refundPayments.shopId, shopId), eq(refundPayments.refundId, p.exchangeRefundId), eq(refundPayments.method, 'exchange'),
+          eq(refundPayments.exchangeSaleId, sale.id), eq(refundPayments.amount, p.amount), isNull(refundPayments.usedAt),
+        ));
+        if (credit) credits.push(credit.id);
+        else wrong('EXCHANGE_CREDIT_INVALID', { code: 'exchange_credit_invalid', detail: { payment: i + 1, exchangeRefundId: p.exchangeRefundId } });
+        rows.push({ ...NO_DETAILS, methodId: null, method: 'exchange', methodName: 'Exchange', amount: p.amount, reference: p.exchangeRefundId, net: p.amount });
+        continue;
+      }
       const method = methods.find((m) => m.id === p.methodId);
       const where = { payment: i + 1, method: method?.name ?? p.methodId };
       if (!method || method.deletedAt || !method.enabled) wrong('PAYMENT_METHOD_INVALID', { code: 'payment_method_invalid', detail: where });
@@ -75,6 +93,12 @@ export class SalePaymentService {
         feeRate, expectedFee: fee, net: p.amount - fee,
       });
     }
-    return { rows, attach };
+    return { rows, attach, credits };
+  }
+
+  // Inside the sale's transaction: the exchange credit is used up by this sale, and by no other.
+  async useCredit(tx: Tx, refundPaymentId: string) {
+    const [used] = await tx.update(refundPayments).set({ usedAt: new Date() }).where(and(eq(refundPayments.id, refundPaymentId), isNull(refundPayments.usedAt))).returning({ id: refundPayments.id });
+    if (!used) throw new AppError('EXCHANGE_CREDIT_INVALID');
   }
 }

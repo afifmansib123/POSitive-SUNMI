@@ -108,6 +108,14 @@ export class ProviderPaymentService {
     return cancelled ?? this.find(shopId, id);
   }
 
+  // ----- used by refunds -----
+
+  // Send money back through the provider. `key` makes it safe to try again after a lost answer.
+  async refund(shopId: string, providerPaymentId: string, amount: number, key: string) {
+    const payment = await this.find(shopId, providerPaymentId);
+    return this.ask((p) => p.refund(payment.providerRef, amount, key));
+  }
+
   // ----- used when a sale is stored -----
 
   // Is this payment good for settling `amount` of this sale by this method?

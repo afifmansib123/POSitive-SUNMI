@@ -81,6 +81,9 @@ after the code, from the code:
   there, answers with what is stored. No `Idempotency-Key` on these routes.
 - The body carries `employeeId` and `offline`. Check the actor with `ActorService.check`, not
   with `@RequirePermission`: the guard only knows who is at the terminal now.
+- When a check fails, look once more whether this very document was stored meanwhile by a copy of
+  the same request, and answer with it (`submit()` wraps `checkAndStore()` for this).
+- A test that fails once in many runs is a bug until proven otherwise. Find the cause; do not rerun.
 - `offline: false`: a failed check refuses the request and stores nothing. `offline: true`: the
   record is stored exactly as sent and the failure becomes a flag. In `SaleService.submit` that
   choice is the function `wrong()`; a new check goes through it.
@@ -89,6 +92,18 @@ after the code, from the code:
 - Storing a sale takes no lock that another sale could wait for: inserts only. Uniqueness comes
   from indexes.
 - Totals of a shift are computed when asked, never stored.
+
+## Refunds
+
+- A refund is its own document (a credit note, `refunds`), made on the terminal like a sale. The
+  sale is never touched; what has come back is the sum of its refunds.
+- Refund amounts come from `refundLine` in `packages/pricing`, on both sides, from the sale's
+  stored lines. Never price returned goods again.
+- Counting what is left of a sale and storing the refund happen in one transaction that first
+  locks that sale's row (`select ... for update`). Never a wider lock.
+- Calls to the provider that move money carry a key of ours (the row's id), so a retry cannot
+  pay twice.
+- An exchange is a refund plus a sale, joined by an exchange credit; there is no third document.
 
 ## Payments
 

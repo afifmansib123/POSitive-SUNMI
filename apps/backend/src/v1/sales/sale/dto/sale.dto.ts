@@ -27,8 +27,11 @@ export const resultDto = z.object({
 
 // One payment. Which of the optional fields it needs is decided by the TYPE of its method
 // (SalePaymentService, chapter 6): cash needs tendered and change, a card its approval code, ...
+// In an exchange, a payment may instead take up the credit of the refund that went before it:
+// exchangeRefundId in place of methodId.
 const payment = z.object({
-  methodId: z.uuid(),
+  methodId: z.uuid().optional(),
+  exchangeRefundId: z.uuid().optional(),
   amount: money.min(1), // what it settles of the total
   tendered: money.optional(),
   change: money.optional(),
@@ -37,7 +40,7 @@ const payment = z.object({
   approvalCode: z.string().regex(/^[A-Za-z0-9]{1,12}$/).optional(),
   last4: z.string().regex(/^\d{4}$/).optional(),
   providerPaymentId: z.uuid().optional(),
-});
+}).refine((p) => Boolean(p.methodId) !== Boolean(p.exchangeRefundId), { message: 'give either methodId or exchangeRefundId' });
 
 export const saleDto = z.object({
   shiftId: z.uuid(),

@@ -10,15 +10,16 @@ import { uniqueViolation } from '../../catalogue/catalogue-writer.js';
 import { products, variants } from '../../catalogue/product/schemas/product.schema.js';
 import { permissionCode } from '../../identity/permission/permissions.js';
 import { PinService } from '../../identity/pin/pin.service.js';
-import { employees } from '../../organization/employee/schemas/employee.schema.js';
 import { shops } from '../../organization/shop/schemas/shop.schema.js';
-import { terminals } from '../../organization/terminal/schemas/terminal.schema.js';
+import type { Terminal } from '../../organization/terminal/schemas/terminal.schema.js';
 import { ProviderPaymentService } from '../../payments/provider/provider-payment.service.js';
 import { SalePaymentService } from '../../payments/sale-payment.service.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
 import { SettingsService } from '../../platform/settings/settings.service.js';
 import { PricingService } from '../../pricing/check/pricing.service.js';
 import { ActorService } from '../actor.js';
+import { refundLines, voids } from '../refund/schemas/refund.schema.js';
+import { sequenceReport } from '../sequence.js';
 import { shifts } from '../shift/schemas/shift.schema.js';
 import type { SaleDto } from './dto/sale.dto.js';
 import { fiscalYearOf, invoiceNoFits, parseInvoiceNo } from './invoice-number.js';
@@ -55,6 +56,20 @@ export class SaleService {
     // 1. Sent before? The id is the terminal's own, so a repeat finds the first one.
     const repeat = await this.repeatOf(shopId, id, requestHash);
     if (repeat) return repeat;
+    try {
+      return await this.checkAndStore(ctx, id, dto, terminal, requestHash);
+    } catch (e) {
+      // The same sale may have been sent twice at the same moment. While this request was still
+      // checking, the other one stored it - and then a check here can fail BECAUSE it is stored
+      // (its payment is used, its goods are returned). So before refusing, look once more.
+      const stored = await this.repeatOf(shopId, id, requestHash).catch(() => null);
+      if (stored) return stored;
+      throw e;
+    }
+  }
+
+  private async checkAndStore(ctx: RequestContext, id: string, dto: SaleDto, terminal: Terminal, requestHash: string) {
+    const shopId = ctx.shopId!;
 
     const flags: SaleFlag[] = [];
     const wrong = (error: ErrorKey, flag: SaleFlag) => {
@@ -93,6 +108,10 @@ export class SaleService {
     if (!invoiceNoFits(dto.invoiceNo, shop!.code, terminal.code, soldAt)) {
       wrong('INVOICE_NUMBER_INVALID', { code: 'invoice_number_invalid', detail: { invoiceNo: dto.invoiceNo, expected: `${shop!.code}-${terminal.code}-${fiscalYearOf(soldAt)}-` } });
     }
+
+    // A number the terminal itself reported as void (chapter 7) cannot come back as a sale.
+    const [voided] = await this.db.select({ id: voids.id }).from(voids).where(and(eq(voids.shopId, shopId), eq(voids.invoiceNo, dto.invoiceNo)));
+    if (voided) wrong('INVOICE_NUMBER_TAKEN', { code: 'number_was_voided', detail: { invoiceNo: dto.invoiceNo, voidId: voided.id } });
 
     // 6. Does it add up? Every number is redone from the prices and rates the sale itself states.
     const issues = verifyResult(cart, result);
@@ -163,6 +182,7 @@ export class SaleService {
         if (payments.rows.length) await tx.insert(salePayments).values(payments.rows.map((p) => ({ ...p, shopId, saleId: id, shiftId: shift.id })));
         // A payment the provider collected is used up by this sale, and by no other.
         for (const providerPaymentId of payments.attach) await this.providerPayments.attach(tx, providerPaymentId);
+        for (const credit of payments.credits) await this.salePayments.useCredit(tx, credit);
         // STOCK (chapter 8): deduct the lines of this sale here, inside this transaction.
         await this.audit.record({ ...ctx, employeeId: employeeId ?? undefined }, {
           action: 'sale.create', entity: 'sale', entityId: id,
@@ -238,7 +258,17 @@ export class SaleService {
     const { requestHash: _, ...rest } = sale;
     const lines = await this.db.select().from(saleLines).where(eq(saleLines.saleId, sale.id)).orderBy(saleLines.lineNo);
     const payments = await this.db.select().from(salePayments).where(eq(salePayments.saleId, sale.id));
-    return { ...rest, lines, payments };
+    // What has come back (chapter 7). The sale's own rows never change; this is added up from its refunds.
+    const back = await this.db
+      .select({ saleLineId: refundLines.saleLineId, quantity: sql<number>`sum(${refundLines.quantity})::int`, total: sql<number>`sum(${refundLines.total})::bigint`.mapWith(Number) })
+      .from(refundLines).where(eq(refundLines.saleId, sale.id)).groupBy(refundLines.saleLineId);
+    const returned = (lineId: string) => back.find((b) => b.saleLineId === lineId)?.quantity ?? 0;
+    return {
+      ...rest,
+      refunded: back.reduce((a, b) => a + b.total, 0),
+      lines: lines.map((l) => ({ ...l, returned: returned(l.id) })),
+      payments,
+    };
   }
 
   async get(shopId: string, id: string) {
@@ -292,36 +322,8 @@ export class SaleService {
     return this.view(sale);
   }
 
-  // TAX-05: each terminal's numbers must arrive with no gap and no repeat. This lists, per
-  // terminal and fiscal year, the last number received, the gaps and the repeats.
-  // A gap right after an outage is normal - those sales are still on the terminal - and closes
-  // when it syncs. A gap that stays, or any repeat, is something the manager must look at.
+  // TAX-05: each terminal's invoice numbers, checked for gaps and repeats (see sequence.ts).
   async sequences(shopId: string) {
-    const groups = await this.db
-      .select({
-        terminalId: sales.terminalId, terminalCode: terminals.code, fiscalYear: sales.fiscalYear,
-        sales: count(), first: sql<number>`min(${sales.serial})`.mapWith(Number), last: sql<number>`max(${sales.serial})`.mapWith(Number),
-      })
-      .from(sales).innerJoin(terminals, eq(terminals.id, sales.terminalId))
-      .where(eq(sales.shopId, shopId))
-      .groupBy(sales.terminalId, terminals.code, sales.fiscalYear)
-      .orderBy(terminals.code, sales.fiscalYear);
-    // A gap is where a serial is not its predecessor plus one. lag() looks one row back.
-    const gaps = (await this.db.execute(sql`
-      select terminal_id, fiscal_year, previous + 1 as "from", serial - 1 as "to" from (
-        select distinct terminal_id, fiscal_year, serial,
-               coalesce(lag(serial) over (partition by terminal_id, fiscal_year order by serial), 0) as previous
-        from (select distinct terminal_id, fiscal_year, serial from sales where shop_id = ${shopId}) s
-      ) t where serial - previous > 1 order by 1, 2, 3`)).rows as { terminal_id: string; fiscal_year: string; from: number; to: number }[];
-    const repeats = (await this.db.execute(sql`
-      select terminal_id, fiscal_year, serial, count(*)::int as times from sales where shop_id = ${shopId}
-      group by 1, 2, 3 having count(*) > 1 order by 1, 2, 3`)).rows as { terminal_id: string; fiscal_year: string; serial: number; times: number }[];
-    const mine = <T extends { terminal_id: string; fiscal_year: string }>(rows: T[], g: { terminalId: string; fiscalYear: string }) =>
-      rows.filter((r) => r.terminal_id === g.terminalId && r.fiscal_year === g.fiscalYear);
-    return groups.map((g) => ({
-      ...g,
-      gaps: mine(gaps, g).map((r) => ({ from: Number(r.from), to: Number(r.to) })),
-      repeats: mine(repeats, g).map((r) => ({ serial: r.serial, times: r.times })),
-    }));
+    return (await sequenceReport(this.db, shopId, 'invoices')).map(({ documents, ...rest }) => ({ ...rest, sales: documents }));
   }
 }
