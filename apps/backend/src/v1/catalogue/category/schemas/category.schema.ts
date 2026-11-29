@@ -2,6 +2,7 @@ import { bigint, index, integer, pgTable, timestamp, uniqueIndex, uuid, varchar 
 import { sql } from 'drizzle-orm';
 import { baseColumns } from '../../../../db/columns.js';
 import { shops } from '../../../organization/shop/schemas/shop.schema.js';
+import { vatItems } from '../../../pricing/vat-item/schemas/vat-item.schema.js';
 
 export const categories = pgTable(
   'categories',
@@ -10,6 +11,8 @@ export const categories = pgTable(
     shopId: uuid().notNull().references(() => shops.id),
     name: varchar({ length: 60 }).notNull(),
     nameBn: varchar({ length: 60 }),
+    // Which VAT its products carry. Empty = the shop's regime decides (setting tax.regime).
+    vatItemId: uuid().references(() => vatItems.id),
     sortOrder: integer().notNull().default(0),
     rev: bigint({ mode: 'number' }).notNull(),
     deletedAt: timestamp({ withTimezone: true }),

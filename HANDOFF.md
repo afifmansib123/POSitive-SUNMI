@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 3 (catalogue and terminal sync), tag `ch03`.
-- **Tests:** 50 end-to-end tests and 7 unit tests, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
-- **Built so far:** the backend only: core and catalogue. No selling yet, no Android app and no web app.
+- **Last finished:** Chapter 4 (pricing engine and VAT), tag `ch04`.
+- **Tests:** 73 end-to-end tests and 7 unit tests in the backend, 61 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16). Chapters 1 to 3 also ran on the owner's Mac (Apple silicon, Node 26, Docker through Colima); chapter 4 is to be run there before it is pushed.
+- **Built so far:** the backend core, the catalogue with terminal sync, and the shared pricing engine with VAT items, promotions and the price check. No selling yet, no Android app and no web app.
 
 ## Run it
 
@@ -26,6 +26,7 @@ cp .env.example .env                # once; fine as it is for development
 pnpm db:migrate
 pnpm seed                           # shop DH01, owner@positive.test / owner-password, PINs 1111 2222 3333
 pnpm test                           # unit tests
+pnpm --filter @positive/pricing test   # the pricing engine's own tests
 pnpm test:e2e                       # end-to-end tests; they use their own database, positive_test
 pnpm dev                            # http://localhost:3000/v1/health
 ```
@@ -52,8 +53,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 1 | Workspace and local environment | done |
 | 2 | Backend core | done |
 | 3 | Catalogue and terminal sync | done |
-| 4 | Pricing engine and VAT | next |
-| 5 | Sales: submit, check, settle, invoice numbers; shifts and cash | planned |
+| 4 | Pricing engine and VAT | done |
+| 5 | Sales: submit, check, settle, invoice numbers; shifts and cash | next |
 | 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | planned |
 | 7 | Refunds, void, exchange, credit notes | planned |
 | 8 | Stock: documents, batches, moving average, deduction at settlement, stocktake | planned |
@@ -71,21 +72,23 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 20 | Between shops: transfers, cross-shop returns and store credit | planned |
 | 21 | Hardening: every acceptance scenario on real devices | planned |
 
-## Next: chapter 4, pricing engine and VAT
+## Next: chapter 5, sales, shifts and cash
 
-The requirements say the terminal prices every sale and the backend checks it with the same engine (Product Requirements sections 6.3, 9 and 10; POS-070 to POS-079, TAX-02, OFF-12 to OFF-14). So the engine is a shared package, not backend code.
+Read the Product Requirements first: section 6.3 (who prices and numbers a sale), the selling requirements (ids starting `POS-`), the offline rules (ids starting `OFF-`), the invoice number format, and shifts and cash. Chapter 5 is backend only, like chapters 2 to 4.
 
 Scope:
 
-- `packages/pricing`: pure TypeScript, no database, no Node-only APIs (it must run inside the Android app). Input: cart lines (variant, quantity in thousandths, unit price, pack price when a pack barcode was scanned), the price data it was priced with, discounts, the shop's VAT regime. Output: per line the unit price, line discount, share of the order discount, VAT rate and VAT amount, and the totals.
-- Calculation order as in the requirements: line discounts by priority, order discounts spread over eligible lines in proportion, VAT per line, totals. Every proportional split gives the remainder to the last line. Rounding half-up to the smallest taka unit in use; cash rounding is a payment rule, not a pricing rule.
-- VAT: the shop's regime (`tax.regime`: standard, VAT inside the price; or trading stage), VAT items with rates, a VAT item per category, exempt categories, supplementary duty as a rate. New tables `vat_items` and a `vatItemId` on categories; routes and permissions for them; they join the catalogue sync feed.
-- Automatic promotions for the pilot: special price, product percentage, category percentage, whole-order percentage, with priority and a pending, running, finished life cycle (WS-075, WS-077). Tables, routes, and the sync feed.
-- Role discount limits applied to manual discounts (the four limits exist since chapter 2).
-- A set of golden test cases (input and expected output as JSON files) that the package's own tests run, and that the Android app will run later, so both sides provably agree.
-- Backend: `POST /v1/pricing/check` that recomputes a submitted cart with the package and returns whether it adds up and whether its prices are current. Chapter 5 builds sales on it.
+- **Shifts.** An employee opens a shift on a terminal with an opening cash float and closes it with a counted amount; the backend computes expected cash and the difference. One open shift per terminal. Cash in and cash out during a shift, with a reason. Permission `SHIFT_CLOSE` exists since chapter 2.
+- **Submitting a sale.** `POST /v1/sales` with `@Idempotent()`: the cart, the result the terminal computed (`PricingResult` from `packages/pricing`), the invoice number the terminal issued, the shift, the acting employee, payments (cash only in this chapter; chapter 6 adds the rest), and whether it was made offline.
+- **The check.** The backend calls `PricingService.price(shopId, cart)` and `comparePricing`. Online sale that does not match: rejected, nothing stored, the differences returned (same shape as `POST /v1/pricing/check`). Offline sale that does not match: stored as sold with the terminal's numbers and flagged for review, never dropped.
+- **Discount limits.** `checkDiscountLimits` with the acting employee's grants. Over the limit needs a manager's one-time PIN authorisation for `DISCOUNT_OVER_LIMIT` (the mechanism of chapter 2); a changed price needs `PRICE_CHANGE`.
+- **Invoice numbers.** The terminal issues them: shop code, terminal code, fiscal year, serial. The backend stores them under a unique index, and reports gaps and repeats per terminal and fiscal year; it never assigns or changes one.
+- **What a sale stores.** The sale, its lines exactly as priced (every field of `PricedLine`, plus product and variant names as sold), its VAT summary, its payments, and `engine` (the engine version). Chapter 7 refunds from these values, so nothing may be left to recompute.
+- **Settling.** Cash: tendered, change. A sale is complete only when payments cover the total.
+- **No shop-wide lock.** Sales of one shop must not queue behind one another. Do not use `CatalogueWriter` or lock the shop row; uniqueness comes from indexes and the idempotency key.
+- Reading: a sale by id and by invoice number, the sales of a shift, the list of flagged sales.
 
-Not in chapter 4: coupons, multi-buy promotions, customer price lists (after the pilot).
+Not in chapter 5: non-cash payments (6), refunds and voids (7), stock deduction (8; leave one clearly named place where chapter 8 will hook in), receipts and printing (11).
 
 ## Decisions already made
 
@@ -96,6 +99,8 @@ Not in chapter 4: coupons, multi-buy promotions, customer price lists (after the
 | Android app in React Native with SQLite and a native Sunmi module | So the shared packages run on the terminal. To be proven by prototype gate G3 before the app is built |
 | MQTT for push | Topics, delivery levels and reconnect built in |
 | Catalogue sync by a per-shop revision counter | See `docs/chapters/chapter-03-catalogue.md` |
+| Pricing in one shared package, proven equal on both sides by golden cases | See `docs/chapters/chapter-04-pricing.md` |
+| One best automatic promotion per line; totals are sums of lines | Explainable receipts and exact partial refunds |
 
 ## Only the owner can do these
 
@@ -112,3 +117,4 @@ Not in chapter 4: coupons, multi-buy promotions, customer price lists (after the
 | 2026-11-29 | ch01 | Workspace, local services, backend skeleton. |
 | 2026-11-29 | ch02 | Backend core built and tested. Found and fixed during the build: the owner bypass applied on the POS too, so a cashier on an owner-signed terminal could do everything. |
 | 2026-11-29 | ch03 | Catalogue and sync built and tested. Found and fixed during the build: an edit reset fields that have a default. First run on the owner's Mac found two set-up faults, both fixed in the chapters they belong to: the backend scripts now build `packages/error-codes` first (ch02), and the database listens on 5434 because another Postgres on the Mac answered on 5432 (ch01). |
+| 2026-11-29 | ch04 | Pricing engine, VAT items, promotions, price check built and tested. Found and fixed during the build: promotion times were compared as text instead of as moments. The migration adds the three built-in VAT items and the two new permissions to shops that already exist. Not yet run on the owner's Mac. |

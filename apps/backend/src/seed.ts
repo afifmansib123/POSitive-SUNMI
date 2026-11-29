@@ -7,6 +7,7 @@ import * as schema from './db/schema.js';
 import { hashPassword, pinHmac } from './v1/identity/auth/password.js';
 import { DEFAULT_ROLES } from './v1/identity/permission/permissions.js';
 import { insertDefaultUnits } from './v1/catalogue/unit/unit.defaults.js';
+import { insertDefaultVatItems } from './v1/pricing/vat-item/vat-item.defaults.js';
 
 const pool = new pg.Pool({ connectionString: env.DATABASE_URL });
 const db = drizzle(pool, { schema, casing: 'snake_case' });
@@ -26,6 +27,7 @@ if (existing) {
       .returning();
     await tx.insert(schema.accountShops).values({ accountId: owner!.id, shopId: shop!.id, isOwner: true });
     await insertDefaultUnits(tx, shop!.id);
+    await insertDefaultVatItems(tx, shop!.id);
 
     const roles = await tx
       .insert(schema.roles)

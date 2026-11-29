@@ -30,17 +30,22 @@ import { CategoryService } from './catalogue/category/category.service.js';
 import { ProductService } from './catalogue/product/product.service.js';
 import { CatalogueSyncService } from './catalogue/sync/catalogue-sync.service.js';
 import { UnitService } from './catalogue/unit/unit.service.js';
+import { PricingService } from './pricing/check/pricing.service.js';
+import { PricingController } from './pricing/pricing.controller.js';
+import { PromotionService } from './pricing/promotion/promotion.service.js';
+import { VatItemService } from './pricing/vat-item/vat-item.service.js';
 
 @Module({
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
     HealthController, AuthController, ShopController, TerminalController,
-    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController,
+    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController,
   ],
   providers: [
     AuthService, ShopRepository, ShopService, TerminalService, RoleService,
     EmployeeService, PinService, SettingsService, AuditService, PushService,
     CatalogueWriter, UnitService, CategoryService, ProductService, CatalogueSyncService,
+    VatItemService, PromotionService, PricingService,
     // Order matters: first find out who is calling, then check what they may do.
     { provide: APP_GUARD, useClass: ContextGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },

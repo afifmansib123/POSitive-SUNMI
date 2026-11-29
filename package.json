@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
+    "build:packages": "pnpm --filter \"./packages/*\" build",
     "test": "turbo run test",
     "lint": "turbo run lint"
   },

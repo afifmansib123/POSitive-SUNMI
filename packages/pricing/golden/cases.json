@@ -1,0 +1,3444 @@
+[
+  {
+    "name": "one item, prices include 15% VAT",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": []
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 1000
+        }
+      ]
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 1000,
+          "price": 5500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 5500,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 5500,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 4783,
+          "sd": 0,
+          "vat": 717,
+          "total": 5500
+        }
+      ],
+      "totals": {
+        "gross": 5500,
+        "promotionDiscount": 0,
+        "manualDiscount": 0,
+        "orderDiscount": 0,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 0,
+        "orderPromotionId": null,
+        "amount": 5500,
+        "base": 4783,
+        "sd": 0,
+        "vat": 717,
+        "total": 5500,
+        "byVat": [
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 4783,
+            "sd": 0,
+            "vat": 717
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "mixed basket, standard regime, no promotions",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": []
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "packBarcodeId": "cola-carton"
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000
+        },
+        {
+          "id": "6",
+          "quantity": 2000,
+          "open": {
+            "name": "Paper bag",
+            "price": 500
+          }
+        }
+      ]
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000,
+          "price": 5500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 16500,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 16500,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 14348,
+          "sd": 0,
+          "vat": 2152,
+          "total": 16500
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "price": 57600,
+          "per": 24000,
+          "priceChanged": false,
+          "gross": 115200,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 115200,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 100174,
+          "sd": 0,
+          "vat": 15026,
+          "total": 115200
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005,
+          "price": 12000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 12060,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 12060,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 10487,
+          "sd": 0,
+          "vat": 1573,
+          "total": 12060
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000,
+          "price": 45000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 90000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 90000,
+          "vatItemId": "exempt",
+          "vatRate": 0,
+          "sdRate": 0,
+          "exempt": true,
+          "base": 90000,
+          "sd": 0,
+          "vat": 0,
+          "total": 90000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000,
+          "price": 23000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 23000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 23000,
+          "vatItemId": "luxury",
+          "vatRate": 1500,
+          "sdRate": 1000,
+          "exempt": false,
+          "base": 18182,
+          "sd": 1818,
+          "vat": 3000,
+          "total": 23000
+        },
+        {
+          "id": "6",
+          "variantId": null,
+          "quantity": 2000,
+          "price": 500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 1000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 1000,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 870,
+          "sd": 0,
+          "vat": 130,
+          "total": 1000
+        }
+      ],
+      "totals": {
+        "gross": 257760,
+        "promotionDiscount": 0,
+        "manualDiscount": 0,
+        "orderDiscount": 0,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 0,
+        "orderPromotionId": null,
+        "amount": 257760,
+        "base": 234061,
+        "sd": 1818,
+        "vat": 21881,
+        "total": 257760,
+        "byVat": [
+          {
+            "vatItemId": "luxury",
+            "vatRate": 1500,
+            "sdRate": 1000,
+            "exempt": false,
+            "base": 18182,
+            "sd": 1818,
+            "vat": 3000
+          },
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 125879,
+            "sd": 0,
+            "vat": 18881
+          },
+          {
+            "vatItemId": "exempt",
+            "vatRate": 0,
+            "sdRate": 0,
+            "exempt": true,
+            "base": 90000,
+            "sd": 0,
+            "vat": 0
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "mixed basket, trading-stage regime, VAT added on top",
+    "data": {
+      "settings": {
+        "regime": "trading_stage",
+        "pricesIncludeVat": false
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": []
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "packBarcodeId": "cola-carton"
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000
+        },
+        {
+          "id": "6",
+          "quantity": 2000,
+          "open": {
+            "name": "Paper bag",
+            "price": 500
+          }
+        }
+      ]
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": false,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000,
+          "price": 5500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 16500,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 16500,
+          "vatItemId": "trade",
+          "vatRate": 750,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 16500,
+          "sd": 0,
+          "vat": 1238,
+          "total": 17738
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "price": 57600,
+          "per": 24000,
+          "priceChanged": false,
+          "gross": 115200,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 115200,
+          "vatItemId": "trade",
+          "vatRate": 750,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 115200,
+          "sd": 0,
+          "vat": 8640,
+          "total": 123840
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005,
+          "price": 12000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 12060,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 12060,
+          "vatItemId": "trade",
+          "vatRate": 750,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 12060,
+          "sd": 0,
+          "vat": 905,
+          "total": 12965
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000,
+          "price": 45000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 90000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 90000,
+          "vatItemId": "exempt",
+          "vatRate": 0,
+          "sdRate": 0,
+          "exempt": true,
+          "base": 90000,
+          "sd": 0,
+          "vat": 0,
+          "total": 90000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000,
+          "price": 23000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 23000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 23000,
+          "vatItemId": "luxury",
+          "vatRate": 1500,
+          "sdRate": 1000,
+          "exempt": false,
+          "base": 23000,
+          "sd": 2300,
+          "vat": 3795,
+          "total": 29095
+        },
+        {
+          "id": "6",
+          "variantId": null,
+          "quantity": 2000,
+          "price": 500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 1000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 1000,
+          "vatItemId": "trade",
+          "vatRate": 750,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 1000,
+          "sd": 0,
+          "vat": 75,
+          "total": 1075
+        }
+      ],
+      "totals": {
+        "gross": 257760,
+        "promotionDiscount": 0,
+        "manualDiscount": 0,
+        "orderDiscount": 0,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 0,
+        "orderPromotionId": null,
+        "amount": 257760,
+        "base": 257760,
+        "sd": 2300,
+        "vat": 14653,
+        "total": 274713,
+        "byVat": [
+          {
+            "vatItemId": "luxury",
+            "vatRate": 1500,
+            "sdRate": 1000,
+            "exempt": false,
+            "base": 23000,
+            "sd": 2300,
+            "vat": 3795
+          },
+          {
+            "vatItemId": "trade",
+            "vatRate": 750,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 144760,
+            "sd": 0,
+            "vat": 10858
+          },
+          {
+            "vatItemId": "exempt",
+            "vatRate": 0,
+            "sdRate": 0,
+            "exempt": true,
+            "base": 90000,
+            "sd": 0,
+            "vat": 0
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "mixed basket with promotions",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": [
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "special",
+          "type": "special_price",
+          "prices": {
+            "soap": 4500
+          }
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "cola10",
+          "type": "product_percent",
+          "percent": 10,
+          "productIds": [
+            "p-cola"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "grocery5",
+          "type": "category_percent",
+          "percent": 5,
+          "categoryIds": [
+            "grocery"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": "2026-11-15T00:00:00.000Z",
+          "id": "ended",
+          "type": "category_percent",
+          "percent": 50,
+          "categoryIds": [
+            "grocery"
+          ]
+        }
+      ]
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "packBarcodeId": "cola-carton"
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000
+        },
+        {
+          "id": "6",
+          "quantity": 2000,
+          "open": {
+            "name": "Paper bag",
+            "price": 500
+          }
+        }
+      ]
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000,
+          "price": 5500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 16500,
+          "promotionId": "special",
+          "promotionDiscount": 3000,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 13500,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 11739,
+          "sd": 0,
+          "vat": 1761,
+          "total": 13500
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "price": 57600,
+          "per": 24000,
+          "priceChanged": false,
+          "gross": 115200,
+          "promotionId": "cola10",
+          "promotionDiscount": 11520,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 103680,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 90157,
+          "sd": 0,
+          "vat": 13523,
+          "total": 103680
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005,
+          "price": 12000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 12060,
+          "promotionId": "grocery5",
+          "promotionDiscount": 603,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 11457,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 9963,
+          "sd": 0,
+          "vat": 1494,
+          "total": 11457
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000,
+          "price": 45000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 90000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 90000,
+          "vatItemId": "exempt",
+          "vatRate": 0,
+          "sdRate": 0,
+          "exempt": true,
+          "base": 90000,
+          "sd": 0,
+          "vat": 0,
+          "total": 90000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000,
+          "price": 23000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 23000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 23000,
+          "vatItemId": "luxury",
+          "vatRate": 1500,
+          "sdRate": 1000,
+          "exempt": false,
+          "base": 18182,
+          "sd": 1818,
+          "vat": 3000,
+          "total": 23000
+        },
+        {
+          "id": "6",
+          "variantId": null,
+          "quantity": 2000,
+          "price": 500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 1000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 1000,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 870,
+          "sd": 0,
+          "vat": 130,
+          "total": 1000
+        }
+      ],
+      "totals": {
+        "gross": 257760,
+        "promotionDiscount": 15123,
+        "manualDiscount": 0,
+        "orderDiscount": 0,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 0,
+        "orderPromotionId": null,
+        "amount": 242637,
+        "base": 220911,
+        "sd": 1818,
+        "vat": 19908,
+        "total": 242637,
+        "byVat": [
+          {
+            "vatItemId": "luxury",
+            "vatRate": 1500,
+            "sdRate": 1000,
+            "exempt": false,
+            "base": 18182,
+            "sd": 1818,
+            "vat": 3000
+          },
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 112729,
+            "sd": 0,
+            "vat": 16908
+          },
+          {
+            "vatItemId": "exempt",
+            "vatRate": 0,
+            "sdRate": 0,
+            "exempt": true,
+            "base": 90000,
+            "sd": 0,
+            "vat": 0
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "promotions plus a 10% whole-order promotion",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": [
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "special",
+          "type": "special_price",
+          "prices": {
+            "soap": 4500
+          }
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "cola10",
+          "type": "product_percent",
+          "percent": 10,
+          "productIds": [
+            "p-cola"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "grocery5",
+          "type": "category_percent",
+          "percent": 5,
+          "categoryIds": [
+            "grocery"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": "2026-11-15T00:00:00.000Z",
+          "id": "ended",
+          "type": "category_percent",
+          "percent": 50,
+          "categoryIds": [
+            "grocery"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "order10",
+          "type": "order_percent",
+          "percent": 10
+        }
+      ]
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "packBarcodeId": "cola-carton"
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000
+        },
+        {
+          "id": "6",
+          "quantity": 2000,
+          "open": {
+            "name": "Paper bag",
+            "price": 500
+          }
+        }
+      ]
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000,
+          "price": 5500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 16500,
+          "promotionId": "special",
+          "promotionDiscount": 3000,
+          "manualDiscount": 0,
+          "orderDiscount": 1350,
+          "amount": 12150,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 10565,
+          "sd": 0,
+          "vat": 1585,
+          "total": 12150
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "price": 57600,
+          "per": 24000,
+          "priceChanged": false,
+          "gross": 115200,
+          "promotionId": "cola10",
+          "promotionDiscount": 11520,
+          "manualDiscount": 0,
+          "orderDiscount": 10368,
+          "amount": 93312,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 81141,
+          "sd": 0,
+          "vat": 12171,
+          "total": 93312
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005,
+          "price": 12000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 12060,
+          "promotionId": "grocery5",
+          "promotionDiscount": 603,
+          "manualDiscount": 0,
+          "orderDiscount": 1145,
+          "amount": 10312,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 8967,
+          "sd": 0,
+          "vat": 1345,
+          "total": 10312
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000,
+          "price": 45000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 90000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 9000,
+          "amount": 81000,
+          "vatItemId": "exempt",
+          "vatRate": 0,
+          "sdRate": 0,
+          "exempt": true,
+          "base": 81000,
+          "sd": 0,
+          "vat": 0,
+          "total": 81000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000,
+          "price": 23000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 23000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 2301,
+          "amount": 20699,
+          "vatItemId": "luxury",
+          "vatRate": 1500,
+          "sdRate": 1000,
+          "exempt": false,
+          "base": 16363,
+          "sd": 1636,
+          "vat": 2700,
+          "total": 20699
+        },
+        {
+          "id": "6",
+          "variantId": null,
+          "quantity": 2000,
+          "price": 500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 1000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 1000,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 870,
+          "sd": 0,
+          "vat": 130,
+          "total": 1000
+        }
+      ],
+      "totals": {
+        "gross": 257760,
+        "promotionDiscount": 15123,
+        "manualDiscount": 0,
+        "orderDiscount": 24164,
+        "orderPromotionDiscount": 24164,
+        "orderManualDiscount": 0,
+        "orderPromotionId": "order10",
+        "amount": 218473,
+        "base": 198906,
+        "sd": 1636,
+        "vat": 17931,
+        "total": 218473,
+        "byVat": [
+          {
+            "vatItemId": "luxury",
+            "vatRate": 1500,
+            "sdRate": 1000,
+            "exempt": false,
+            "base": 16363,
+            "sd": 1636,
+            "vat": 2700
+          },
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 101543,
+            "sd": 0,
+            "vat": 15231
+          },
+          {
+            "vatItemId": "exempt",
+            "vatRate": 0,
+            "sdRate": 0,
+            "exempt": true,
+            "base": 81000,
+            "sd": 0,
+            "vat": 0
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "cashier discounts on a line and on the order",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": [
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "special",
+          "type": "special_price",
+          "prices": {
+            "soap": 4500
+          }
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "cola10",
+          "type": "product_percent",
+          "percent": 10,
+          "productIds": [
+            "p-cola"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "grocery5",
+          "type": "category_percent",
+          "percent": 5,
+          "categoryIds": [
+            "grocery"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": "2026-11-15T00:00:00.000Z",
+          "id": "ended",
+          "type": "category_percent",
+          "percent": 50,
+          "categoryIds": [
+            "grocery"
+          ]
+        }
+      ]
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000,
+          "discount": {
+            "type": "percent",
+            "value": 10
+          }
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000,
+          "discount": {
+            "type": "amount",
+            "value": 3000
+          }
+        }
+      ],
+      "discount": {
+        "type": "amount",
+        "value": 2500
+      }
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000,
+          "price": 5500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 16500,
+          "promotionId": "special",
+          "promotionDiscount": 3000,
+          "manualDiscount": 1350,
+          "orderDiscount": 248,
+          "amount": 11902,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 10350,
+          "sd": 0,
+          "vat": 1552,
+          "total": 11902
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000,
+          "price": 45000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 90000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 1841,
+          "amount": 88159,
+          "vatItemId": "exempt",
+          "vatRate": 0,
+          "sdRate": 0,
+          "exempt": true,
+          "base": 88159,
+          "sd": 0,
+          "vat": 0,
+          "total": 88159
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000,
+          "price": 23000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 23000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 3000,
+          "orderDiscount": 411,
+          "amount": 19589,
+          "vatItemId": "luxury",
+          "vatRate": 1500,
+          "sdRate": 1000,
+          "exempt": false,
+          "base": 15485,
+          "sd": 1549,
+          "vat": 2555,
+          "total": 19589
+        }
+      ],
+      "totals": {
+        "gross": 129500,
+        "promotionDiscount": 3000,
+        "manualDiscount": 4350,
+        "orderDiscount": 2500,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 2500,
+        "orderPromotionId": null,
+        "amount": 119650,
+        "base": 113994,
+        "sd": 1549,
+        "vat": 4107,
+        "total": 119650,
+        "byVat": [
+          {
+            "vatItemId": "luxury",
+            "vatRate": 1500,
+            "sdRate": 1000,
+            "exempt": false,
+            "base": 15485,
+            "sd": 1549,
+            "vat": 2555
+          },
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 10350,
+            "sd": 0,
+            "vat": 1552
+          },
+          {
+            "vatItemId": "exempt",
+            "vatRate": 0,
+            "sdRate": 0,
+            "exempt": true,
+            "base": 88159,
+            "sd": 0,
+            "vat": 0
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "price changed at the till",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": [
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "special",
+          "type": "special_price",
+          "prices": {
+            "soap": 4500
+          }
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "cola10",
+          "type": "product_percent",
+          "percent": 10,
+          "productIds": [
+            "p-cola"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "grocery5",
+          "type": "category_percent",
+          "percent": 5,
+          "categoryIds": [
+            "grocery"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": "2026-11-15T00:00:00.000Z",
+          "id": "ended",
+          "type": "category_percent",
+          "percent": 50,
+          "categoryIds": [
+            "grocery"
+          ]
+        }
+      ]
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 2000,
+          "manualPrice": 5000
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005
+        }
+      ]
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 2000,
+          "price": 5000,
+          "per": 1000,
+          "priceChanged": true,
+          "gross": 10000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 10000,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 8696,
+          "sd": 0,
+          "vat": 1304,
+          "total": 10000
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005,
+          "price": 12000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 12060,
+          "promotionId": "grocery5",
+          "promotionDiscount": 603,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 11457,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 9963,
+          "sd": 0,
+          "vat": 1494,
+          "total": 11457
+        }
+      ],
+      "totals": {
+        "gross": 22060,
+        "promotionDiscount": 603,
+        "manualDiscount": 0,
+        "orderDiscount": 0,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 0,
+        "orderPromotionId": null,
+        "amount": 21457,
+        "base": 18659,
+        "sd": 0,
+        "vat": 2798,
+        "total": 21457,
+        "byVat": [
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 18659,
+            "sd": 0,
+            "vat": 2798
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "order discount of 100%",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": []
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "packBarcodeId": "cola-carton"
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000
+        },
+        {
+          "id": "6",
+          "quantity": 2000,
+          "open": {
+            "name": "Paper bag",
+            "price": 500
+          }
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 100
+      }
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000,
+          "price": 5500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 16500,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 16500,
+          "amount": 0,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 0,
+          "sd": 0,
+          "vat": 0,
+          "total": 0
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "price": 57600,
+          "per": 24000,
+          "priceChanged": false,
+          "gross": 115200,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 115200,
+          "amount": 0,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 0,
+          "sd": 0,
+          "vat": 0,
+          "total": 0
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005,
+          "price": 12000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 12060,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 12060,
+          "amount": 0,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 0,
+          "sd": 0,
+          "vat": 0,
+          "total": 0
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000,
+          "price": 45000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 90000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 90000,
+          "amount": 0,
+          "vatItemId": "exempt",
+          "vatRate": 0,
+          "sdRate": 0,
+          "exempt": true,
+          "base": 0,
+          "sd": 0,
+          "vat": 0,
+          "total": 0
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000,
+          "price": 23000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 23000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 23000,
+          "amount": 0,
+          "vatItemId": "luxury",
+          "vatRate": 1500,
+          "sdRate": 1000,
+          "exempt": false,
+          "base": 0,
+          "sd": 0,
+          "vat": 0,
+          "total": 0
+        },
+        {
+          "id": "6",
+          "variantId": null,
+          "quantity": 2000,
+          "price": 500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 1000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 1000,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 870,
+          "sd": 0,
+          "vat": 130,
+          "total": 1000
+        }
+      ],
+      "totals": {
+        "gross": 257760,
+        "promotionDiscount": 0,
+        "manualDiscount": 0,
+        "orderDiscount": 256760,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 256760,
+        "orderPromotionId": null,
+        "amount": 1000,
+        "base": 870,
+        "sd": 0,
+        "vat": 130,
+        "total": 1000,
+        "byVat": [
+          {
+            "vatItemId": "luxury",
+            "vatRate": 1500,
+            "sdRate": 1000,
+            "exempt": false,
+            "base": 0,
+            "sd": 0,
+            "vat": 0
+          },
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 870,
+            "sd": 0,
+            "vat": 130
+          },
+          {
+            "vatItemId": "exempt",
+            "vatRate": 0,
+            "sdRate": 0,
+            "exempt": true,
+            "base": 0,
+            "sd": 0,
+            "vat": 0
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "three lines that do not divide evenly",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": []
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 1000,
+          "manualPrice": 3333
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 1000,
+          "manualPrice": 3333
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1000,
+          "manualPrice": 3334
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 10
+      }
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 1000,
+          "price": 3333,
+          "per": 1000,
+          "priceChanged": true,
+          "gross": 3333,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 333,
+          "amount": 3000,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 2609,
+          "sd": 0,
+          "vat": 391,
+          "total": 3000
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 1000,
+          "price": 3333,
+          "per": 1000,
+          "priceChanged": true,
+          "gross": 3333,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 333,
+          "amount": 3000,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 2609,
+          "sd": 0,
+          "vat": 391,
+          "total": 3000
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1000,
+          "price": 3334,
+          "per": 1000,
+          "priceChanged": true,
+          "gross": 3334,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 334,
+          "amount": 3000,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 2609,
+          "sd": 0,
+          "vat": 391,
+          "total": 3000
+        }
+      ],
+      "totals": {
+        "gross": 10000,
+        "promotionDiscount": 0,
+        "manualDiscount": 0,
+        "orderDiscount": 1000,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 1000,
+        "orderPromotionId": null,
+        "amount": 9000,
+        "base": 7827,
+        "sd": 0,
+        "vat": 1173,
+        "total": 9000,
+        "byVat": [
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 7827,
+            "sd": 0,
+            "vat": 1173
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "an unknown item and an off-sale item among good ones",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": []
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "x",
+          "variantId": "gone",
+          "quantity": 1000
+        },
+        {
+          "id": "y",
+          "variantId": "old",
+          "quantity": 1000
+        },
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000
+        }
+      ]
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000,
+          "price": 5500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 16500,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 16500,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 14348,
+          "sd": 0,
+          "vat": 2152,
+          "total": 16500
+        }
+      ],
+      "totals": {
+        "gross": 16500,
+        "promotionDiscount": 0,
+        "manualDiscount": 0,
+        "orderDiscount": 0,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 0,
+        "orderPromotionId": null,
+        "amount": 16500,
+        "base": 14348,
+        "sd": 0,
+        "vat": 2152,
+        "total": 16500,
+        "byVat": [
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 14348,
+            "sd": 0,
+            "vat": 2152
+          }
+        ]
+      },
+      "problems": [
+        {
+          "lineId": "x",
+          "code": "not_found"
+        },
+        {
+          "lineId": "y",
+          "code": "off_sale"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a sale before the promotions start",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 45000,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": [
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "special",
+          "type": "special_price",
+          "prices": {
+            "soap": 4500
+          }
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "cola10",
+          "type": "product_percent",
+          "percent": 10,
+          "productIds": [
+            "p-cola"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": null,
+          "id": "grocery5",
+          "type": "category_percent",
+          "percent": 5,
+          "categoryIds": [
+            "grocery"
+          ]
+        },
+        {
+          "priority": 100,
+          "startsAt": "2026-11-01T00:00:00.000Z",
+          "endsAt": "2026-11-15T00:00:00.000Z",
+          "id": "ended",
+          "type": "category_percent",
+          "percent": 50,
+          "categoryIds": [
+            "grocery"
+          ]
+        }
+      ]
+    },
+    "cart": {
+      "at": "2026-10-31T23:59:59.999Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "packBarcodeId": "cola-carton"
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000
+        },
+        {
+          "id": "6",
+          "quantity": 2000,
+          "open": {
+            "name": "Paper bag",
+            "price": 500
+          }
+        }
+      ]
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "soap",
+          "quantity": 3000,
+          "price": 5500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 16500,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 16500,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 14348,
+          "sd": 0,
+          "vat": 2152,
+          "total": 16500
+        },
+        {
+          "id": "2",
+          "variantId": "cola",
+          "quantity": 48000,
+          "price": 57600,
+          "per": 24000,
+          "priceChanged": false,
+          "gross": 115200,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 115200,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 100174,
+          "sd": 0,
+          "vat": 15026,
+          "total": 115200
+        },
+        {
+          "id": "3",
+          "variantId": "onion",
+          "quantity": 1005,
+          "price": 12000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 12060,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 12060,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 10487,
+          "sd": 0,
+          "vat": 1573,
+          "total": 12060
+        },
+        {
+          "id": "4",
+          "variantId": "rice",
+          "quantity": 2000,
+          "price": 45000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 90000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 90000,
+          "vatItemId": "exempt",
+          "vatRate": 0,
+          "sdRate": 0,
+          "exempt": true,
+          "base": 90000,
+          "sd": 0,
+          "vat": 0,
+          "total": 90000
+        },
+        {
+          "id": "5",
+          "variantId": "attar",
+          "quantity": 1000,
+          "price": 23000,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 23000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 23000,
+          "vatItemId": "luxury",
+          "vatRate": 1500,
+          "sdRate": 1000,
+          "exempt": false,
+          "base": 18182,
+          "sd": 1818,
+          "vat": 3000,
+          "total": 23000
+        },
+        {
+          "id": "6",
+          "variantId": null,
+          "quantity": 2000,
+          "price": 500,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 1000,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 1000,
+          "vatItemId": "std",
+          "vatRate": 1500,
+          "sdRate": 0,
+          "exempt": false,
+          "base": 870,
+          "sd": 0,
+          "vat": 130,
+          "total": 1000
+        }
+      ],
+      "totals": {
+        "gross": 257760,
+        "promotionDiscount": 0,
+        "manualDiscount": 0,
+        "orderDiscount": 0,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 0,
+        "orderPromotionId": null,
+        "amount": 257760,
+        "base": 234061,
+        "sd": 1818,
+        "vat": 21881,
+        "total": 257760,
+        "byVat": [
+          {
+            "vatItemId": "luxury",
+            "vatRate": 1500,
+            "sdRate": 1000,
+            "exempt": false,
+            "base": 18182,
+            "sd": 1818,
+            "vat": 3000
+          },
+          {
+            "vatItemId": "std",
+            "vatRate": 1500,
+            "sdRate": 0,
+            "exempt": false,
+            "base": 125879,
+            "sd": 0,
+            "vat": 18881
+          },
+          {
+            "vatItemId": "exempt",
+            "vatRate": 0,
+            "sdRate": 0,
+            "exempt": true,
+            "base": 90000,
+            "sd": 0,
+            "vat": 0
+          }
+        ]
+      },
+      "problems": []
+    }
+  },
+  {
+    "name": "large quantities and prices",
+    "data": {
+      "settings": {
+        "regime": "standard",
+        "pricesIncludeVat": true
+      },
+      "vatItems": {
+        "std": {
+          "id": "std",
+          "key": "standard",
+          "rate": 1500,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "trade": {
+          "id": "trade",
+          "key": "trading_stage",
+          "rate": 750,
+          "sdRate": 0,
+          "exempt": false
+        },
+        "exempt": {
+          "id": "exempt",
+          "key": "exempt",
+          "rate": 0,
+          "sdRate": 0,
+          "exempt": true
+        },
+        "luxury": {
+          "id": "luxury",
+          "key": "custom_luxury",
+          "rate": 1500,
+          "sdRate": 1000,
+          "exempt": false
+        }
+      },
+      "categories": {
+        "grocery": {
+          "vatItemId": null
+        },
+        "staples": {
+          "vatItemId": "exempt"
+        },
+        "perfume": {
+          "vatItemId": "luxury"
+        }
+      },
+      "variants": {
+        "soap": {
+          "id": "soap",
+          "productId": "p-soap",
+          "categoryId": "grocery",
+          "price": 5500,
+          "status": "on_sale"
+        },
+        "cola": {
+          "id": "cola",
+          "productId": "p-cola",
+          "categoryId": "grocery",
+          "price": 2500,
+          "status": "on_sale"
+        },
+        "onion": {
+          "id": "onion",
+          "productId": "p-onion",
+          "categoryId": "grocery",
+          "price": 12000,
+          "status": "on_sale"
+        },
+        "rice": {
+          "id": "rice",
+          "productId": "p-rice",
+          "categoryId": "staples",
+          "price": 99999999,
+          "status": "on_sale"
+        },
+        "attar": {
+          "id": "attar",
+          "productId": "p-attar",
+          "categoryId": "perfume",
+          "price": 23000,
+          "status": "on_sale"
+        },
+        "old": {
+          "id": "old",
+          "productId": "p-old",
+          "categoryId": "grocery",
+          "price": 1000,
+          "status": "off_sale"
+        }
+      },
+      "barcodes": {
+        "cola-carton": {
+          "id": "cola-carton",
+          "variantId": "cola",
+          "quantity": 24000,
+          "packPrice": 57600
+        },
+        "soap-six": {
+          "id": "soap-six",
+          "variantId": "soap",
+          "quantity": 6000,
+          "packPrice": null
+        }
+      },
+      "promotions": []
+    },
+    "cart": {
+      "at": "2026-12-01T10:00:00.000Z",
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "rice",
+          "quantity": 99000
+        }
+      ]
+    },
+    "expected": {
+      "engine": 1,
+      "pricesIncludeVat": true,
+      "lines": [
+        {
+          "id": "1",
+          "variantId": "rice",
+          "quantity": 99000,
+          "price": 99999999,
+          "per": 1000,
+          "priceChanged": false,
+          "gross": 9899999901,
+          "promotionId": null,
+          "promotionDiscount": 0,
+          "manualDiscount": 0,
+          "orderDiscount": 0,
+          "amount": 9899999901,
+          "vatItemId": "exempt",
+          "vatRate": 0,
+          "sdRate": 0,
+          "exempt": true,
+          "base": 9899999901,
+          "sd": 0,
+          "vat": 0,
+          "total": 9899999901
+        }
+      ],
+      "totals": {
+        "gross": 9899999901,
+        "promotionDiscount": 0,
+        "manualDiscount": 0,
+        "orderDiscount": 0,
+        "orderPromotionDiscount": 0,
+        "orderManualDiscount": 0,
+        "orderPromotionId": null,
+        "amount": 9899999901,
+        "base": 9899999901,
+        "sd": 0,
+        "vat": 0,
+        "total": 9899999901,
+        "byVat": [
+          {
+            "vatItemId": "exempt",
+            "vatRate": 0,
+            "sdRate": 0,
+            "exempt": true,
+            "base": 9899999901,
+            "sd": 0,
+            "vat": 0
+          }
+        ]
+      },
+      "problems": []
+    }
+  }
+]

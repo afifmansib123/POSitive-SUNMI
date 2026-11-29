@@ -19,7 +19,7 @@ const unitDto = z.object({
   allowsDecimal: z.boolean().default(false),
   gramsPerUnit: z.number().int().min(1).max(1_000_000).nullish(),
 });
-const categoryDto = z.object({ name: z.string().trim().min(1).max(60), nameBn: z.string().trim().max(60).nullish() });
+const categoryDto = z.object({ name: z.string().trim().min(1).max(60), nameBn: z.string().trim().max(60).nullish(), vatItemId: z.uuid().nullish() });
 const versioned = { version: z.number().int().min(1) };
 const reorderDto = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
 const changesDto = z.object({ cursor: z.string().max(2000).optional(), limit: z.coerce.number().int().min(1).max(5000).default(2000) });

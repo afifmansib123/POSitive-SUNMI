@@ -5,6 +5,8 @@ import { AppError } from '../../../common/app-error.js';
 import { type Db, InjectDb } from '../../../db/db.module.js';
 import { categories } from '../category/schemas/category.schema.js';
 import { barcodes, products, variants } from '../product/schemas/product.schema.js';
+import { promotionItems, promotions } from '../../pricing/promotion/schemas/promotion.schema.js';
+import { vatItems } from '../../pricing/vat-item/schemas/vat-item.schema.js';
 import { units } from '../unit/schemas/unit.schema.js';
 
 // "Give me what changed since I last asked."
@@ -14,15 +16,19 @@ import { units } from '../unit/schemas/unit.schema.js';
 // (rev, id), so "everything after [rev, id]" is exact, even when one change touched 5,000 rows
 // that all share one rev.
 //
-// The order of the kinds matters: a product needs its unit and category, a variant its product,
-// a barcode its variant. A later kind is only sent once the earlier kinds have nothing left,
-// so the terminal can always save a row the moment it arrives.
+// The order of the kinds matters: a category needs its VAT item, a product its unit and category,
+// a variant its product, a barcode its variant, a promotion item its promotion and whatever it
+// names. A later kind is only sent once the earlier kinds have nothing left, so the terminal can
+// always save a row the moment it arrives.
 const KINDS = [
+  { key: 'vatItems', table: vatItems },
   { key: 'units', table: units },
   { key: 'categories', table: categories },
   { key: 'products', table: products },
   { key: 'variants', table: variants },
   { key: 'barcodes', table: barcodes },
+  { key: 'promotions', table: promotions },
+  { key: 'promotionItems', table: promotionItems },
 ] as const;
 
 type Kind = (typeof KINDS)[number]['key'];
@@ -32,15 +38,22 @@ type Cursor = Record<Kind, Position>;
 const START: Position = [0, '00000000-0000-0000-0000-000000000000'];
 const UUID = /^[0-9a-f-]{36}$/i;
 
+const start = () => Object.fromEntries(KINDS.map(({ key }) => [key, START])) as Cursor;
+const empty = () => Object.fromEntries(KINDS.map(({ key }) => [key, []])) as unknown as Record<Kind, unknown[]>;
+
 function decode(cursor?: string): Cursor {
-  if (!cursor) return { units: START, categories: START, products: START, variants: START, barcodes: START };
+  if (!cursor) return start();
   try {
     const c = JSON.parse(Buffer.from(cursor, 'base64url').toString());
+    const position = start();
     for (const { key } of KINDS) {
+      // A cursor handed out before a kind existed has no entry for it: that kind starts from the beginning.
+      if (c[key] === undefined) continue;
       const [rev, id] = c[key];
       if (!Number.isInteger(rev) || rev < 0 || !UUID.test(id)) throw new Error();
+      position[key] = [rev, id];
     }
-    return c;
+    return position;
   } catch {
     throw new AppError('VALIDATION', [{ path: 'cursor', message: 'not a cursor this server gave out' }]);
   }
@@ -54,7 +67,7 @@ export class CatalogueSyncService {
 
   async changes(shopId: string, cursor: string | undefined, limit: number) {
     const position = decode(cursor);
-    const out: Record<Kind, unknown[]> = { units: [], categories: [], products: [], variants: [], barcodes: [] };
+    const out = empty();
     let room = limit;
     let done = true;
 

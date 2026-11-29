@@ -4,13 +4,15 @@ import { AppError } from '../../../common/app-error.js';
 import type { RequestContext } from '../../../common/request-context.js';
 import { type Db, InjectDb } from '../../../db/db.module.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
-import { CatalogueWriter, uniqueViolation } from '../catalogue-writer.js';
+import { vatItems } from '../../pricing/vat-item/schemas/vat-item.schema.js';
+import { CatalogueWriter, type Tx, uniqueViolation } from '../catalogue-writer.js';
 import { products } from '../product/schemas/product.schema.js';
 import { categories } from './schemas/category.schema.js';
 
 interface CategoryInput {
   name: string;
   nameBn?: string | null;
+  vatItemId?: string | null;
 }
 
 @Injectable()
@@ -25,6 +27,13 @@ export class CategoryService {
     return and(eq(categories.shopId, shopId), isNull(categories.deletedAt));
   }
 
+  // A category may only point at a VAT item of its own shop that still exists.
+  private async checkVatItem(tx: Tx, shopId: string, vatItemId: string | null | undefined) {
+    if (!vatItemId) return;
+    const [item] = await tx.select({ id: vatItems.id }).from(vatItems).where(and(eq(vatItems.id, vatItemId), eq(vatItems.shopId, shopId), isNull(vatItems.deletedAt)));
+    if (!item) throw new AppError('VALIDATION', [{ path: 'vatItemId', message: 'unknown VAT item' }]);
+  }
+
   list(shopId: string) {
     return this.db.select().from(categories).where(this.live(shopId)).orderBy(categories.sortOrder, categories.name);
   }
@@ -32,6 +41,7 @@ export class CategoryService {
   async create(ctx: RequestContext, dto: CategoryInput) {
     try {
       return await this.writer.write(ctx.shopId!, async (tx, rev) => {
+        await this.checkVatItem(tx, ctx.shopId!, dto.vatItemId);
         // A new category goes to the end of the list.
         const [{ last }] = (await tx
           .select({ last: sql<number>`coalesce(max(${categories.sortOrder}), 0)::int` })
@@ -54,6 +64,7 @@ export class CategoryService {
         const mine = and(eq(categories.id, id), this.live(ctx.shopId!));
         const [before] = await tx.select().from(categories).where(mine);
         if (!before) throw new AppError('NOT_FOUND');
+        await this.checkVatItem(tx, ctx.shopId!, patch.vatItemId);
         const [after] = await tx
           .update(categories)
           .set({ ...patch, rev, version: sql`${categories.version} + 1`, updatedAt: new Date() })

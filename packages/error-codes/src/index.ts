@@ -46,6 +46,13 @@ export const ERRORS = {
   SHORT_CODE_TAKEN: { code: '150006', http: 409, en: 'This short code is already used.', bn: 'এই শর্ট কোড ইতিমধ্যে ব্যবহৃত।' },
   VARIANT_LAST: { code: '150007', http: 409, en: 'A product must keep at least one variant.', bn: 'একটি পণ্যে অন্তত একটি ভ্যারিয়েন্ট থাকতে হবে।' },
   VARIANT_IS_DEFAULT: { code: '150008', http: 409, en: 'Make another variant the default first.', bn: 'আগে অন্য একটি ভ্যারিয়েন্টকে ডিফল্ট করুন।' },
+  // 16xxxx pricing: VAT items, promotions, price check
+  VAT_ITEM_NAME_TAKEN: { code: '160001', http: 409, en: 'A VAT item with this name already exists.', bn: 'এই নামে একটি ভ্যাট আইটেম ইতিমধ্যে আছে।' },
+  VAT_ITEM_IN_USE: { code: '160002', http: 409, en: 'Categories still use this VAT item.', bn: 'ক্যাটাগরিতে এখনও এই ভ্যাট আইটেম ব্যবহৃত হচ্ছে।' },
+  VAT_ITEM_SYSTEM: { code: '160003', http: 409, en: 'A built-in VAT item cannot be deleted.', bn: 'বিল্ট-ইন ভ্যাট আইটেম মুছে ফেলা যাবে না।' },
+  PROMOTION_NOT_PENDING: { code: '160004', http: 409, en: 'Only a promotion that has not started can be changed or deleted.', bn: 'শুধু শুরু না হওয়া প্রমোশন পরিবর্তন বা মুছে ফেলা যায়।' },
+  PROMOTION_NOT_RUNNING: { code: '160005', http: 409, en: 'Only a running promotion can be ended.', bn: 'শুধু চলমান প্রমোশন শেষ করা যায়।' },
+  PRICING_CLOCK_SKEW: { code: '160006', http: 409, en: 'The clock of this device is wrong. Correct the time and try again.', bn: 'এই ডিভাইসের ঘড়ি ভুল। সময় ঠিক করে আবার চেষ্টা করুন।' },
 } as const satisfies Record<string, ErrorDef>;
 
 export type ErrorKey = keyof typeof ERRORS;

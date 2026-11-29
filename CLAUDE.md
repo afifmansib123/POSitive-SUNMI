@@ -36,26 +36,43 @@ after the code, from the code:
 
 - ES modules: imports of our own files end in `.js`.
 - Backend layout: `apps/backend/src/v1/<domain>/<module>/` with `schemas/`, `dto/`, a service and a
-  controller. Domains so far: organization, identity, platform, catalogue.
+  controller. Domains so far: organization, identity, platform, catalogue, pricing.
 - Tables are Drizzle schemas exported from `src/db/schema.ts`. Column names are not written in
   quotes; `casing: 'snake_case'` names them. Every schema change gets a generated migration
-  (`pnpm db:generate --name <what>`); never edit an applied migration.
+  (`pnpm db:generate --name <what>`); never edit an applied migration. When rows that already
+  exist need data for the new shape, add it by hand to the end of the generated file, marked
+  "Written by hand", and test it on a database that has data.
 - Every editable table has `version`. An edit sends the version it loaded; the UPDATE matches on it
   and adds 1; no row back means `AppError('VERSION_CONFLICT')`.
-- Money is whole minor units (poisha) in integers. Quantities are whole thousandths. No floats.
+- Money is whole minor units (poisha) in integers. Quantities are whole thousandths. Rates are
+  basis points. No floats.
 - Input is validated with zod through `ZodPipe`. Defaults belong to create DTOs only: on an edit a
   field that is not sent must stay as it is.
 - Errors are `throw new AppError('KEY')` with a key from `packages/error-codes`. A new error is a new
   entry there with English and Bangla text.
-- Controllers return plain data; the envelope interceptor wraps it. Do not set `@HttpCode`.
+- Controllers return plain data; the envelope interceptor wraps it. Do not set `@HttpCode`, with one
+  exception: a POST that creates nothing (`pricing/check`, `promotions/:id/end`) answers 200.
 - Only `src/config/env.ts` reads `process.env`.
 - A PIN or its hash never appears in an answer, a log line or the audit trail.
 - Every change to the catalogue goes through `CatalogueWriter.write`, which assigns the revision.
+  VAT items and promotions are catalogue: same writer, same feed.
+- Inside one transaction, run queries one after another, never with `Promise.all`.
 - Changes devices must know about call `PushService.publish`. Changes a person made call
   `AuditService.record`, inside the same transaction when there is one.
 - Creating routes are marked `@Idempotent()`.
 - A route that changes something has `@RequirePermission`. On a POS the acting person is the
   employee who typed the PIN, never the account the terminal is signed in with.
+
+## Pricing
+
+- Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The
+  backend prices through `PricingService.price(shopId, cart)`; it has no pricing rules of its own.
+- `packages/pricing` has no runtime dependencies and uses no Node-only API: it must run inside the
+  Android app. It never reads the clock; the time of a sale is `cart.at`.
+- A change to a pricing rule raises `ENGINE_VERSION`, and `golden/cases.json` is regenerated
+  (`pnpm --filter @positive/pricing golden`) and its diff read before committing.
+- Shared packages are imported from their `dist/`. Backend scripts start with
+  `pnpm -w build:packages &&`; a new package under `packages/` is picked up by that script.
 
 ## Design rules from the requirements that code must not break
 

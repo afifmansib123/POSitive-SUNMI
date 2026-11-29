@@ -8,6 +8,7 @@ import { roles } from '../../identity/role/schemas/role.schema.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
 import { PushService } from '../../platform/push/push.service.js';
 import { insertDefaultUnits } from '../../catalogue/unit/unit.defaults.js';
+import { insertDefaultVatItems } from '../../pricing/vat-item/vat-item.defaults.js';
 import type { CreateShopDto, UpdateShopDto } from './dto/shop.dto.js';
 import { ShopRepository } from './shop.repository.js';
 
@@ -40,6 +41,7 @@ export class ShopService {
         })),
       );
       await insertDefaultUnits(tx, shop.id);
+      await insertDefaultVatItems(tx, shop.id);
       shop.catalogueRev = 1;
       await this.audit.record({ ...ctx, shopId: shop.id }, { action: 'shop.create', entity: 'shop', entityId: shop.id, after: shop }, tx);
       return shop;
