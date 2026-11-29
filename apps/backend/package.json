@@ -23,6 +23,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "seed": "tsx src/seed.ts",
+    "seed:catalogue": "tsx scripts/seed-catalogue.ts",
+    "sync:timing": "tsx scripts/sync-timing.ts",
     "push:listen": "tsx scripts/push-listen.ts",
     "typecheck": "pnpm --filter @positive/error-codes build && tsc --noEmit"
   },

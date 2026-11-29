@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 2 (backend core), tag `ch02`.
-- **Tests:** 26 end-to-end tests and 3 unit tests, all passing.
-- **Built so far:** the backend core. No selling yet, no Android app and no web app.
+- **Last finished:** Chapter 3 (catalogue and terminal sync), tag `ch03`.
+- **Tests:** 50 end-to-end tests and 7 unit tests, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
+- **Built so far:** the backend only: core and catalogue. No selling yet, no Android app and no web app.
 
 ## Run it
 
@@ -30,7 +30,7 @@ pnpm test:e2e                       # end-to-end tests; they use their own datab
 pnpm dev                            # http://localhost:3000/v1/health
 ```
 
-Useful: `pnpm push:listen` prints what devices would receive.
+Useful: `pnpm push:listen` prints what devices would receive. `pnpm seed:catalogue` loads 20,000 products; `pnpm sync:timing` times a terminal's first sync.
 
 A clean database: `docker compose down -v && docker compose up -d`, then migrate and seed again.
 
@@ -51,8 +51,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | --- | --- | --- |
 | 1 | Workspace and local environment | done |
 | 2 | Backend core | done |
-| 3 | Catalogue and terminal sync | next |
-| 4 | Pricing engine and VAT | planned |
+| 3 | Catalogue and terminal sync | done |
+| 4 | Pricing engine and VAT | next |
 | 5 | Sales: submit, check, settle, invoice numbers; shifts and cash | planned |
 | 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | planned |
 | 7 | Refunds, void, exchange, credit notes | planned |
@@ -71,9 +71,21 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 20 | Between shops: transfers, cross-shop returns and store credit | planned |
 | 21 | Hardening: every acceptance scenario on real devices | planned |
 
-## Next: chapter 3, catalogue and terminal sync
+## Next: chapter 4, pricing engine and VAT
 
-Products, variants, barcodes and packs, categories, units, search, batch price changes, and a changes-only feed for terminals. See the Product Requirements, sections 6.2 and 6.7.
+The requirements say the terminal prices every sale and the backend checks it with the same engine (Product Requirements sections 6.3, 9 and 10; POS-070 to POS-079, TAX-02, OFF-12 to OFF-14). So the engine is a shared package, not backend code.
+
+Scope:
+
+- `packages/pricing`: pure TypeScript, no database, no Node-only APIs (it must run inside the Android app). Input: cart lines (variant, quantity in thousandths, unit price, pack price when a pack barcode was scanned), the price data it was priced with, discounts, the shop's VAT regime. Output: per line the unit price, line discount, share of the order discount, VAT rate and VAT amount, and the totals.
+- Calculation order as in the requirements: line discounts by priority, order discounts spread over eligible lines in proportion, VAT per line, totals. Every proportional split gives the remainder to the last line. Rounding half-up to the smallest taka unit in use; cash rounding is a payment rule, not a pricing rule.
+- VAT: the shop's regime (`tax.regime`: standard, VAT inside the price; or trading stage), VAT items with rates, a VAT item per category, exempt categories, supplementary duty as a rate. New tables `vat_items` and a `vatItemId` on categories; routes and permissions for them; they join the catalogue sync feed.
+- Automatic promotions for the pilot: special price, product percentage, category percentage, whole-order percentage, with priority and a pending, running, finished life cycle (WS-075, WS-077). Tables, routes, and the sync feed.
+- Role discount limits applied to manual discounts (the four limits exist since chapter 2).
+- A set of golden test cases (input and expected output as JSON files) that the package's own tests run, and that the Android app will run later, so both sides provably agree.
+- Backend: `POST /v1/pricing/check` that recomputes a submitted cart with the package and returns whether it adds up and whether its prices are current. Chapter 5 builds sales on it.
+
+Not in chapter 4: coupons, multi-buy promotions, customer price lists (after the pilot).
 
 ## Decisions already made
 
@@ -83,6 +95,7 @@ Products, variants, barcodes and packs, categories, units, search, batch price c
 | NestJS 12, Postgres 16, Drizzle | See `docs/chapters/`, "Alternatives rejected" in each chapter |
 | Android app in React Native with SQLite and a native Sunmi module | So the shared packages run on the terminal. To be proven by prototype gate G3 before the app is built |
 | MQTT for push | Topics, delivery levels and reconnect built in |
+| Catalogue sync by a per-shop revision counter | See `docs/chapters/chapter-03-catalogue.md` |
 
 ## Only the owner can do these
 
@@ -98,3 +111,4 @@ Products, variants, barcodes and packs, categories, units, search, batch price c
 | --- | --- | --- |
 | 2026-11-29 | ch01 | Workspace, local services, backend skeleton. |
 | 2026-11-29 | ch02 | Backend core built and tested. Found and fixed during the build: the owner bypass applied on the POS too, so a cashier on an owner-signed terminal could do everything. |
+| 2026-11-29 | ch03 | Catalogue and sync built and tested. Found and fixed during the build: an edit reset fields that have a default. First run on the owner's Mac found two set-up faults, both fixed in the chapters they belong to: the backend scripts now build `packages/error-codes` first (ch02), and the database listens on 5434 because another Postgres on the Mac answered on 5432 (ch01). |

@@ -24,16 +24,23 @@ import { IdempotencyInterceptor } from './platform/idempotency/idempotency.inter
 import { PushService } from './platform/push/push.service.js';
 import { SettingsController } from './platform/settings/settings.controller.js';
 import { SettingsService } from './platform/settings/settings.service.js';
+import { CatalogueController } from './catalogue/catalogue.controller.js';
+import { CatalogueWriter } from './catalogue/catalogue-writer.js';
+import { CategoryService } from './catalogue/category/category.service.js';
+import { ProductService } from './catalogue/product/product.service.js';
+import { CatalogueSyncService } from './catalogue/sync/catalogue-sync.service.js';
+import { UnitService } from './catalogue/unit/unit.service.js';
 
 @Module({
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
     HealthController, AuthController, ShopController, TerminalController,
-    RoleController, EmployeeController, PinController, SettingsController, AuditController,
+    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController,
   ],
   providers: [
     AuthService, ShopRepository, ShopService, TerminalService, RoleService,
     EmployeeService, PinService, SettingsService, AuditService, PushService,
+    CatalogueWriter, UnitService, CategoryService, ProductService, CatalogueSyncService,
     // Order matters: first find out who is calling, then check what they may do.
     { provide: APP_GUARD, useClass: ContextGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },

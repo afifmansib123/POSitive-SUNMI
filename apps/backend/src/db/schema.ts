@@ -8,3 +8,6 @@ export * from '../v1/identity/pin/schemas/pin-authorisation.schema.js';
 export * from '../v1/platform/settings/schemas/shop-setting.schema.js';
 export * from '../v1/platform/idempotency/schemas/idempotency-key.schema.js';
 export * from '../v1/platform/audit/schemas/audit-log.schema.js';
+export * from '../v1/catalogue/unit/schemas/unit.schema.js';
+export * from '../v1/catalogue/category/schemas/category.schema.js';
+export * from '../v1/catalogue/product/schemas/product.schema.js';

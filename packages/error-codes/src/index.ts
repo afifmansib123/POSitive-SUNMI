@@ -37,6 +37,15 @@ export const ERRORS = {
   ROLE_SYSTEM: { code: '130009', http: 409, en: 'A built-in role cannot be deleted.', bn: 'বিল্ট-ইন ভূমিকা মুছে ফেলা যাবে না।' },
   // 14xxxx settings
   SETTING_UNKNOWN: { code: '140001', http: 404, en: 'Unknown setting.', bn: 'অজানা সেটিং।' },
+  // 15xxxx catalogue
+  CATEGORY_NAME_TAKEN: { code: '150001', http: 409, en: 'A category with this name already exists.', bn: 'এই নামে একটি ক্যাটাগরি ইতিমধ্যে আছে।' },
+  CATEGORY_HAS_PRODUCTS: { code: '150002', http: 409, en: 'Move or delete the products in this category first.', bn: 'আগে এই ক্যাটাগরির পণ্যগুলো সরান বা মুছুন।' },
+  UNIT_NAME_TAKEN: { code: '150003', http: 409, en: 'A unit with this name already exists.', bn: 'এই নামে একটি একক ইতিমধ্যে আছে।' },
+  UNIT_IN_USE: { code: '150004', http: 409, en: 'Products still use this unit.', bn: 'পণ্যে এখনও এই একক ব্যবহৃত হচ্ছে।' },
+  BARCODE_TAKEN: { code: '150005', http: 409, en: 'This barcode already belongs to another product.', bn: 'এই বারকোড ইতিমধ্যে অন্য পণ্যের।' },
+  SHORT_CODE_TAKEN: { code: '150006', http: 409, en: 'This short code is already used.', bn: 'এই শর্ট কোড ইতিমধ্যে ব্যবহৃত।' },
+  VARIANT_LAST: { code: '150007', http: 409, en: 'A product must keep at least one variant.', bn: 'একটি পণ্যে অন্তত একটি ভ্যারিয়েন্ট থাকতে হবে।' },
+  VARIANT_IS_DEFAULT: { code: '150008', http: 409, en: 'Make another variant the default first.', bn: 'আগে অন্য একটি ভ্যারিয়েন্টকে ডিফল্ট করুন।' },
 } as const satisfies Record<string, ErrorDef>;
 
 export type ErrorKey = keyof typeof ERRORS;

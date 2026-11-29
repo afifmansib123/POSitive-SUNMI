@@ -1,4 +1,4 @@
-import { pgTable, varchar } from 'drizzle-orm/pg-core';
+import { bigint, integer, pgTable, varchar } from 'drizzle-orm/pg-core';
 import { baseColumns } from '../../../../db/columns.js';
 
 export const shops = pgTable('shops', {
@@ -12,6 +12,10 @@ export const shops = pgTable('shops', {
   // 13-digit Business Identification Number, printed on every invoice
   bin: varchar({ length: 13 }),
   status: varchar({ length: 16 }).notNull().default('active'),
+  // Raised by 1 on every change to the catalogue. Terminals ask "what changed after rev N?"
+  catalogueRev: bigint({ mode: 'number' }).notNull().default(0),
+  // Counter for barcodes the shop generates itself.
+  barcodeSeq: integer().notNull().default(0),
 });
 
 export type Shop = typeof shops.$inferSelect;

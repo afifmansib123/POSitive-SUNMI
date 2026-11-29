@@ -24,6 +24,6 @@ cd apps/backend
 cp .env.example .env
 pnpm db:migrate
 pnpm seed
-pnpm test:e2e      # 26 tests
+pnpm test:e2e      # 50 tests
 pnpm dev           # http://localhost:3000/v1/health
 ```

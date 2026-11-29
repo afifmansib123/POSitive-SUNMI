@@ -36,7 +36,7 @@ after the code, from the code:
 
 - ES modules: imports of our own files end in `.js`.
 - Backend layout: `apps/backend/src/v1/<domain>/<module>/` with `schemas/`, `dto/`, a service and a
-  controller. Domains so far: organization, identity, platform.
+  controller. Domains so far: organization, identity, platform, catalogue.
 - Tables are Drizzle schemas exported from `src/db/schema.ts`. Column names are not written in
   quotes; `casing: 'snake_case'` names them. Every schema change gets a generated migration
   (`pnpm db:generate --name <what>`); never edit an applied migration.
@@ -50,6 +50,7 @@ after the code, from the code:
 - Controllers return plain data; the envelope interceptor wraps it. Do not set `@HttpCode`.
 - Only `src/config/env.ts` reads `process.env`.
 - A PIN or its hash never appears in an answer, a log line or the audit trail.
+- Every change to the catalogue goes through `CatalogueWriter.write`, which assigns the revision.
 - Changes devices must know about call `PushService.publish`. Changes a person made call
   `AuditService.record`, inside the same transaction when there is one.
 - Creating routes are marked `@Idempotent()`.
@@ -63,5 +64,6 @@ after the code, from the code:
 - The terminal is the only issuer of its invoice numbers (shop code, terminal code, fiscal year,
   serial). The backend checks for gaps and repeats; it never assigns them.
 - A refund is calculated from the values recorded on the original sale, never re-priced.
-- No lock that makes a whole shop's sales wait in line.
+- No lock that makes a whole shop's sales wait in line. (Catalogue edits do serialise per shop;
+  selling never takes that lock.)
 - Every creating request carries a unique key and is safe to repeat.
