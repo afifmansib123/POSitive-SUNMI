@@ -36,7 +36,7 @@ after the code, from the code:
 
 - ES modules: imports of our own files end in `.js`.
 - Backend layout: `apps/backend/src/v1/<domain>/<module>/` with `schemas/`, `dto/`, a service and a
-  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales.
+  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales, payments.
 - Tables are Drizzle schemas exported from `src/db/schema.ts`. Column names are not written in
   quotes; `casing: 'snake_case'` names them. Every schema change gets a generated migration
   (`pnpm db:generate --name <what>`); never edit an applied migration. When rows that already
@@ -89,6 +89,21 @@ after the code, from the code:
 - Storing a sale takes no lock that another sale could wait for: inserts only. Uniqueness comes
   from indexes.
 - Totals of a shift are computed when asked, never stored.
+
+## Payments
+
+- A payment names its method by id. What it must carry is decided by the method's type, in
+  `SalePaymentService.prepare`; a new type is a new branch there and a new value in `METHOD_TYPES`.
+- The amounts of a sale's payments add up to its total exactly. Cash rounding is recorded on the
+  cash payment (`rounding`) and never changes the sale. Rounding and fee arithmetic come from
+  `packages/pricing/src/payment.ts`, on both sides.
+- The fee rate is copied onto the payment when the sale is stored. There is no default fee rate.
+- Nothing outside `payments/provider/` knows which provider it talks to: only the
+  `PaymentProvider` interface. A status of a provider payment changes only in
+  `ProviderPaymentService.refresh`, on the provider's word.
+- A payment row may be updated only in its settlement fields (`actualFee`, `net`, `settledAt`,
+  `reconciliationId`), by reconciliation.
+- Read amounts from text (CSV, forms) as text into poisha; never through a floating-point number.
 
 ## Design rules from the requirements that code must not break
 

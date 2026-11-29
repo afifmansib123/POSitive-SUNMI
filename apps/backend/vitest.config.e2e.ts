@@ -14,6 +14,7 @@ export default defineConfig({
       JWT_SECRET: 'test-secret-test-secret-test-secret-test',
       PIN_PEPPER: 'test-pepper-test-pepper-test-pepper-test',
       MQTT_URL: 'mqtt://localhost:1884',
+      PAYMENT_PROVIDER: 'test',
     },
   },
 });

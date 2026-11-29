@@ -12,7 +12,7 @@ Retail point of sale for Bangladesh, on Sunmi devices. One cloud backend, an And
 | `docs/chapters/` | One document per chapter: what was built, every command, versions, alternatives rejected |
 | `apps/backend` | The backend (NestJS, Postgres) |
 | `packages/error-codes` | Error codes and their English and Bangla messages, shared by all apps |
-| `packages/pricing` | The pricing engine: prices, promotions, discounts and VAT of a cart. Runs on the terminal and on the backend |
+| `packages/pricing` | The pricing engine: prices, promotions, discounts and VAT of a cart, plus cash rounding and fee arithmetic. Runs on the terminal and on the backend |
 
 ## Run it
 
@@ -25,7 +25,7 @@ cd apps/backend
 cp .env.example .env
 pnpm db:migrate
 pnpm seed
-pnpm test:e2e      # 103 tests
+pnpm test:e2e      # 123 tests
 pnpm dev           # http://localhost:3000/v1/health
 pnpm sell:demo     # in a second terminal: a terminal in one file sells against the running backend
 ```

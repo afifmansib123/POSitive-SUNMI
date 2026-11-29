@@ -117,15 +117,23 @@ export class ShiftService {
       .select({ sales: count(), total: n(sales.total), vat: n(sales.vat), flagged: sql<number>`count(*) filter (where ${sales.flagged})`.mapWith(Number) })
       .from(sales)
       .where(eq(sales.shiftId, id));
+    // Per method: what was taken (gross), the provider's fee (the actual one once known, the
+    // expected one until then) and what reaches the bank (net). PAY-10.
     const byMethod = await this.db
-      .select({ method: salePayments.method, payments: count(), amount: n(salePayments.amount) })
+      .select({
+        methodId: salePayments.methodId, method: salePayments.method, name: salePayments.methodName, payments: count(),
+        gross: n(salePayments.amount), fee: n(sql`coalesce(${salePayments.actualFee}, ${salePayments.expectedFee})`), net: n(salePayments.net),
+        rounding: n(salePayments.rounding),
+      })
       .from(salePayments)
       .where(eq(salePayments.shiftId, id))
-      .groupBy(salePayments.method)
-      .orderBy(salePayments.method);
+      .groupBy(salePayments.methodId, salePayments.method, salePayments.methodName)
+      .orderBy(salePayments.method, salePayments.methodName);
     const movements = await this.db.select().from(shiftCashMovements).where(eq(shiftCashMovements.shiftId, id)).orderBy(shiftCashMovements.at);
 
-    const cashSales = byMethod.find((m) => m.method === 'cash')?.amount ?? 0;
+    // What the cash sales put in the drawer: their amounts, as cash rounding changed them.
+    const cash = byMethod.filter((m) => m.method === 'cash');
+    const cashSales = cash.reduce((a, m) => a + m.gross + m.rounding, 0);
     const cashIn = movements.filter((m) => m.type === 'in').reduce((a, m) => a + m.amount, 0);
     const cashOut = movements.filter((m) => m.type === 'out').reduce((a, m) => a + m.amount, 0);
     const expectedCash = shift.openingFloat + cashSales + cashIn - cashOut;

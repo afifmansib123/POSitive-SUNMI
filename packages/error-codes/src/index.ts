@@ -64,6 +64,17 @@ export const ERRORS = {
   INVOICE_NUMBER_TAKEN: { code: '170008', http: 409, en: 'This invoice number was already used.', bn: 'এই ইনভয়েস নম্বর ইতিমধ্যে ব্যবহৃত।' },
   BUYER_DETAILS_REQUIRED: { code: '170009', http: 422, en: 'An invoice of this amount needs the buyer\'s name and BIN.', bn: 'এই পরিমাণের ইনভয়েসে ক্রেতার নাম ও বিআইএন প্রয়োজন।' },
   APPROVAL_REQUIRED: { code: '170010', http: 403, en: 'A manager must approve this.', bn: 'একজন ম্যানেজারের অনুমোদন প্রয়োজন।' },
+  // 18xxxx payments
+  PAYMENT_METHOD_NAME_TAKEN: { code: '180001', http: 409, en: 'A payment method with this name already exists.', bn: 'এই নামে একটি পেমেন্ট পদ্ধতি ইতিমধ্যে আছে।' },
+  PAYMENT_METHOD_SYSTEM: { code: '180002', http: 409, en: 'Cash cannot be deleted or switched off.', bn: 'নগদ মুছে ফেলা বা বন্ধ করা যাবে না।' },
+  PAYMENT_METHOD_INVALID: { code: '180003', http: 422, en: 'This payment method is not available in this shop.', bn: 'এই পেমেন্ট পদ্ধতিটি এই দোকানে চালু নেই।' },
+  PAYMENT_DETAILS_MISSING: { code: '180004', http: 422, en: 'This payment needs its reference or approval details.', bn: 'এই পেমেন্টের রেফারেন্স বা অনুমোদনের তথ্য প্রয়োজন।' },
+  PAYMENT_NOT_PAID: { code: '180005', http: 409, en: 'This payment has not been paid.', bn: 'এই পেমেন্টটি এখনও পরিশোধ হয়নি।' },
+  PAYMENT_ALREADY_USED: { code: '180006', http: 409, en: 'This payment already belongs to a sale.', bn: 'এই পেমেন্টটি ইতিমধ্যে একটি বিক্রয়ের সাথে যুক্ত।' },
+  PAYMENT_ALREADY_PAID: { code: '180007', http: 409, en: 'The customer has already paid. Complete the sale.', bn: 'ক্রেতা ইতিমধ্যে পরিশোধ করেছেন। বিক্রয়টি সম্পন্ন করুন।' },
+  PAYMENT_NEEDS_CONNECTION: { code: '180008', http: 409, en: 'This payment method needs a connection.', bn: 'এই পেমেন্ট পদ্ধতির জন্য সংযোগ প্রয়োজন।' },
+  PAYMENT_PROVIDER_UNAVAILABLE: { code: '180009', http: 503, en: 'The payment provider is not answering. Use another method.', bn: 'পেমেন্ট প্রোভাইডার সাড়া দিচ্ছে না। অন্য পদ্ধতি ব্যবহার করুন।' },
+  STATEMENT_INVALID: { code: '180010', http: 422, en: 'The statement file could not be read.', bn: 'স্টেটমেন্ট ফাইলটি পড়া যায়নি।' },
 } as const satisfies Record<string, ErrorDef>;
 
 export type ErrorKey = keyof typeof ERRORS;

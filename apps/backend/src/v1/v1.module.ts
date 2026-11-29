@@ -38,12 +38,19 @@ import { ActorService } from './sales/actor.js';
 import { SaleService } from './sales/sale/sale.service.js';
 import { SalesController } from './sales/sales.controller.js';
 import { ShiftService } from './sales/shift/shift.service.js';
+import { PaymentMethodService } from './payments/method/payment-method.service.js';
+import { PaymentsController } from './payments/payments.controller.js';
+import { PAYMENT_PROVIDER } from './payments/provider/payment-provider.js';
+import { ProviderPaymentService } from './payments/provider/provider-payment.service.js';
+import { TestProvider } from './payments/provider/test-provider.js';
+import { ReconciliationService } from './payments/reconciliation/reconciliation.service.js';
+import { SalePaymentService } from './payments/sale-payment.service.js';
 
 @Module({
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
     HealthController, AuthController, ShopController, TerminalController,
-    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController,
+    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController,
   ],
   providers: [
     AuthService, ShopRepository, ShopService, TerminalService, RoleService,
@@ -51,6 +58,9 @@ import { ShiftService } from './sales/shift/shift.service.js';
     CatalogueWriter, UnitService, CategoryService, ProductService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,
     ActorService, ShiftService, SaleService,
+    PaymentMethodService, ProviderPaymentService, SalePaymentService, ReconciliationService,
+    // The one place that decides which provider the backend talks to. A real provider is one more line here.
+    { provide: PAYMENT_PROVIDER, useFactory: () => (env.PAYMENT_PROVIDER === 'test' ? new TestProvider() : null) },
     // Order matters: first find out who is calling, then check what they may do.
     { provide: APP_GUARD, useClass: ContextGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },

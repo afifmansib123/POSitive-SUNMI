@@ -1,7 +1,7 @@
 // A terminal in one file: it syncs, opens a shift, prices and numbers sales itself, and hands
 // them to the backend. Run it and read the output next to chapter 5.
 //   pnpm sell:demo            (the backend must be running, on a seeded database)
-import { buildPriceData, type Cart, priceCart } from '@positive/pricing';
+import { buildPriceData, type Cart, cashRounding, priceCart } from '@positive/pricing';
 import { randomUUID } from 'node:crypto';
 import { env } from '../src/config/env.js';
 import { fiscalYearOf, formatInvoiceNo } from '../src/v1/sales/sale/invoice-number.js';
@@ -62,14 +62,21 @@ let serial = (await call('GET', '/sales/sequences', pos)).data.find((s: any) => 
 console.log(`Shift ${shift.id.slice(0, 8)} is open with a float of ${taka(shift.openingFloat)}; last invoice serial ${serial}\n`);
 
 // ----- selling -----
-function build(quantity: number, over: { offline?: boolean; at?: string } = {}) {
+// Chapter 6: the cash payment is rounded to the coin in use; other methods come from the shop's list.
+const cashMethod = () => all('paymentMethods').find((m) => m.type === 'cash');
+function cash(amount: number) {
+  const rounding = cashRounding(amount, settings['payment.cash_rounding_unit']);
+  const tendered = Math.ceil((amount + rounding) / 10000) * 10000;
+  return { methodId: cashMethod().id, amount, rounding, tendered, change: tendered - (amount + rounding) };
+}
+
+function build(quantity: number, over: { offline?: boolean; at?: string; pay?: (total: number) => object[] } = {}) {
   const cart: Cart = { at: over.at ?? new Date().toISOString(), lines: [{ id: 'L1', variantId: variant.id, quantity }] };
   const result = price(cart);
   const total = result.totals.total;
-  const tendered = Math.ceil(total / 10000) * 10000;
   return {
     id: randomUUID(),
-    body: { shiftId: shift.id, employeeId, offline: over.offline ?? false, invoiceNo: formatInvoiceNo(shop.code, terminal.code, fy, serial + 1), priceRev: rev, cart, result, payments: [{ method: 'cash', amount: total, tendered, change: tendered - total }] },
+    body: { shiftId: shift.id, employeeId, offline: over.offline ?? false, invoiceNo: formatInvoiceNo(shop.code, terminal.code, fy, serial + 1), priceRev: rev, cart, result, payments: over.pay ? over.pay(total) : [cash(total)] },
   };
 }
 async function send(label: string, sale: ReturnType<typeof build>, headers: Record<string, string> = cashier) {
@@ -95,8 +102,18 @@ await send('4. The same thing, but the sale was made offline ten minutes ago', b
 await sync();
 await send('5. After a sync, online again', build(1000));
 
+// ----- chapter 6: a card payment typed in from the bank's terminal, mixed with cash -----
+if (!all('paymentMethods').some((m) => m.name === 'Demo card' && !m.deletedAt)) {
+  await call('POST', '/payment-methods', web, { type: 'card_manual', name: 'Demo card', feeRate: 180 });
+  await sync();
+}
+const card = all('paymentMethods').find((m) => m.name === 'Demo card' && !m.deletedAt);
+const mixed = await send('6. Three bars: 100.00 by card, the rest in cash', build(3000, { pay: (total) => [{ methodId: card.id, amount: 10000, approvalCode: 'A1B2C3', last4: '4242' }, cash(total - 10000)] }));
+for (const p of mixed.data?.payments ?? []) console.log(`   ${p.methodName.padEnd(10)} ${taka(p.amount).padStart(8)}  fee ${taka(p.expectedFee)}  net ${taka(p.net)}${p.rounding ? `  cash rounding ${taka(p.rounding)}` : ''}`);
+
 const summary = (await call('GET', `/shifts/${shift.id}`, pos)).data;
 console.log(`\nShift so far: ${summary.sales} sales, ${taka(summary.total)} sold, ${taka(summary.expectedCash)} expected in the drawer`);
 const sequence = (await call('GET', '/sales/sequences', pos)).data.find((s: any) => s.terminalId === terminal.id && s.fiscalYear === fy);
+for (const m of summary.byMethod) console.log(`   ${m.name.padEnd(10)} ${String(m.payments).padStart(2)} payments  gross ${taka(m.gross)}  fee ${taka(m.fee)}  net ${taka(m.net)}`);
 console.log(`Invoice numbers of ${terminal.code}: 1 to ${sequence.last}, gaps ${JSON.stringify(sequence.gaps)}, repeats ${JSON.stringify(sequence.repeats)}`);
 console.log(`Flagged and waiting for the manager: ${(await call('GET', '/sales?flagged=open', web)).data.total}`);

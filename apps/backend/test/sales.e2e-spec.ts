@@ -29,7 +29,7 @@ function call(method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string,
 // ----- a terminal -----
 // Chapter 4's miniature terminal, grown by what this chapter is about: it has a shift, it
 // numbers its own invoices, and it builds the whole sale before the backend hears of it.
-const KINDS = ['vatItems', 'units', 'categories', 'products', 'variants', 'barcodes', 'promotions', 'promotionItems'] as const;
+const KINDS = ['vatItems', 'units', 'categories', 'products', 'variants', 'barcodes', 'promotions', 'promotionItems', 'paymentMethods'] as const;
 type Employee = { id: string; token: string };
 class Terminal {
   rows: Record<string, Map<string, any>> = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
@@ -61,6 +61,9 @@ class Terminal {
     ));
   }
 
+  // Since chapter 6 a payment names its method by id; the terminal has the shop's methods from the feed.
+  get cashId(): string { return [...this.rows.paymentMethods!.values()].find((m) => m.type === 'cash').id; }
+
   nextInvoiceNo(at = new Date()) { return formatInvoiceNo(this.shopCode, this.code, fiscalYearOf(at), this.serial + 1); }
 
   // Everything a sale is, built on the terminal: priced, numbered, paid in cash.
@@ -75,7 +78,7 @@ class Terminal {
       id: randomUUID(),
       body: {
         shiftId: this.shiftId, employeeId: e.id, offline: false, invoiceNo: this.nextInvoiceNo(new Date(at)), priceRev: this.rev,
-        cart, result, payments: total ? [{ method: 'cash', amount: total, tendered, change: tendered - total }] : [],
+        cart, result, payments: total ? [{ methodId: this.cashId, amount: total, tendered, change: tendered - total }] : [],
         ...rest,
       } as Record<string, any>,
     };
@@ -239,7 +242,7 @@ describe('a sale, online', () => {
   it('counts in its shift: cash expected is float + cash in - cash out + cash sales', async () => {
     const s = (await call('get', `/shifts/${till.shiftId}`, till.who)).body.data;
     expect([s.sales, s.total, s.vat, s.cashSales, s.expectedCash]).toEqual([1, 41500, 1500, 41500, 98500]);
-    expect(s.byMethod).toEqual([{ method: 'cash', payments: 1, amount: 41500 }]);
+    expect(s.byMethod).toMatchObject([{ method: 'cash', name: 'Cash', payments: 1, gross: 41500, fee: 0, net: 41500 }]);
   });
 
   it('sent again it answers the same and stores nothing; another sale under its id is refused', async () => {
@@ -290,7 +293,7 @@ describe('a sale, online', () => {
     expect((await bend((b) => { b.payments[0].amount -= 100; b.payments[0].change += 100; })).body.error).toBe('SALE_PAYMENT_MISMATCH');
     expect((await bend((b) => { b.payments[0].change += 100; })).body.error).toBe('SALE_PAYMENT_MISMATCH'); // tendered - change is not the amount
     expect((await bend((b) => { b.payments = []; })).body.error).toBe('SALE_PAYMENT_MISMATCH');
-    expect((await bend((b) => { b.payments[0].method = 'cheque'; })).body.error).toBe('VALIDATION');
+    expect((await bend((b) => { b.payments[0].methodId = 'cheque'; })).body.error).toBe('VALIDATION');
     expect((await bend((b) => { delete b.result.lines[0].vat; })).body.error).toBe('VALIDATION');
     expect(await countSales()).toBe(2);
   });

@@ -15,7 +15,7 @@ export default async function setup() {
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
   await migrate(drizzle(pool), { migrationsFolder: './drizzle' });
   // Start every run from empty tables.
-  await pool.query(`truncate sale_payments, sale_lines, sales, shift_cash_movements, shifts, promotion_items, promotions, barcodes, variants, products, categories, units, vat_items, audit_log, idempotency_keys, shop_settings, pin_authorisations,
+  await pool.query(`truncate reconciliations, provider_payments, payment_methods, sale_payments, sale_lines, sales, shift_cash_movements, shifts, promotion_items, promotions, barcodes, variants, products, categories, units, vat_items, audit_log, idempotency_keys, shop_settings, pin_authorisations,
     employee_roles, employees, roles, terminals, account_shops, accounts, shops cascade`);
   await pool.end();
 }

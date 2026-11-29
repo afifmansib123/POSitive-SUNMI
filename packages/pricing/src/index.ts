@@ -6,3 +6,4 @@ export { checkDiscountLimits, type DiscountLimits, type LimitViolation } from '.
 export { comparePricing, type Difference, type DifferenceReason } from './compare.js';
 export { buildPriceData, type CatalogueRows } from './build.js';
 export { verifyResult, type Issue } from './verify.js';
+export { cashRounding, expectedFee, roundCash } from './payment.js';

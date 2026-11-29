@@ -13,6 +13,8 @@ import { PinService } from '../../identity/pin/pin.service.js';
 import { employees } from '../../organization/employee/schemas/employee.schema.js';
 import { shops } from '../../organization/shop/schemas/shop.schema.js';
 import { terminals } from '../../organization/terminal/schemas/terminal.schema.js';
+import { ProviderPaymentService } from '../../payments/provider/provider-payment.service.js';
+import { SalePaymentService } from '../../payments/sale-payment.service.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
 import { SettingsService } from '../../platform/settings/settings.service.js';
 import { PricingService } from '../../pricing/check/pricing.service.js';
@@ -33,6 +35,8 @@ export class SaleService {
     private readonly pins: PinService,
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
+    private readonly salePayments: SalePaymentService,
+    private readonly providerPayments: ProviderPaymentService,
   ) {}
 
   // PUT /sales/:id - the terminal hands over a sale it priced, numbered and took payment for.
@@ -95,9 +99,10 @@ export class SaleService {
     if (issues.length) wrong('SALE_DOES_NOT_ADD_UP', { code: 'does_not_add_up', detail: { issues } });
 
     // 7. Do the payments settle exactly the total? A sale of nothing has no payment line.
+    //    Their amounts must add up to it; what each one needs beyond that depends on its method.
     const paid = dto.payments.reduce((a, p) => a + p.amount, 0);
-    const cashOk = dto.payments.every((p) => p.amount > 0 && p.tendered - p.change === p.amount);
-    if (paid !== result.totals.total || !cashOk) wrong('SALE_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { total: result.totals.total, paid } });
+    if (paid !== result.totals.total) wrong('SALE_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { total: result.totals.total, paid } });
+    const payments = await this.salePayments.prepare(shopId, { id, offline: dto.offline }, dto.payments, wrong);
 
     // 8. Are the prices the current ones? The same engine, on the backend's own data.
     const current = await this.pricing.price(shopId, cart).catch((e) => {
@@ -155,7 +160,9 @@ export class SaleService {
             };
           }),
         );
-        if (dto.payments.length) await tx.insert(salePayments).values(dto.payments.map((p) => ({ ...p, shopId, saleId: id, shiftId: shift.id })));
+        if (payments.rows.length) await tx.insert(salePayments).values(payments.rows.map((p) => ({ ...p, shopId, saleId: id, shiftId: shift.id })));
+        // A payment the provider collected is used up by this sale, and by no other.
+        for (const providerPaymentId of payments.attach) await this.providerPayments.attach(tx, providerPaymentId);
         // STOCK (chapter 8): deduct the lines of this sale here, inside this transaction.
         await this.audit.record({ ...ctx, employeeId: employeeId ?? undefined }, {
           action: 'sale.create', entity: 'sale', entityId: id,

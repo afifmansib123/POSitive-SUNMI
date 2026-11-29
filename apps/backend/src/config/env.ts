@@ -10,6 +10,10 @@ const schema = z.object({
   JWT_SECRET: z.string().min(32),
   PIN_PEPPER: z.string().min(32),
   MQTT_URL: z.string().default('mqtt://localhost:1883'),
+  // Which payment provider stands behind dynamic QR and integrated card.
+  //   test: a provider that lives inside the backend, for development and the test environment (PAY-09)
+  //   none: no provider; those two method types cannot be used
+  PAYMENT_PROVIDER: z.enum(['test', 'none']).default('none'),
 });
 
 export type Env = z.infer<typeof schema>;

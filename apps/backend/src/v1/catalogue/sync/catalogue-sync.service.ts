@@ -5,6 +5,7 @@ import { AppError } from '../../../common/app-error.js';
 import { type Db, InjectDb } from '../../../db/db.module.js';
 import { categories } from '../category/schemas/category.schema.js';
 import { barcodes, products, variants } from '../product/schemas/product.schema.js';
+import { paymentMethods } from '../../payments/method/schemas/payment-method.schema.js';
 import { promotionItems, promotions } from '../../pricing/promotion/schemas/promotion.schema.js';
 import { vatItems } from '../../pricing/vat-item/schemas/vat-item.schema.js';
 import { units } from '../unit/schemas/unit.schema.js';
@@ -29,6 +30,7 @@ const KINDS = [
   { key: 'barcodes', table: barcodes },
   { key: 'promotions', table: promotions },
   { key: 'promotionItems', table: promotionItems },
+  { key: 'paymentMethods', table: paymentMethods }, // depends on nothing; a terminal cannot take payment without them
 ] as const;
 
 type Kind = (typeof KINDS)[number]['key'];

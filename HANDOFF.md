@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 5 (sales, shifts and cash), tag `ch05`.
-- **Tests:** 103 end-to-end tests and 10 unit tests in the backend, 69 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
-- **Built so far:** the backend core, the catalogue with terminal sync, the shared pricing engine with VAT items and promotions, and sales: a terminal hands over priced, numbered, cash-paid sales, online or made offline, inside shifts with a cash count. No other payment methods, no refunds, no stock yet. No Android app and no web app.
+- **Last finished:** Chapter 6 (payments), tag `ch06`.
+- **Tests:** 123 end-to-end tests and 13 unit tests in the backend, 73 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
+- **Built so far:** the backend core, the catalogue with terminal sync, the shared pricing engine with VAT items and promotions, sales handed over by terminals (online or made offline) inside shifts, and payments: a shop's own methods, mixed payments, cash rounding, fees as gross / fee / net, a payment adapter with a test provider behind it, and daily reconciliation. No refunds, no stock yet. No Android app and no web app.
 - **On the owner's Mac** a Claude session with a terminal there can pull, install, migrate and test by itself; the owner only pushes.
 
 ## Run it
@@ -23,7 +23,7 @@ Needs Node 22+, pnpm 12.23.0, and Docker running (on the owner's Mac: `colima st
 pnpm install
 docker compose up -d                # Postgres on 5434, Mosquitto (MQTT) on 1883
 cd apps/backend
-cp .env.example .env                # once; fine as it is for development
+cp .env.example .env                # once; fine as it is for development. An .env made before chapter 6 needs the line PAYMENT_PROVIDER=test
 pnpm db:migrate
 pnpm seed                           # shop DH01, owner@positive.test / owner-password, PINs 1111 2222 3333
 pnpm test                           # unit tests
@@ -56,8 +56,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 3 | Catalogue and terminal sync | done |
 | 4 | Pricing engine and VAT | done |
 | 5 | Sales: submit, check, settle, invoice numbers; shifts and cash | done |
-| 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | next |
-| 7 | Refunds, void, exchange, credit notes | planned |
+| 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | done |
+| 7 | Refunds, void, exchange, credit notes | next |
 | 8 | Stock: documents, batches, moving average, deduction at settlement, stocktake | planned |
 | 9 | Reports and the VAT report | planned |
 | 10 | Android app foundation: local database, sync, Sunmi hardware module; prototype gates G1 to G3 | planned |
@@ -73,23 +73,25 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 20 | Between shops: transfers, cross-shop returns and store credit | planned |
 | 21 | Hardening: every acceptance scenario on real devices | planned |
 
-## Next: chapter 6, payments
+## Next: chapter 7, refunds, voids, exchanges and credit notes
 
-Read the Product Requirements, section 8 (PAY-01 to PAY-12) and POS-090 to POS-103. Backend only. Chapter 5 accepts exactly one method, cash, as a `z.literal` in `sales/sale/dto/sale.dto.ts`; this chapter makes it a union and builds what stands behind each method.
+Read the Product Requirements: POS-120 to POS-134, the two paragraphs under the table of section 6.4 ("Refund rule" and "Refund or void of a sale not yet synced"), TAX-06, TAX-09, TAX-11, TAX-12, TAX-13, PAY-07 and PAY-12. Backend only.
 
 Scope:
 
-- **Payment methods per shop**: a table of methods with a type (cash, record-only, card fallback, later dynamic QR, integrated card, store credit), a name in both languages, enabled, sort order (POS-090), a fee rate in basis points with no default and zero allowed (PAY-10), and whether the provider returns its fee on a refund (PAY-12). Every shop starts with cash; routes and a permission for the back office; the methods travel to terminals (decide: the catalogue feed or the settings push, and say why in the chapter).
-- **Record-only methods** (POS-094, PAY-04): bank transfer, a static wallet payment, the shop's printed Bangla QR. The cashier records the payment with its reference. Works offline.
-- **Card fallback** (PAY-05a): a card payment with approval code and last four digits typed by the cashier. No card data beyond those.
-- **Mixed payment** (POS-100, PAY-06): several payments on one sale; together they settle the total exactly.
-- **Cash rounding** (POS-091, PAY-01): the rounding rule is a shop setting (the smallest unit of cash in use). It is a payment rule, not a pricing rule: the sale's total does not change; the cash payment records the rounding difference, and the shift's cash count uses what was really handed over. Put the arithmetic in `packages/pricing` (or a sibling shared package) so the terminal computes the same amount.
-- **Gross, fee, net** (PAY-10): every non-cash payment stores gross, expected fee (from the method's rate at that moment) and net. The shift summary shows gross, fee and net per method (POS-170 to POS-176 say so explicitly).
-- **The payment adapter** (section 8, first paragraph): the interface with its five operations (create, status, cancel, refund, fetch settlement records) and one implementation, a test provider that runs in the test environment (PAY-09). No real provider exists yet; dynamic QR and integrated card are built against the test provider only as far as the sale flow needs (PAY-02, PAY-03: a pending payment, its status check before retry or cancel).
-- **Reconciliation** (PAY-08): upload of a provider statement (CSV), matching by reference against the day's payments per method, the list of differences, actual fee replacing expected fee.
-- Online and offline behave as in chapter 5: through `wrong()`. Methods that need the provider cannot be offline at all (OFF-02).
+- **The refund rule.** A refund is calculated from the values stored on the sale's lines (chapter 5 stores every field of `PricedLine`), never re-priced. For a returned quantity it gives back that share of the line's amounts; the last unit takes the rounding remainder, so refunds of all units add up to exactly what was paid. Put that arithmetic in `packages/pricing` (a new file, like `payment.ts`), with tests that refund lines unit by unit and in every split, and prove the sums.
+- **A refund is a document of its own**, made on the terminal like a sale: its own id, `PUT /v1/refunds/<id>`, online or made offline, checked through the same `wrong()` idea. It names the sale, the lines and quantities, the reason, who did it (`REFUND` permission, or a manager's approval as in chapter 5).
+- **Credit note numbers** (TAX-06): a second sequence per terminal and fiscal year under the same rule as invoice numbers, with its own gap and repeat report. Decide the printed form with the owner if the requirements do not fix it (for example `DH01-T1-2627-CN000012`); say what was chosen and why in the chapter.
+- **Limits.** The backend rejects a refund that exceeds the remaining refundable quantity of a line or the remaining amount of the sale. Two refunds of the same line arriving together must not both pass: this needs a guard that is not a shop-wide lock (lock the sale's row, or a constraint).
+- **Refund payments** (POS-122 to POS-125, PAY-07): a refund method per original payment: cash from the drawer (counts in the shift), a record-only method, or through the provider (`PaymentProvider.refund`, already in the interface) with a status and retry when the provider does not answer. The fee on a refunded payment follows the method's `feeReturnedOnRefund` (PAY-12): expected fee movement stored, replaced in reconciliation.
+- **Void** (POS-127): the requirements say "void an unpaid sale, with a required reason", and TAX-05 says a voided number stays in the VAT report marked void. Since chapter 5 stores only finished sales, work out with the requirements what a void is here (most likely: an invoice number the terminal issued and then abandoned, reported so the sequence has no unexplained gap) and state it in the chapter.
+- **Exchange** (POS-130, TAX-12): returned and new items in one transaction: a credit note for the returned lines, a new invoice for the new lines, only the difference paid or refunded; the two documents linked.
+- **Buyer details added later** (TAX-11): credit note for the original, new invoice with the buyer block; from a terminal's sequence, or from the back-office sequence `DH01-BO-2627-000012` issued by the backend (TAX-13), which does not exist yet.
+- **Unsynced sales:** a refund made offline may arrive before or with its sale; it uploads after the sale it belongs to (same ordering rule as shifts and sales in chapter 5).
+- Sales keep their rule: never updated. Refunded quantities are computed from refund rows, or kept in a separate table.
+- The shift summary gains cash refunds; the place marked `STOCK` gains its counterpart for stock coming back or being written off (chapter 8 fills both).
 
-Not in chapter 6: refunds through the provider (chapter 7), store credit (chapter 18, with customers), the real Bangla QR provider and card acquirer (the owner has to name them).
+Not in chapter 7: store credit as a refund route (chapter 18), return at another branch (chapter 20), stock movements (chapter 8).
 
 ## Decisions already made
 
@@ -103,6 +105,8 @@ Not in chapter 6: refunds through the provider (chapter 7), store credit (chapte
 | Pricing in one shared package, proven equal on both sides by golden cases | See `docs/chapters/chapter-04-pricing.md` |
 | One best automatic promotion per line; totals are sums of lines | Explainable receipts and exact partial refunds |
 | The terminal makes a sale and the backend checks it: refuse while online and unpaid, store and flag when made offline | Requirements section 10. See `docs/chapters/chapter-05-sales.md` |
+| A payment provider is one class behind the `PaymentProvider` interface; a test provider stands in until the owner names the real ones | Requirements section 8. See `docs/chapters/chapter-06-payments.md` |
+| Cash rounding is recorded on the cash payment and never changes the sale | The invoice and its VAT stay exact; a mixed payment rounds only its cash part |
 | Sales, shifts and cash movements carry ids made on the terminal and arrive by `PUT` | The id is the duplicate-protection key, and offline records need an id before the backend exists for them |
 
 ## Only the owner can do these
@@ -122,3 +126,4 @@ Not in chapter 6: refunds through the provider (chapter 7), store credit (chapte
 | 2026-11-29 | ch03 | Catalogue and sync built and tested. Found and fixed during the build: an edit reset fields that have a default. First run on the owner's Mac found two set-up faults, both fixed in the chapters they belong to: the backend scripts now build `packages/error-codes` first (ch02), and the database listens on 5434 because another Postgres on the Mac answered on 5432 (ch01). |
 | 2026-11-29 | ch04 | Pricing engine, VAT items, promotions, price check built and tested. Found and fixed during the build: promotion times were compared as text instead of as moments. The migration adds the three built-in VAT items and the two new permissions to shops that already exist. Run on the owner's Mac and pushed. |
 | 2026-11-29 | ch05 | Sales, shifts and cash built and tested. `packages/pricing` gained `verifyResult` (does a sale add up), with no rule change. Found and fixed during the build: an offline cart the pricing engine refuses would have been answered with an error instead of stored. |
+| 2026-11-29 | ch06 | Payments built and tested. The request shape of a payment changed from `method: 'cash'` to `methodId`, so chapter 5's tests and demo were changed where they build a payment. The migration gives existing shops their cash method and points the payments stored so far at it. A local `.env` made earlier needs `PAYMENT_PROVIDER=test`. |

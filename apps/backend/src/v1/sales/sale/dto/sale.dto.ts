@@ -25,8 +25,19 @@ export const resultDto = z.object({
   problems: z.array(z.object({ lineId: id, code: z.string().max(20) })).max(500).default([]),
 });
 
-// Chapter 6 adds the other methods to this union.
-const payment = z.object({ method: z.literal('cash'), amount: money, tendered: money, change: money });
+// One payment. Which of the optional fields it needs is decided by the TYPE of its method
+// (SalePaymentService, chapter 6): cash needs tendered and change, a card its approval code, ...
+const payment = z.object({
+  methodId: z.uuid(),
+  amount: money.min(1), // what it settles of the total
+  tendered: money.optional(),
+  change: money.optional(),
+  rounding: z.number().int().min(-500).max(500).default(0), // cash rounding: + or -
+  reference: z.string().trim().min(1).max(80).optional(),
+  approvalCode: z.string().regex(/^[A-Za-z0-9]{1,12}$/).optional(),
+  last4: z.string().regex(/^\d{4}$/).optional(),
+  providerPaymentId: z.uuid().optional(),
+});
 
 export const saleDto = z.object({
   shiftId: z.uuid(),

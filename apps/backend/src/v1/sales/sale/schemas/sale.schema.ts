@@ -133,6 +133,13 @@ export const saleLines = pgTable(
   (t) => [uniqueIndex('sale_lines_sale_no').on(t.saleId, t.lineNo), index('sale_lines_variant').on(t.shopId, t.variantId)],
 );
 
+// One payment of a sale. Several of them, by different methods, may settle one sale.
+//
+// amount     what this payment settles of the sale's total. The amounts of a sale add up to its total.
+// rounding   cash only: what cash rounding added (+) or took off (-). The drawer holds amount + rounding.
+// gross / fee / net   for methods with a provider fee: gross is the amount, the fee is EXPECTED
+//            from the method's rate at the moment of the sale, until the provider's own record
+//            arrives in reconciliation and actualFee is filled in.
 export const salePayments = pgTable(
   'sale_payments',
   {
@@ -140,12 +147,30 @@ export const salePayments = pgTable(
     shopId: uuid().notNull().references(() => shops.id),
     saleId: uuid().notNull().references(() => sales.id),
     shiftId: uuid().notNull().references(() => shifts.id),
-    method: varchar({ length: 20 }).notNull(), // cash. Chapter 6 adds the others
-    amount: bigint({ mode: 'number' }).notNull(), // what this payment settles of the sale
+    // No foreign key: an offline sale is stored even if it names a method that is gone.
+    methodId: uuid(),
+    method: varchar({ length: 20 }).notNull(), // the method's type: cash, record, card_manual, ...
+    methodName: varchar({ length: 60 }).notNull().default('Cash'), // as it was called when the sale was made
+    amount: bigint({ mode: 'number' }).notNull(),
     tendered: bigint({ mode: 'number' }), // cash handed over
     change: bigint({ mode: 'number' }), // cash given back
+    rounding: integer().notNull().default(0),
+    reference: varchar({ length: 80 }), // record methods: the transaction id the cashier typed
+    approvalCode: varchar({ length: 12 }), // card: from the bank's slip
+    last4: varchar({ length: 4 }), // card: the last four digits. No other card data is ever stored
+    providerPaymentId: uuid(),
+    feeRate: integer().notNull().default(0),
+    expectedFee: bigint({ mode: 'number' }).notNull().default(0),
+    actualFee: bigint({ mode: 'number' }), // from the provider's settlement record
+    net: bigint({ mode: 'number' }).notNull().default(0), // amount - the fee known so far
+    settledAt: timestamp({ withTimezone: true }),
+    reconciliationId: uuid(),
   },
-  (t) => [index('sale_payments_sale').on(t.saleId), index('sale_payments_shift').on(t.shiftId, t.method)],
+  (t) => [
+    index('sale_payments_sale').on(t.saleId),
+    index('sale_payments_shift').on(t.shiftId, t.method),
+    index('sale_payments_method_reference').on(t.shopId, t.methodId, t.reference),
+  ],
 );
 
 export type Sale = typeof sales.$inferSelect;

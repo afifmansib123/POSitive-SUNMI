@@ -15,3 +15,6 @@ export * from '../v1/catalogue/product/schemas/product.schema.js';
 export * from '../v1/pricing/promotion/schemas/promotion.schema.js';
 export * from '../v1/sales/shift/schemas/shift.schema.js';
 export * from '../v1/sales/sale/schemas/sale.schema.js';
+export * from '../v1/payments/method/schemas/payment-method.schema.js';
+export * from '../v1/payments/provider/schemas/provider-payment.schema.js';
+export * from '../v1/payments/reconciliation/schemas/reconciliation.schema.js';

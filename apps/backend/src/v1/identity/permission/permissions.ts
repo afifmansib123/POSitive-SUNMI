@@ -14,6 +14,8 @@ export const PERMISSIONS = {
   PRODUCTS_EDIT: ['WEB'],
   PROMOTIONS_EDIT: ['WEB'],
   TAX_EDIT: ['WEB'],
+  PAYMENTS_EDIT: ['WEB'],
+  RECONCILE: ['WEB'],
   REPORTS_VIEW: ['POS', 'WEB'],
   STAFF_EDIT: ['WEB'],
   ROLES_EDIT: ['WEB'],
