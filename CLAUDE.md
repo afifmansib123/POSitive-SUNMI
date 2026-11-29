@@ -36,7 +36,7 @@ after the code, from the code:
 
 - ES modules: imports of our own files end in `.js`.
 - Backend layout: `apps/backend/src/v1/<domain>/<module>/` with `schemas/`, `dto/`, a service and a
-  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales, payments, stock.
+  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales, payments, stock, reports.
 - Tables are Drizzle schemas exported from `src/db/schema.ts`. Column names are not written in
   quotes; `casing: 'snake_case'` names them. Every schema change gets a generated migration
   (`pnpm db:generate --name <what>`); never edit an applied migration. When rows that already
@@ -92,6 +92,17 @@ after the code, from the code:
 - Storing a sale takes no lock that another sale could wait for: inserts only. Uniqueness comes
   from indexes.
 - Totals of a shift are computed when asked, never stored.
+
+## Reports and anything that says "today"
+
+- A report only reads. It adds up what sales, refunds, payments and stock movements stored;
+  it never prices, taxes or costs again. A number a report needs and cannot find stored is a
+  missing column in the chapter that stores, not a calculation in the report.
+- A day is a calendar day in Dhaka. Ranges come from `rangeOf` in `reports/range.ts`, as
+  `>= start and < end`. A sale belongs to the day it was sold; refunds are their own figures.
+- Reports are computed when asked. Before adding a summary table, run `pnpm report:timing`.
+- A test must pass at any time of day. "Ten minutes ago" may be yesterday; take days from the
+  data the test made, not from the clock.
 
 ## Stock
 

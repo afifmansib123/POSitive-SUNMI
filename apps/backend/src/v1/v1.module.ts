@@ -52,12 +52,14 @@ import { StockDocumentService } from './stock/stock-document.service.js';
 import { StockQueryService } from './stock/stock-query.service.js';
 import { StockController } from './stock/stock.controller.js';
 import { StockService } from './stock/stock.service.js';
+import { ReportService } from './reports/report.service.js';
+import { ReportsController } from './reports/reports.controller.js';
 
 @Module({
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
     HealthController, AuthController, ShopController, TerminalController,
-    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController, StockController,
+    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController, StockController, ReportsController,
   ],
   providers: [
     AuthService, ShopRepository, ShopService, TerminalService, RoleService,
@@ -65,7 +67,7 @@ import { StockService } from './stock/stock.service.js';
     CatalogueWriter, UnitService, CategoryService, ProductService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,
     ActorService, ShiftService, SaleService, RefundService, VoidService,
-    StockService, StockDocumentService, StockQueryService,
+    StockService, StockDocumentService, StockQueryService, ReportService,
     PaymentMethodService, ProviderPaymentService, SalePaymentService, ReconciliationService,
     // The one place that decides which provider the backend talks to. A real provider is one more line here.
     { provide: PAYMENT_PROVIDER, useFactory: () => (env.PAYMENT_PROVIDER === 'test' ? new TestProvider() : null) },

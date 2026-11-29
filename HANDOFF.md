@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 8 (stock), tag `ch08`.
-- **Tests:** 161 end-to-end tests and 14 unit tests in the backend, 79 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
-- **Built so far:** the backend core, the catalogue with terminal sync, the shared pricing engine, sales handed over by terminals inside shifts, payments with a provider adapter and reconciliation, refunds and exchanges, and stock: a ledger and levels, deduction inside the sale's transaction, moving average cost, batches, stock documents and stocktake. No reports yet. No Android app and no web app.
+- **Last finished:** Chapter 9 (reports and the VAT report), tag `ch09`. **The backend for one shop is complete.**
+- **Tests:** 173 end-to-end tests and 18 unit tests in the backend, 79 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
+- **Built so far:** the whole backend of the pilot's first shop: core, catalogue with terminal sync, shared pricing engine, sales inside shifts, payments with a provider adapter and reconciliation, refunds and exchanges, stock, and reports including the VAT report. No Android app and no web app yet.
 - **On the owner's Mac** a Claude session with a terminal there can pull, install, migrate and test by itself; the owner only pushes.
 
 ## Run it
@@ -32,7 +32,7 @@ pnpm test:e2e                       # end-to-end tests; they use their own datab
 pnpm dev                            # http://localhost:3000/v1/health
 ```
 
-Useful: `pnpm sell:demo` acts as a terminal and sells against the running backend. `pnpm push:listen` prints what devices would receive. `pnpm seed:catalogue` loads 20,000 products; `pnpm sync:timing` times a terminal's first sync.
+Useful: `pnpm sell:demo` acts as a terminal and sells against the running backend. `pnpm report:timing` builds a year of sales in a shop BIG1 and times every report. `pnpm push:listen` prints what devices would receive. `pnpm seed:catalogue` loads 20,000 products; `pnpm sync:timing` times a terminal's first sync.
 
 A clean database: `docker compose down -v && docker compose up -d`, then migrate and seed again.
 
@@ -59,8 +59,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | done |
 | 7 | Refunds, void, exchange, credit notes | done |
 | 8 | Stock: documents, batches, moving average, deduction at settlement, stocktake | done |
-| 9 | Reports and the VAT report | next |
-| 10 | Android app foundation: local database, sync, Sunmi hardware module; prototype gates G1 to G3 | planned |
+| 9 | Reports and the VAT report | done |
+| 10 | Android app foundation: local database, sync, Sunmi hardware module; prototype gates G1 to G3 | next |
 | 11 | POS selling screen, cash sale end to end, printing | planned |
 | 12 | Offline queue and slow connection | planned |
 | 13 | Back office web: foundation, products, opening data import | planned |
@@ -73,24 +73,24 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 20 | Between shops: transfers, cross-shop returns and store credit | planned |
 | 21 | Hardening: every acceptance scenario on real devices | planned |
 
-## Next: chapter 9, reports and the VAT report
+## Next: chapter 10, the Android app's foundation
 
-Read the Product Requirements: POS-180 to POS-188 (reports on the POS and their rules), TAX-07 (the VAT report), OFF-08 (the offline report), PAY-10 and PAY-12 (gross, fee and net; refunds as their own lines), POS-170 to POS-176 (daily close), and the report rows of the back-office and owner-view sections (6.7, 6.8). Backend only; this chapter is the last before the Android app.
+This is the first chapter that is not backend, and the first whose proof needs real Sunmi devices. Read the Product Requirements: section 5 (devices), section 10 (offline), section 12.1 (the three prototype gates), OFF-03 to OFF-06, POS-023 (the lookup always runs on the terminal's local catalogue), TAX-14.
 
-Everything a report needs is already stored; this chapter only reads. Scope:
+**Before building, the owner decides how the gates are run.** Section 12.1 says each gate is proven with a throwaway prototype on the launch devices *before the build starts*: G1 scan speed (20,000 products, a line within 0.5 seconds of each scan, on a D3 PRO and a V3), G2 Bangla printing, G3 offline storage and sync (1,500 sales, the app killed 20 times, power cut 5 times, every sale reaches the backend exactly once, and terminal and backend engines agree on all totals). A Claude session can write the prototypes and everything that runs without a device; only the owner can put them on a D3 PRO and a V3 and report what happened. Agree the order with him first.
 
-- **Rules first** (POS-188): any range by day or month, days being calendar days in Dhaka; one helper for ranges used by every report. Reports read sales and refunds as stored (never re-priced), and refunds are their own lines, never subtracted silently.
-- **Business overview** and **sales statistics** (POS-180, POS-182): sales, refunds, net, VAT, number of invoices, average sale, by day and by hour.
-- **Sales by item and by category** (POS-183): quantity, amount, discount, VAT, cost (from `sale_lines.cost`, chapter 8) and margin; returns shown beside sales.
-- **Payments by method** (POS-184, PAY-10, PAY-12): gross, fee (actual where reconciled, expected otherwise), net; refunds as their own lines with the fee coming back.
-- **The VAT report** (TAX-07): sales and VAT by rate for a period, with exempt and supplementary duty apart; the invoice list ordered by terminal and serial with voided numbers marked void and credit notes listed against their invoices; exportable (CSV now; Excel in the back-office chapter). The sequence report of chapter 5 and 7 belongs beside it.
-- **The offline report** (OFF-08): flagged sales and refunds by kind of flag, negative stock.
-- **Daily close** (POS-170 to POS-176): all shifts of a day, cash expected and counted, methods as gross, fee and net.
-- **Stock value and movements** over a period, from the ledger.
-- Permission `REPORTS_VIEW` exists since chapter 2 (POS and web).
-- Decide and say: reports are computed from the tables when asked (with the right indexes), or kept in summary tables. Measure at pilot size (a year of sales for one shop) before choosing.
+Scope:
 
-Still open, to be scheduled with the owner: buyer details added after the sale (TAX-11) with the back-office number sequence (TAX-13), and the actual fee of a refund in reconciliation.
+- `apps/pos`: a React Native app for Android (decide and pin: bare React Native or Expo with a development build; the Sunmi SDK needs native code either way), TypeScript, in the pnpm workspace so it imports `@positive/pricing` and `@positive/error-codes`. Prove first that the shared packages bundle and run in the app's JavaScript engine: run `packages/pricing/golden/cases.json` inside the app (this is what the golden file was made for in chapter 4).
+- **The local database** (SQLite): the catalogue as the feed delivers it (the eight kinds of `GET /v1/catalogue/changes`, plus payment methods), indexed for barcode lookup and name search at 20,000 products (gate G1); staff, PINs and permissions for offline sign-in (OFF-03); the queue of things made on the terminal and not yet uploaded.
+- **Sync down**: first full load, then changes only by cursor; triggered by the MQTT push `catalogue.changed` and on reconnect; settings; stock levels by `GET /v1/stock/levels?since=`.
+- **Sync up** (gate G3): everything made on the terminal (shifts, cash movements, sales, refunds, voids) is written to local storage first, then uploaded in order, each with its own id by `PUT`, repeated safely after any interruption. `scripts/sell-demo.ts` is this conversation in miniature; the app does the same against SQLite.
+- **The invoice and credit note counters** of the terminal: taken at settlement, never reused, surviving a kill between payment and print (OFF-04, OFF-05); continued from `GET /v1/sales/sequences` after a reinstall (TAX-14).
+- **A native module for the Sunmi hardware**, behind one TypeScript interface with a fake for development: printer, scanner, cash drawer, customer display, scale. Only the interface and the fake can be finished without devices.
+- The invoice number helpers move from `apps/backend/src/v1/sales/sale/invoice-number.ts` into a shared package, because the app must format the same numbers.
+- No selling screen yet: that is chapter 11. This chapter ends when a development build can sign in a terminal, load 20,000 products, look up a barcode offline, and upload a queue.
+
+Still open, to be scheduled with the owner: buyer details added after the sale (TAX-11) with the back-office number sequence (TAX-13); the actual fee of a refund in reconciliation.
 
 ## Decisions already made
 
@@ -104,6 +104,7 @@ Still open, to be scheduled with the owner: buyer details added after the sale (
 | Pricing in one shared package, proven equal on both sides by golden cases | See `docs/chapters/chapter-04-pricing.md` |
 | One best automatic promotion per line; totals are sums of lines | Explainable receipts and exact partial refunds |
 | The terminal makes a sale and the backend checks it: refuse while online and unpaid, store and flag when made offline | Requirements section 10. See `docs/chapters/chapter-05-sales.md` |
+| Reports are computed from the stored documents when asked; no summary tables | A year at pilot size takes a third of a second (`pnpm report:timing`). See `docs/chapters/chapter-09-reports.md` |
 | Stock is a ledger plus a level, changed only through `StockService.move` inside the causing document's transaction; no shop lock, rows taken in sorted order | See `docs/chapters/chapter-08-stock.md` |
 | A payment provider is one class behind the `PaymentProvider` interface; a test provider stands in until the owner names the real ones | Requirements section 8. See `docs/chapters/chapter-06-payments.md` |
 | Credit note numbers are the terminal's sequence marked CN (`DH01-T1-2627-CN000012`); a void is an issued number reported as not used | Agreed with the owner. See `docs/chapters/chapter-07-refunds.md` |
@@ -132,3 +133,4 @@ Still open, to be scheduled with the owner: buyer details added after the sale (
 | 2026-11-30 | ch07 fix | A test, not the product: the test of two racing refunds repaired the credit note sequence only on paper when the second request won (its check read a counter that `submit()` had already moved), so about one run in twenty of the suite failed in the sequence check. Found while building chapter 8. |
 | 2026-11-30 | ch08 | Stock built and tested. Found and fixed during the build: a query through the connection pool inside the sale's transaction made 24 simultaneous sales wait for each other for ever. The earlier test files give their shops stock before selling. |
 | 2026-11-30 | ch06 fix | A test, not the product: the payments tests made their offline sales "ten minutes ago" and then counted today's payments, so they failed when run in the first ten minutes after midnight in Dhaka. Found because chapter 9's test runs happened to cross that midnight. |
+| 2026-11-30 | ch09 | Reports and the VAT report built and tested; computed on demand after measuring a year at pilot size. The backend for one shop is complete. |
