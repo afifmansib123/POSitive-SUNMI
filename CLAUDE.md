@@ -63,6 +63,19 @@ after the code, from the code:
 - A route that changes something has `@RequirePermission`. On a POS the acting person is the
   employee who typed the PIN, never the account the terminal is signed in with.
 
+## The POS app (`apps/pos`)
+
+- Bare React Native, Android only, in the pnpm workspace. It imports the shared packages; it never
+  copies their code. A rule of pricing, paying or refunding that the app needs is added to the
+  shared package and used by both sides.
+- What must be true on the device is proven on a device, and the chapter document pastes what
+  the device printed (`adb logcat`), with the device's model.
+- The app writes one line to the log for each such proof, starting with `POSITIVE_`, so it can
+  be read without looking at the screen.
+- pnpm gives a package only what it names: a package the Android build looks for next to the app
+  is added to the app's `devDependencies` at React Native's version.
+- Never commit `android/local.properties`, build output or a release keystore. (`debug.keystore` is the public one every React Native project carries.)
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

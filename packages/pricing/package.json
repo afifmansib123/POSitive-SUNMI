@@ -9,7 +9,8 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./golden/cases.json": "./golden/cases.json"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
