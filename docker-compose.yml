@@ -1,0 +1,17 @@
+# Local services for development. Start: docker compose up -d   Stop: docker compose down
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: positive
+      POSTGRES_PASSWORD: positive
+      POSTGRES_DB: positive_dev
+    # 5434 on the Mac: 5432 is often taken by a Postgres installed on the machine itself.
+    ports: ["5434:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+  mqtt:
+    image: eclipse-mosquitto:2
+    ports: ["1883:1883"]
+    volumes: ["./infra/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
+volumes:
+  pgdata:

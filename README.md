@@ -1,0 +1,25 @@
+# POSitive Retail
+
+Retail point of sale for Bangladesh, on Sunmi devices. One cloud backend, an Android POS app (counter and handheld), a web back office and an owner view.
+
+**New here, or a new Claude session? Read `HANDOFF.md` first.** It says what is built, how to run it and what comes next.
+
+| Where | What |
+| --- | --- |
+| `HANDOFF.md` | Current state, how to run, how the work proceeds, what is next |
+| `CLAUDE.md` | Rules every change follows |
+| `docs/requirements/` | Product Requirements (the one document that governs scope) and the Feature List |
+| `docs/chapters/` | One document per chapter: what was built, every command, versions, alternatives rejected |
+| `apps/backend` | The backend (NestJS) |
+
+## Run it
+
+Needs Node 22+, pnpm 12.23.0 (`npm i -g pnpm@12.23.0`) and Docker running.
+
+```bash
+pnpm install
+docker compose up -d  # Postgres on 5434, MQTT on 1883
+cd apps/backend
+cp .env.example .env
+pnpm dev           # http://localhost:3000/v1/health
+```

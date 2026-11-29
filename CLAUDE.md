@@ -1,0 +1,67 @@
+# POSitive Retail: rules for every change
+
+Read `HANDOFF.md` before anything else. It holds the current state and the next task.
+Scope is decided by `docs/requirements/` (the Product Requirements PDF); where it and the Feature
+List differ, the Product Requirements apply.
+
+## How work is delivered
+
+- Work goes chapter by chapter. A chapter is finished when: its code is written, every outcome a
+  person can reach is covered by an e2e test, the whole e2e suite passes three times in a row,
+  `pnpm typecheck`, `pnpm lint` and `pnpm test` are clean, `docs/chapters/chapter-NN-<name>.md` is
+  written, and `HANDOFF.md` is updated.
+- Every chapter is exactly one commit: `chNN: <title>`, tagged `chNN`. Fixes to a finished chapter
+  are their own commits: `chNN fix: <what>`, and `HANDOFF.md` gets a line in its log.
+- Commits carry the owner's name only. Do not set a Claude author and do not add co-author or
+  session lines to commit messages.
+- Commit, never push. The owner runs the tests on his Mac and pushes.
+- Never edit a passing e2e test to make new code pass. If a test is wrong, say why first.
+
+## Chapter documents
+
+`docs/chapters/chapter-NN-<name>.md` is a tutorial the owner studies and rebuilds by hand from. Write it
+after the code, from the code:
+
+- A table of steps at the top. Steps in the order the code has to be written so that it compiles.
+- Each step: why it exists (two or three sentences); the commands in the order they were run; ONE
+  file or method shown in full, copied from the repository, with what to notice in it; then
+  "written the same way" or "written around it": the other files of that step in a table, each with
+  what is worth noticing, so the reader opens and compares them; then a check, a command and what
+  it prints.
+- Say where a mistake was found and fixed during the build; that is part of the lesson.
+- At the end: routes added, versions pinned and why, alternatives rejected.
+- Paste real output only. Run every check before writing it down.
+
+## Code
+
+- ES modules: imports of our own files end in `.js`.
+- Backend layout: `apps/backend/src/v1/<domain>/<module>/` with `schemas/`, `dto/`, a service and a
+  controller. Domains so far: organization, identity, platform.
+- Tables are Drizzle schemas exported from `src/db/schema.ts`. Column names are not written in
+  quotes; `casing: 'snake_case'` names them. Every schema change gets a generated migration
+  (`pnpm db:generate --name <what>`); never edit an applied migration.
+- Every editable table has `version`. An edit sends the version it loaded; the UPDATE matches on it
+  and adds 1; no row back means `AppError('VERSION_CONFLICT')`.
+- Money is whole minor units (poisha) in integers. Quantities are whole thousandths. No floats.
+- Input is validated with zod through `ZodPipe`. Defaults belong to create DTOs only: on an edit a
+  field that is not sent must stay as it is.
+- Errors are `throw new AppError('KEY')` with a key from `packages/error-codes`. A new error is a new
+  entry there with English and Bangla text.
+- Controllers return plain data; the envelope interceptor wraps it. Do not set `@HttpCode`.
+- Only `src/config/env.ts` reads `process.env`.
+- A PIN or its hash never appears in an answer, a log line or the audit trail.
+- Changes devices must know about call `PushService.publish`. Changes a person made call
+  `AuditService.record`, inside the same transaction when there is one.
+- Creating routes are marked `@Idempotent()`.
+- A route that changes something has `@RequirePermission`. On a POS the acting person is the
+  employee who typed the PIN, never the account the terminal is signed in with.
+
+## Design rules from the requirements that code must not break
+
+- The terminal prices and numbers every sale; the backend checks. Online, a mismatch is rejected
+  before payment; a sale already paid offline is stored as sold and flagged, never dropped.
+- The terminal is the only issuer of its invoice numbers (shop code, terminal code, fiscal year,
+  serial). The backend checks for gaps and repeats; it never assigns them.
+- A refund is calculated from the values recorded on the original sale, never re-priced.
+- No lock that makes a whole shop's sales wait in line.
+- Every creating request carries a unique key and is safe to repeat.
