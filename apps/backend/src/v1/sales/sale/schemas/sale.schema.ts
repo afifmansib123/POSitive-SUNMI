@@ -1,0 +1,151 @@
+import { bigint, boolean, index, integer, jsonb, pgTable, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import type { Cart, VatSummary } from '@positive/pricing';
+import { employees } from '../../../organization/employee/schemas/employee.schema.js';
+import { shops } from '../../../organization/shop/schemas/shop.schema.js';
+import { terminals } from '../../../organization/terminal/schemas/terminal.schema.js';
+import { shifts } from '../../shift/schemas/shift.schema.js';
+
+// Why a sale was flagged for the manager. A flagged sale is stored exactly as it was sold.
+export interface SaleFlag {
+  code: string; // price_changed, does_not_add_up, invoice_repeat, approval_missing, ...
+  lineId?: string;
+  detail?: unknown;
+}
+export interface SaleApproval {
+  permission: string;
+  authorisationId?: string;
+  approvedBy?: string;
+}
+
+// A sale, as the terminal sold it.
+//
+// id            made up by the terminal. It is also what makes sending the sale twice harmless.
+// invoiceNo     issued by the terminal: DH01-T2-2627-000123. The backend only checks it.
+// the amounts   copied from the terminal's result, never recomputed here. Refunds read them.
+// There are no version and no updatedAt columns: an issued invoice is never edited.
+export const sales = pgTable(
+  'sales',
+  {
+    id: uuid().primaryKey(),
+    shopId: uuid().notNull().references(() => shops.id),
+    terminalId: uuid().notNull().references(() => terminals.id),
+    shiftId: uuid().notNull().references(() => shifts.id),
+    employeeId: uuid().references(() => employees.id), // who sold. Empty only if an offline sale named an unknown employee
+    salespersonId: uuid().references(() => employees.id), // who served the customer, when that is someone else
+
+    invoiceNo: varchar({ length: 32 }).notNull(),
+    fiscalYear: varchar({ length: 4 }).notNull(), // 2627 = July 2026 to June 2027
+    serial: integer().notNull(),
+    // Set when an offline sale arrived with a number another sale already has. Both are kept.
+    invoiceRepeat: boolean().notNull().default(false),
+
+    soldAt: timestamp({ withTimezone: true }).notNull(), // the terminal's clock
+    receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    offline: boolean().notNull().default(false),
+    priceRev: bigint({ mode: 'number' }).notNull(), // the catalogue revision the terminal priced with
+    engine: integer().notNull(), // the version of the pricing rules
+    pricesIncludeVat: boolean().notNull(),
+
+    // Three statuses, kept apart: what happened to the sale, to the money, to the goods.
+    status: varchar({ length: 12 }).notNull().default('completed'),
+    paymentStatus: varchar({ length: 12 }).notNull().default('paid'),
+    fulfilmentStatus: varchar({ length: 12 }).notNull().default('fulfilled'),
+
+    gross: bigint({ mode: 'number' }).notNull(),
+    promotionDiscount: bigint({ mode: 'number' }).notNull(),
+    manualDiscount: bigint({ mode: 'number' }).notNull(),
+    orderDiscount: bigint({ mode: 'number' }).notNull(),
+    orderPromotionDiscount: bigint({ mode: 'number' }).notNull(),
+    orderManualDiscount: bigint({ mode: 'number' }).notNull(),
+    orderPromotionId: uuid(),
+    amount: bigint({ mode: 'number' }).notNull(),
+    base: bigint({ mode: 'number' }).notNull(),
+    sd: bigint({ mode: 'number' }).notNull(),
+    vat: bigint({ mode: 'number' }).notNull(),
+    total: bigint({ mode: 'number' }).notNull(),
+    vatSummary: jsonb().$type<VatSummary[]>().notNull(),
+    orderDiscountGiven: jsonb().$type<Cart['discount']>(), // what the cashier asked for: 5%, or 50.00
+
+    buyerName: varchar({ length: 120 }),
+    buyerBin: varchar({ length: 13 }),
+    note: varchar({ length: 200 }),
+    approvals: jsonb().$type<SaleApproval[]>().notNull().default([]),
+
+    flagged: boolean().notNull().default(false),
+    flags: jsonb().$type<SaleFlag[]>().notNull().default([]),
+    reviewedBy: uuid().references(() => employees.id),
+    reviewedAt: timestamp({ withTimezone: true }),
+    reviewNote: varchar({ length: 200 }),
+
+    // A fingerprint of the request, to tell "the same sale sent again" from "another sale with this id".
+    requestHash: varchar({ length: 64 }).notNull(),
+  },
+  (t) => [
+    // One number, one sale. This index, not a lock, is what keeps two sales from sharing a number.
+    uniqueIndex('sales_shop_invoice').on(t.shopId, t.invoiceNo).where(sql`not ${t.invoiceRepeat}`),
+    index('sales_sequence').on(t.terminalId, t.fiscalYear, t.serial),
+    index('sales_shop_sold').on(t.shopId, t.soldAt),
+    index('sales_shift').on(t.shiftId),
+    index('sales_flagged').on(t.shopId).where(sql`${t.flagged} and ${t.reviewedAt} is null`),
+  ],
+);
+
+// One line, with every number the pricing engine gave it (PricedLine in packages/pricing)
+// and the names as they were when it was sold.
+export const saleLines = pgTable(
+  'sale_lines',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    shopId: uuid().notNull().references(() => shops.id),
+    saleId: uuid().notNull().references(() => sales.id),
+    lineNo: integer().notNull(), // 1, 2, 3 in cart order
+    lineId: varchar({ length: 40 }).notNull(), // the terminal's id for the line
+    // No foreign keys on purpose: an offline sale must be storable whatever it names.
+    variantId: uuid(),
+    productId: uuid(),
+    name: varchar({ length: 120 }).notNull(),
+    nameBn: varchar({ length: 120 }),
+    variantName: varchar({ length: 60 }).notNull().default(''),
+    open: boolean().notNull().default(false), // an item typed at the till, not from the catalogue
+    packBarcodeId: uuid(),
+
+    quantity: integer().notNull(), // thousandths
+    price: bigint({ mode: 'number' }).notNull(),
+    per: integer().notNull(),
+    priceChanged: boolean().notNull(),
+    gross: bigint({ mode: 'number' }).notNull(),
+    promotionId: uuid(),
+    promotionDiscount: bigint({ mode: 'number' }).notNull(),
+    manualDiscount: bigint({ mode: 'number' }).notNull(),
+    orderDiscount: bigint({ mode: 'number' }).notNull(),
+    amount: bigint({ mode: 'number' }).notNull(),
+    vatItemId: uuid(),
+    vatRate: integer().notNull(),
+    sdRate: integer().notNull(),
+    exempt: boolean().notNull(),
+    base: bigint({ mode: 'number' }).notNull(),
+    sd: bigint({ mode: 'number' }).notNull(),
+    vat: bigint({ mode: 'number' }).notNull(),
+    total: bigint({ mode: 'number' }).notNull(),
+    discountGiven: jsonb().$type<Cart['discount']>(),
+  },
+  (t) => [uniqueIndex('sale_lines_sale_no').on(t.saleId, t.lineNo), index('sale_lines_variant').on(t.shopId, t.variantId)],
+);
+
+export const salePayments = pgTable(
+  'sale_payments',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    shopId: uuid().notNull().references(() => shops.id),
+    saleId: uuid().notNull().references(() => sales.id),
+    shiftId: uuid().notNull().references(() => shifts.id),
+    method: varchar({ length: 20 }).notNull(), // cash. Chapter 6 adds the others
+    amount: bigint({ mode: 'number' }).notNull(), // what this payment settles of the sale
+    tendered: bigint({ mode: 'number' }), // cash handed over
+    change: bigint({ mode: 'number' }), // cash given back
+  },
+  (t) => [index('sale_payments_sale').on(t.saleId), index('sale_payments_shift').on(t.shiftId, t.method)],
+);
+
+export type Sale = typeof sales.$inferSelect;

@@ -36,7 +36,7 @@ after the code, from the code:
 
 - ES modules: imports of our own files end in `.js`.
 - Backend layout: `apps/backend/src/v1/<domain>/<module>/` with `schemas/`, `dto/`, a service and a
-  controller. Domains so far: organization, identity, platform, catalogue, pricing.
+  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales.
 - Tables are Drizzle schemas exported from `src/db/schema.ts`. Column names are not written in
   quotes; `casing: 'snake_case'` names them. Every schema change gets a generated migration
   (`pnpm db:generate --name <what>`); never edit an applied migration. When rows that already
@@ -73,6 +73,22 @@ after the code, from the code:
   (`pnpm --filter @positive/pricing golden`) and its diff read before committing.
 - Shared packages are imported from their `dist/`. Backend scripts start with
   `pnpm -w build:packages &&`; a new package under `packages/` is picked up by that script.
+
+## Sales and anything else that happens at a terminal
+
+- The terminal makes the record (a sale, a shift, a cash movement) with an id of its own, and
+  hands it over with `PUT /<things>/<id>`. The handler first looks for that id and, if it is
+  there, answers with what is stored. No `Idempotency-Key` on these routes.
+- The body carries `employeeId` and `offline`. Check the actor with `ActorService.check`, not
+  with `@RequirePermission`: the guard only knows who is at the terminal now.
+- `offline: false`: a failed check refuses the request and stores nothing. `offline: true`: the
+  record is stored exactly as sent and the failure becomes a flag. In `SaleService.submit` that
+  choice is the function `wrong()`; a new check goes through it.
+- A stored sale is never updated, except its review fields. What happens to it later is stored
+  beside it.
+- Storing a sale takes no lock that another sale could wait for: inserts only. Uniqueness comes
+  from indexes.
+- Totals of a shift are computed when asked, never stored.
 
 ## Design rules from the requirements that code must not break
 

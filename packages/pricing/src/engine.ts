@@ -27,7 +27,8 @@ function isRunning(p: PromotionData, at: number): boolean {
   return Date.parse(p.startsAt) <= at && (p.endsAt === null || at < Date.parse(p.endsAt));
 }
 
-function discountOn(amount: number, d: Discount | undefined): number {
+// What a cashier's discount takes off `amount`: a percentage of it, or a fixed sum that is never more than it.
+export function discountOn(amount: number, d: Discount | undefined): number {
   if (!d) return 0;
   return d.type === 'percent' ? percentOf(amount, d.value) : Math.min(d.value, amount);
 }

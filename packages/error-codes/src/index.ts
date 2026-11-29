@@ -53,6 +53,17 @@ export const ERRORS = {
   PROMOTION_NOT_PENDING: { code: '160004', http: 409, en: 'Only a promotion that has not started can be changed or deleted.', bn: 'শুধু শুরু না হওয়া প্রমোশন পরিবর্তন বা মুছে ফেলা যায়।' },
   PROMOTION_NOT_RUNNING: { code: '160005', http: 409, en: 'Only a running promotion can be ended.', bn: 'শুধু চলমান প্রমোশন শেষ করা যায়।' },
   PRICING_CLOCK_SKEW: { code: '160006', http: 409, en: 'The clock of this device is wrong. Correct the time and try again.', bn: 'এই ডিভাইসের ঘড়ি ভুল। সময় ঠিক করে আবার চেষ্টা করুন।' },
+  // 17xxxx sales, shifts and cash
+  SHIFT_NOT_FOUND: { code: '170001', http: 404, en: 'This shift is not known. Sync the shift first.', bn: 'এই শিফটটি অজানা। আগে শিফট সিঙ্ক করুন।' },
+  SHIFT_ALREADY_OPEN: { code: '170002', http: 409, en: 'This terminal already has an open shift.', bn: 'এই টার্মিনালে ইতিমধ্যে একটি শিফট খোলা আছে।' },
+  SHIFT_CLOSED: { code: '170003', http: 409, en: 'This shift is closed.', bn: 'এই শিফটটি বন্ধ।' },
+  SALE_PRICES_CHANGED: { code: '170004', http: 409, en: 'Prices have changed. Review the sale before taking payment.', bn: 'দাম পরিবর্তিত হয়েছে। পেমেন্ট নেওয়ার আগে বিক্রয়টি দেখে নিন।' },
+  SALE_DOES_NOT_ADD_UP: { code: '170005', http: 422, en: 'The amounts of this sale do not add up.', bn: 'এই বিক্রয়ের হিসাব মিলছে না।' },
+  SALE_PAYMENT_MISMATCH: { code: '170006', http: 422, en: 'The payments do not equal the total.', bn: 'পেমেন্ট মোট টাকার সমান নয়।' },
+  INVOICE_NUMBER_INVALID: { code: '170007', http: 422, en: 'The invoice number does not belong to this terminal and date.', bn: 'ইনভয়েস নম্বরটি এই টার্মিনাল ও তারিখের নয়।' },
+  INVOICE_NUMBER_TAKEN: { code: '170008', http: 409, en: 'This invoice number was already used.', bn: 'এই ইনভয়েস নম্বর ইতিমধ্যে ব্যবহৃত।' },
+  BUYER_DETAILS_REQUIRED: { code: '170009', http: 422, en: 'An invoice of this amount needs the buyer\'s name and BIN.', bn: 'এই পরিমাণের ইনভয়েসে ক্রেতার নাম ও বিআইএন প্রয়োজন।' },
+  APPROVAL_REQUIRED: { code: '170010', http: 403, en: 'A manager must approve this.', bn: 'একজন ম্যানেজারের অনুমোদন প্রয়োজন।' },
 } as const satisfies Record<string, ErrorDef>;
 
 export type ErrorKey = keyof typeof ERRORS;

@@ -26,6 +26,7 @@
     "seed:catalogue": "tsx scripts/seed-catalogue.ts",
     "sync:timing": "tsx scripts/sync-timing.ts",
     "push:listen": "tsx scripts/push-listen.ts",
+    "sell:demo": "tsx scripts/sell-demo.ts",
     "typecheck": "pnpm -w build:packages && tsc --noEmit"
   },
   "dependencies": {

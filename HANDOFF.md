@@ -10,9 +10,10 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 4 (pricing engine and VAT), tag `ch04`.
-- **Tests:** 73 end-to-end tests and 7 unit tests in the backend, 61 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16). Chapters 1 to 3 also ran on the owner's Mac (Apple silicon, Node 26, Docker through Colima); chapter 4 is to be run there before it is pushed.
-- **Built so far:** the backend core, the catalogue with terminal sync, and the shared pricing engine with VAT items, promotions and the price check. No selling yet, no Android app and no web app.
+- **Last finished:** Chapter 5 (sales, shifts and cash), tag `ch05`.
+- **Tests:** 103 end-to-end tests and 10 unit tests in the backend, 69 tests in `packages/pricing`, all passing on the build machine (Linux, Node 22, Postgres 16) and on the owner's Mac (Apple silicon, Node 26, Docker through Colima).
+- **Built so far:** the backend core, the catalogue with terminal sync, the shared pricing engine with VAT items and promotions, and sales: a terminal hands over priced, numbered, cash-paid sales, online or made offline, inside shifts with a cash count. No other payment methods, no refunds, no stock yet. No Android app and no web app.
+- **On the owner's Mac** a Claude session with a terminal there can pull, install, migrate and test by itself; the owner only pushes.
 
 ## Run it
 
@@ -31,7 +32,7 @@ pnpm test:e2e                       # end-to-end tests; they use their own datab
 pnpm dev                            # http://localhost:3000/v1/health
 ```
 
-Useful: `pnpm push:listen` prints what devices would receive. `pnpm seed:catalogue` loads 20,000 products; `pnpm sync:timing` times a terminal's first sync.
+Useful: `pnpm sell:demo` acts as a terminal and sells against the running backend. `pnpm push:listen` prints what devices would receive. `pnpm seed:catalogue` loads 20,000 products; `pnpm sync:timing` times a terminal's first sync.
 
 A clean database: `docker compose down -v && docker compose up -d`, then migrate and seed again.
 
@@ -54,8 +55,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 2 | Backend core | done |
 | 3 | Catalogue and terminal sync | done |
 | 4 | Pricing engine and VAT | done |
-| 5 | Sales: submit, check, settle, invoice numbers; shifts and cash | next |
-| 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | planned |
+| 5 | Sales: submit, check, settle, invoice numbers; shifts and cash | done |
+| 6 | Payments: cash, record-only, printed QR, card fallback, fees, reconciliation | next |
 | 7 | Refunds, void, exchange, credit notes | planned |
 | 8 | Stock: documents, batches, moving average, deduction at settlement, stocktake | planned |
 | 9 | Reports and the VAT report | planned |
@@ -72,23 +73,23 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 20 | Between shops: transfers, cross-shop returns and store credit | planned |
 | 21 | Hardening: every acceptance scenario on real devices | planned |
 
-## Next: chapter 5, sales, shifts and cash
+## Next: chapter 6, payments
 
-Read the Product Requirements first: section 6.3 (who prices and numbers a sale), the selling requirements (ids starting `POS-`), the offline rules (ids starting `OFF-`), the invoice number format, and shifts and cash. Chapter 5 is backend only, like chapters 2 to 4.
+Read the Product Requirements, section 8 (PAY-01 to PAY-12) and POS-090 to POS-103. Backend only. Chapter 5 accepts exactly one method, cash, as a `z.literal` in `sales/sale/dto/sale.dto.ts`; this chapter makes it a union and builds what stands behind each method.
 
 Scope:
 
-- **Shifts.** An employee opens a shift on a terminal with an opening cash float and closes it with a counted amount; the backend computes expected cash and the difference. One open shift per terminal. Cash in and cash out during a shift, with a reason. Permission `SHIFT_CLOSE` exists since chapter 2.
-- **Submitting a sale.** `POST /v1/sales` with `@Idempotent()`: the cart, the result the terminal computed (`PricingResult` from `packages/pricing`), the invoice number the terminal issued, the shift, the acting employee, payments (cash only in this chapter; chapter 6 adds the rest), and whether it was made offline.
-- **The check.** The backend calls `PricingService.price(shopId, cart)` and `comparePricing`. Online sale that does not match: rejected, nothing stored, the differences returned (same shape as `POST /v1/pricing/check`). Offline sale that does not match: stored as sold with the terminal's numbers and flagged for review, never dropped.
-- **Discount limits.** `checkDiscountLimits` with the acting employee's grants. Over the limit needs a manager's one-time PIN authorisation for `DISCOUNT_OVER_LIMIT` (the mechanism of chapter 2); a changed price needs `PRICE_CHANGE`.
-- **Invoice numbers.** The terminal issues them: shop code, terminal code, fiscal year, serial. The backend stores them under a unique index, and reports gaps and repeats per terminal and fiscal year; it never assigns or changes one.
-- **What a sale stores.** The sale, its lines exactly as priced (every field of `PricedLine`, plus product and variant names as sold), its VAT summary, its payments, and `engine` (the engine version). Chapter 7 refunds from these values, so nothing may be left to recompute.
-- **Settling.** Cash: tendered, change. A sale is complete only when payments cover the total.
-- **No shop-wide lock.** Sales of one shop must not queue behind one another. Do not use `CatalogueWriter` or lock the shop row; uniqueness comes from indexes and the idempotency key.
-- Reading: a sale by id and by invoice number, the sales of a shift, the list of flagged sales.
+- **Payment methods per shop**: a table of methods with a type (cash, record-only, card fallback, later dynamic QR, integrated card, store credit), a name in both languages, enabled, sort order (POS-090), a fee rate in basis points with no default and zero allowed (PAY-10), and whether the provider returns its fee on a refund (PAY-12). Every shop starts with cash; routes and a permission for the back office; the methods travel to terminals (decide: the catalogue feed or the settings push, and say why in the chapter).
+- **Record-only methods** (POS-094, PAY-04): bank transfer, a static wallet payment, the shop's printed Bangla QR. The cashier records the payment with its reference. Works offline.
+- **Card fallback** (PAY-05a): a card payment with approval code and last four digits typed by the cashier. No card data beyond those.
+- **Mixed payment** (POS-100, PAY-06): several payments on one sale; together they settle the total exactly.
+- **Cash rounding** (POS-091, PAY-01): the rounding rule is a shop setting (the smallest unit of cash in use). It is a payment rule, not a pricing rule: the sale's total does not change; the cash payment records the rounding difference, and the shift's cash count uses what was really handed over. Put the arithmetic in `packages/pricing` (or a sibling shared package) so the terminal computes the same amount.
+- **Gross, fee, net** (PAY-10): every non-cash payment stores gross, expected fee (from the method's rate at that moment) and net. The shift summary shows gross, fee and net per method (POS-170 to POS-176 say so explicitly).
+- **The payment adapter** (section 8, first paragraph): the interface with its five operations (create, status, cancel, refund, fetch settlement records) and one implementation, a test provider that runs in the test environment (PAY-09). No real provider exists yet; dynamic QR and integrated card are built against the test provider only as far as the sale flow needs (PAY-02, PAY-03: a pending payment, its status check before retry or cancel).
+- **Reconciliation** (PAY-08): upload of a provider statement (CSV), matching by reference against the day's payments per method, the list of differences, actual fee replacing expected fee.
+- Online and offline behave as in chapter 5: through `wrong()`. Methods that need the provider cannot be offline at all (OFF-02).
 
-Not in chapter 5: non-cash payments (6), refunds and voids (7), stock deduction (8; leave one clearly named place where chapter 8 will hook in), receipts and printing (11).
+Not in chapter 6: refunds through the provider (chapter 7), store credit (chapter 18, with customers), the real Bangla QR provider and card acquirer (the owner has to name them).
 
 ## Decisions already made
 
@@ -101,6 +102,8 @@ Not in chapter 5: non-cash payments (6), refunds and voids (7), stock deduction 
 | Catalogue sync by a per-shop revision counter | See `docs/chapters/chapter-03-catalogue.md` |
 | Pricing in one shared package, proven equal on both sides by golden cases | See `docs/chapters/chapter-04-pricing.md` |
 | One best automatic promotion per line; totals are sums of lines | Explainable receipts and exact partial refunds |
+| The terminal makes a sale and the backend checks it: refuse while online and unpaid, store and flag when made offline | Requirements section 10. See `docs/chapters/chapter-05-sales.md` |
+| Sales, shifts and cash movements carry ids made on the terminal and arrive by `PUT` | The id is the duplicate-protection key, and offline records need an id before the backend exists for them |
 
 ## Only the owner can do these
 
@@ -117,4 +120,5 @@ Not in chapter 5: non-cash payments (6), refunds and voids (7), stock deduction 
 | 2026-11-29 | ch01 | Workspace, local services, backend skeleton. |
 | 2026-11-29 | ch02 | Backend core built and tested. Found and fixed during the build: the owner bypass applied on the POS too, so a cashier on an owner-signed terminal could do everything. |
 | 2026-11-29 | ch03 | Catalogue and sync built and tested. Found and fixed during the build: an edit reset fields that have a default. First run on the owner's Mac found two set-up faults, both fixed in the chapters they belong to: the backend scripts now build `packages/error-codes` first (ch02), and the database listens on 5434 because another Postgres on the Mac answered on 5432 (ch01). |
-| 2026-11-29 | ch04 | Pricing engine, VAT items, promotions, price check built and tested. Found and fixed during the build: promotion times were compared as text instead of as moments. The migration adds the three built-in VAT items and the two new permissions to shops that already exist. Not yet run on the owner's Mac. |
+| 2026-11-29 | ch04 | Pricing engine, VAT items, promotions, price check built and tested. Found and fixed during the build: promotion times were compared as text instead of as moments. The migration adds the three built-in VAT items and the two new permissions to shops that already exist. Run on the owner's Mac and pushed. |
+| 2026-11-29 | ch05 | Sales, shifts and cash built and tested. `packages/pricing` gained `verifyResult` (does a sale add up), with no rule change. Found and fixed during the build: an offline cart the pricing engine refuses would have been answered with an error instead of stored. |

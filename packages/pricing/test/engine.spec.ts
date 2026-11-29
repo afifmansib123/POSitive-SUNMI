@@ -1,4 +1,4 @@
-import { checkDiscountLimits, comparePricing, priceCart, PricingError, type Cart, type DiscountLimits, type PromotionData } from '../src/index.js';
+import { checkDiscountLimits, comparePricing, priceCart, PricingError, verifyResult, type Cart, type DiscountLimits, type PromotionData } from '../src/index.js';
 import { AT, shop } from './fixtures.js';
 
 const cart = (lines: Cart['lines'], over: Partial<Cart> = {}): Cart => ({ at: AT, lines, ...over });
@@ -252,6 +252,15 @@ describe('what must always hold, for 3,000 random carts', () => {
       for (const k of ['gross', 'amount', 'base', 'sd', 'vat', 'total', 'orderDiscount'] as const) expect(r.totals[k]).toBe(sum(k));
       expect(r.totals.orderPromotionDiscount + r.totals.orderManualDiscount).toBe(r.totals.orderDiscount);
       expect(r.totals.byVat.reduce((a, v) => a + v.base + v.sd + v.vat, 0)).toBe(r.totals.total);
+      // whatever the engine produces adds up by the independent check, and stops adding up the moment one number is touched
+      expect(verifyResult(c, r)).toEqual(r.problems.map((p) => ({ lineId: p.lineId, field: 'line', expected: p.lineId, actual: null })).filter((i) => !r.lines.some((l) => l.id === i.lineId)));
+      if (r.lines.length && r.problems.length === 0) {
+        const bent = structuredClone(r);
+        const victim = bent.lines[rnd(bent.lines.length)]!;
+        const field = pick(['gross', 'promotionDiscount', 'manualDiscount', 'orderDiscount', 'amount', 'base', 'vat', 'total'] as const);
+        victim[field] += 1;
+        expect(verifyResult(c, bent).length).toBeGreaterThan(0);
+      }
       // the engine is a pure function of plain data: a copy sent as JSON gives the identical result
       expect(priceCart(JSON.parse(JSON.stringify(c)), JSON.parse(JSON.stringify(data)))).toEqual(r);
     }
