@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, gt, gte, ilike, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ilike, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { AppError } from '../../common/app-error.js';
 import type { RequestContext } from '../../common/request-context.js';
 import { type Db, InjectDb } from '../../db/db.module.js';
@@ -72,18 +72,27 @@ export class StockQueryService {
   // catalogue because a change can be missed for ever; here that is cured cheaply, because a
   // level is a whole value, not a difference: everything changed in the last minute before
   // `since` is sent again, and receiving a level twice does no harm.
-  async levelsSince(shopId: string, since: string | undefined, limit: number) {
+  async levelsSince(shopId: string, since: string | undefined, limit: number, cursor?: string) {
     const at = new Date(); // taken BEFORE reading: what changes while we read is fetched next time
     const from = since ? new Date(new Date(since).getTime() - OVERLAP_MS) : null;
-    const levels = await this.db
-      .select({ variantId: stockLevels.variantId, quantity: stockLevels.quantity, soldOut: stockLevels.soldOut, updatedAt: stockLevels.updatedAt })
-      .from(stockLevels)
-      .where(and(eq(stockLevels.shopId, shopId), from ? gte(stockLevels.updatedAt, from) : undefined))
-      .orderBy(asc(stockLevels.updatedAt), asc(stockLevels.variantId))
-      .limit(limit);
-    // Full page: there may be more, so the next call starts at the last row we gave out.
-    const next = levels.length === limit ? new Date(levels.at(-1)!.updatedAt.getTime() + OVERLAP_MS) : at;
-    return { levels, since: next.toISOString(), more: levels.length === limit };
+    // A page that is full is continued by `cursor`: the exact place the page ended, as the
+    // database's own timestamp (to the microsecond) and the variant id. Time alone cannot say
+    // where a page ended when thousands of levels changed in the same instant (one stocktake,
+    // one import): the next page would begin with the same rows again, for ever.
+    const [afterAt, afterId] = cursor ? cursor.split('|') : [];
+    if (cursor && (!afterAt || !/^[0-9a-f-]{36}$/i.test(afterId ?? '') || Number.isNaN(Date.parse(afterAt)))) throw new AppError('VALIDATION', [{ path: 'cursor', message: 'not a cursor this server gave out' }]);
+    const levels = (await this.db.execute(sql`
+      select variant_id as "variantId", quantity::float8 as quantity, sold_out as "soldOut",
+             to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt"
+      from stock_levels
+      where shop_id = ${shopId}
+        ${from ? sql`and updated_at >= ${from}` : sql``}
+        ${cursor ? sql`and (updated_at, variant_id) > (${afterAt}::timestamptz, ${afterId}::uuid)` : sql``}
+      order by updated_at, variant_id limit ${limit}`)).rows as { variantId: string; quantity: number; soldOut: boolean; updatedAt: string }[];
+    const more = levels.length === limit;
+    const last = levels.at(-1);
+    // more: call again with the same `since` and this cursor. Done: keep `since` for next time.
+    return { levels, more, cursor: more ? `${last!.updatedAt}|${last!.variantId}` : null, since: more ? (since ?? null) : at.toISOString() };
   }
 
   // Mark sold out by hand, or set the level below which a variant counts as low.

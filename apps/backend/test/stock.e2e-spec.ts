@@ -391,8 +391,16 @@ describe('what the terminals see', () => {
     expect(next.levels.map((l: any) => [l.variantId, l.quantity])).toEqual([[soap, (await level(soap))![0]]]);
     expect((await call('get', `/stock/levels?since=${encodeURIComponent(first.since)}`, other)).body.data.levels).toEqual([]);
     // in pages
+    // In pages - also when every level changed in the very same instant (one import, one big stocktake):
+    // a page must go on exactly where the one before ended, never begin again.
+    await db.query('update stock_levels set updated_at = now() where shop_id = $1', [owner.shopId]);
     const page = (await call('get', '/stock/levels?limit=3', till.who)).body.data;
-    expect([page.levels.length, page.more]).toEqual([3, true]);
+    expect([page.levels.length, page.more, page.since]).toEqual([3, true, null]);
+    const rest = (await call('get', `/stock/levels?limit=3&cursor=${encodeURIComponent(page.cursor)}`, till.who)).body.data;
+    expect([rest.levels.length, rest.more, rest.cursor]).toEqual([1, false, null]);
+    expect(new Set([...page.levels, ...rest.levels].map((l: any) => l.variantId)).size).toBe(4);
+    expect(typeof rest.since).toBe('string');
+    expect((await call('get', '/stock/levels?cursor=nonsense', till.who)).body.error).toBe('VALIDATION');
   });
 
   it('sold out is marked at the till and pushed; a low level is set by the stock keeper', async () => {

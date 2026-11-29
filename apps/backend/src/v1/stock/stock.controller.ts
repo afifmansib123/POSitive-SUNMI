@@ -33,7 +33,7 @@ export class StockController {
   }
   @Get('stock/levels')
   levels(@Ctx() ctx: RequestContext, @Query(new ZodPipe(levelsSinceDto)) q: z.infer<typeof levelsSinceDto>) {
-    return this.stock.levelsSince(shop(ctx), q.since, q.limit);
+    return this.stock.levelsSince(shop(ctx), q.since, q.limit, q.cursor);
   }
   @Get('stock/expiring')
   expiring(@Ctx() ctx: RequestContext, @Query(new ZodPipe(expiringDto)) q: z.infer<typeof expiringDto>) {

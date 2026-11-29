@@ -35,5 +35,5 @@ export const listStockDto = z.object({
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
 });
 export const levelPatchDto = z.object({ minStock: quantity.nullable().optional(), soldOut: z.boolean().optional() });
-export const levelsSinceDto = z.object({ since: z.iso.datetime({ offset: true }).optional(), limit: z.coerce.number().int().min(1).max(5000).default(5000) });
+export const levelsSinceDto = z.object({ since: z.iso.datetime({ offset: true }).optional(), cursor: z.string().max(80).optional(), limit: z.coerce.number().int().min(1).max(5000).default(5000) });
 export const expiringDto = z.object({ days: z.coerce.number().int().min(0).max(3650).default(30) });
