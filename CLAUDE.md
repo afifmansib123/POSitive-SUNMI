@@ -74,6 +74,11 @@ after the code, from the code:
   be read without looking at the screen.
 - pnpm gives a package only what it names: a package the Android build looks for next to the app
   is added to the app's `devDependencies` at React Native's version.
+- The local database (`src/db.ts`) holds two kinds of table. COPIES of the backend's data are
+  written only by `src/sync.ts` and never edited; a cursor is saved in the same transaction as
+  the rows it belongs to. (What the terminal makes itself comes in chapter 12.)
+- Nothing that happens at a scan may wait for the network: lookups and pricing read the local
+  database, synchronously.
 - Never commit `android/local.properties`, build output or a release keystore. (`debug.keystore` is the public one every React Native project carries.)
 
 ## Pricing

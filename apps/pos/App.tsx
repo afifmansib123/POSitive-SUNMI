@@ -1,53 +1,84 @@
-import React, { useMemo } from 'react';
-import { Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StatusBar, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { errorMessage } from '@positive/error-codes';
+import { signIn } from './src/api';
+import { runG1 } from './src/bench';
+import { byBarcode, counts, priceLocally } from './src/catalogue';
+import { meta, migrate, one } from './src/db';
 import { runGolden } from './src/golden';
+import { syncCatalogue, syncSettings, syncStock } from './src/sync';
 
-// Chapter 10: the first screen of the app has one job - to show that the shared packages
-// run on this device and give the backend's answers.
+// A development screen, not the selling screen (that is chapter 14). It runs the steps a
+// terminal goes through when it starts, shows each result, and writes each to the device log
+// as one line starting with POSITIVE_, so a result can be read from the computer:
+//   adb logcat -d -s ReactNativeJS:V | grep POSITIVE_
+migrate();
+
 export default function App() {
-  const report = useMemo(() => {
-    const r = runGolden();
-    // One line in the device log, so the result can be read without looking at the screen:
-    //   adb logcat -s ReactNativeJS
-    console.log(`POSITIVE_GOLDEN ${JSON.stringify(r)}`);
-    return r;
+  const [lines, setLines] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const say = useCallback((tag: string, value: unknown) => {
+    console.log(`POSITIVE_${tag} ${JSON.stringify(value)}`);
+    setLines((l) => [...l, `${tag}  ${typeof value === 'string' ? value : JSON.stringify(value)}`]);
   }, []);
-  const ok = report.failed.length === 0;
+
+  const step = useCallback(async (work: () => Promise<void> | void) => {
+    setBusy(true);
+    try { await work(); } catch (e) { say('ERROR', (e as Error).message); }
+    setBusy(false);
+  }, [say]);
+
+  const sync = useCallback(() => step(async () => {
+    const shop = await signIn();
+    say('SIGNED_IN', shop.code);
+    say('SYNC', await syncCatalogue());
+    say('SETTINGS', await syncSettings());
+    say('STOCK', await syncStock());
+    say('LOCAL', { ...counts(), rev: Number(meta('rev')) });
+  }), [say, step]);
+
+  // No connection is used from here on: everything below reads the local database only.
+  const scan = useCallback(() => step(() => {
+    const code = one<{ code: string }>('select code from barcodes order by random() limit 1')?.code;
+    if (!code) return say('G1', 'nothing in the local catalogue yet: sync first');
+    const hit = byBarcode(code)!;
+    const priced = priceLocally({ at: new Date().toISOString(), lines: [{ id: 'L1', variantId: hit.variantId, quantity: hit.quantity }] });
+    say('ONE_SCAN', { code, name: hit.name, total: priced.totals.total, vat: priced.totals.vat });
+    say('G1', runG1());
+  }), [say, step]);
+
+  useEffect(() => {
+    const golden = runGolden();
+    say('GOLDEN', golden);
+    // On every start: fetch what is new, then work from the local copy. With no connection the
+    // sync fails at once, says so, and the terminal carries on with what it has.
+    // (A first version only synced when no cursor was stored. A first load that was killed
+    // half-way has a cursor, so it was never finished.)
+    (async () => { await sync(); await scan(); })();
+  }, [say, scan, sync]);
 
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
       <SafeAreaView style={styles.screen}>
-        <Text style={styles.title}>POSitive</Text>
-        <Text style={styles.label}>Pricing engine on this device</Text>
-        <Text style={[styles.result, ok ? styles.good : styles.bad]}>
-          {report.passed} of {report.cases} golden cases {ok ? 'match the backend' : 'MATCH'}
-        </Text>
-        {report.failed.map((name) => <Text key={name} style={styles.bad}>differs: {name}</Text>)}
-        <View style={styles.facts}>
-          <Text style={styles.fact}>Engine version {report.engine}</Text>
-          <Text style={styles.fact}>{report.runtime}</Text>
-          <Text style={styles.fact}>{report.milliseconds} ms for all cases</Text>
-          <Text style={styles.fact}>Android {Platform.Version}</Text>
-        </View>
-        {/* The error texts are shared too: the same Bangla sentence the backend would send. */}
-        <Text style={styles.label}>Shared error texts</Text>
-        <Text style={styles.fact}>{errorMessage('SALE_PRICES_CHANGED', 'en')}</Text>
-        <Text style={styles.fact}>{errorMessage('SALE_PRICES_CHANGED', 'bn')}</Text>
+        <Text style={styles.title}>POSitive · development</Text>
+        <ScrollView style={styles.log}>
+          {lines.map((line, i) => <Text key={i} style={[styles.line, line.startsWith('ERROR') && styles.bad]}>{line}</Text>)}
+          {busy && <Text style={styles.line}>working…</Text>}
+        </ScrollView>
+        <Pressable style={styles.button} disabled={busy} onPress={sync}><Text style={styles.buttonText}>Sync with the backend</Text></Pressable>
+        <Pressable style={styles.button} disabled={busy} onPress={scan}><Text style={styles.buttonText}>200 scans (works offline)</Text></Pressable>
       </SafeAreaView>
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#ffffff', padding: 20 },
-  title: { fontSize: 28, fontWeight: '700', color: '#111111', marginBottom: 16 },
-  label: { fontSize: 13, color: '#666666', marginTop: 20, marginBottom: 6 },
-  result: { fontSize: 20, fontWeight: '600' },
-  good: { color: '#0a7a33' },
+  screen: { flex: 1, backgroundColor: '#ffffff', padding: 16 },
+  title: { fontSize: 22, fontWeight: '700', color: '#111111', marginBottom: 8 },
+  log: { flex: 1 },
+  line: { fontSize: 13, color: '#222222', marginVertical: 3, fontFamily: 'monospace' },
   bad: { color: '#b3261e' },
-  facts: { marginTop: 12 },
-  fact: { fontSize: 15, color: '#222222', marginVertical: 2 },
+  button: { backgroundColor: '#1a56db', borderRadius: 8, padding: 14, marginTop: 8, alignItems: 'center' },
+  buttonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
 });
