@@ -222,6 +222,7 @@ describe('a refund is calculated from what the sale recorded', () => {
 
   it('two refunds of the same last unit at the same moment: one is stored', async () => {
     const one = (await till.sell(cashier, [{ variantId: soap, quantity: 1000 }])).body.data;
+    const base = till.creditSerial;
     const a = till.refund(manager, one, [{ lineId: 'L1', quantity: 1000 }]);
     till.creditSerial += 1;
     const b = till.refund(manager, one, [{ lineId: 'L1', quantity: 1000 }]);
@@ -233,7 +234,8 @@ describe('a refund is calculated from what the sale recorded', () => {
     // Which of the two won is chance. If it was the one with the higher number, the lower number
     // was never used: the terminal uses it for its next credit note, so its sequence has no hole.
     const won = results.find((r) => r.status === 200)!.body.data.serial as number;
-    if (won === till.creditSerial + 2) {
+    till.creditSerial = base; // submit() moved it to the winner's number
+    if (won === base + 2) {
       const next = (await till.sell(cashier, [{ variantId: soap, quantity: 1000 }])).body.data;
       expect((await till.submit(manager, till.refund(manager, next, [{ lineId: 'L1', quantity: 1000 }]))).status).toBe(200);
     }
