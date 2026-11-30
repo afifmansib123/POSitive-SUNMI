@@ -38,6 +38,7 @@ import { ActorService } from './sales/actor.js';
 import { SaleService } from './sales/sale/sale.service.js';
 import { SalesController } from './sales/sales.controller.js';
 import { ShiftService } from './sales/shift/shift.service.js';
+import { HeldSaleService } from './sales/held/held-sale.service.js';
 import { PaymentMethodService } from './payments/method/payment-method.service.js';
 import { PaymentsController } from './payments/payments.controller.js';
 import { PAYMENT_PROVIDER } from './payments/provider/payment-provider.js';
@@ -66,7 +67,7 @@ import { ReportsController } from './reports/reports.controller.js';
     EmployeeService, PinService, SettingsService, AuditService, PushService,
     CatalogueWriter, UnitService, CategoryService, ProductService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,
-    ActorService, ShiftService, SaleService, RefundService, VoidService,
+    ActorService, ShiftService, SaleService, HeldSaleService, RefundService, VoidService,
     StockService, StockDocumentService, StockQueryService, ReportService,
     PaymentMethodService, ProviderPaymentService, SalePaymentService, ReconciliationService,
     // The one place that decides which provider the backend talks to. A real provider is one more line here.

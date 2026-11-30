@@ -14,10 +14,13 @@ export interface Found {
   status: string;
   unit: string; // the unit's symbol: pc, kg
   allowsDecimal: number; // 1 when the unit may be sold in fractions (kg), 0 when only whole (pc)
+  priceMethod: string; // piece | weight: a weighed item has no quantity until someone weighs it
+  gramsPerUnit: number | null; // kg: 1000, g: 1; null for a unit that is not a weight
 }
 const FOUND = `v.id as variantId, p.id as productId, p.name as name, p.name_bn as nameBn, v.name as variantName, v.price as price,
   case when v.status = 'on_sale' and p.status = 'on_sale' then 'on_sale' else 'off_sale' end as status,
-  (select symbol from units where id = p.unit_id) as unit, (select allows_decimal from units where id = p.unit_id) as allowsDecimal`;
+  (select symbol from units where id = p.unit_id) as unit, (select allows_decimal from units where id = p.unit_id) as allowsDecimal,
+  p.price_method as priceMethod, (select grams_per_unit from units where id = p.unit_id) as gramsPerUnit`;
 
 // What a scan sells (POS-023: always from the local catalogue, never the backend).
 // One index lookup on barcodes.code, then two rows by primary key.
@@ -25,6 +28,42 @@ export function byBarcode(code: string): Found | undefined {
   return one<Found>(
     `select b.id as barcodeId, b.quantity as quantity, b.pack_price as packPrice, ${FOUND}
      from barcodes b join variants v on v.id = b.variant_id join products p on p.id = v.product_id where b.code = ?`, [code]);
+}
+
+// An item by its id, for a basket that is brought back (a parked sale): the same row a scan
+// would have found, with the pack it was scanned as when there was one.
+export function byVariant(variantId: string, packBarcodeId?: string): Found | undefined {
+  if (packBarcodeId) {
+    const pack = one<Found>(
+      `select b.id as barcodeId, b.quantity as quantity, b.pack_price as packPrice, ${FOUND}
+       from barcodes b join variants v on v.id = b.variant_id join products p on p.id = v.product_id where b.id = ? and v.id = ?`, [packBarcodeId, variantId]);
+    if (pack) return pack;
+  }
+  return one<Found>(`select null as barcodeId, 1000 as quantity, null as packPrice, ${FOUND} from variants v join products p on p.id = v.product_id where v.id = ?`, [variantId]);
+}
+
+// A label from the shop's label scale (POS-025): an EAN-13 that says "this item, this many
+// grams". Two settings describe it (chapter 21): the two digits such labels start with, and how
+// many digits name the item. What is left before the check digit is the weight in grams.
+//   21 01234 01250 7   prefix 21, item 01234, 1250 g
+// The item's digits are looked up among the barcodes, like any code: the shop gives each
+// weighed product the number its scale prints as one more barcode.
+// `quantity` of what comes back is the weight, in thousandths of the product's unit.
+export type Label = { found: Found; grams: number } | { problem: 'check_digit' | 'unknown_item' | 'not_weighed' | 'no_weight' };
+export function byLabel(code: string): Label | null {
+  const prefix = setting('scale.weight_label_prefix', '') as string;
+  if (!prefix || !/^\d{13}$/.test(code) || !code.startsWith(prefix)) return null;
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(code[i]) * (i % 2 === 0 ? 1 : 3);
+  if ((10 - (sum % 10)) % 10 !== Number(code[12])) return { problem: 'check_digit' };
+  const digits = setting('scale.weight_label_item_digits', 5) as number;
+  const found = byBarcode(code.slice(2, 2 + digits));
+  if (!found) return { problem: 'unknown_item' };
+  if (!found.gramsPerUnit) return { problem: 'not_weighed' };
+  const grams = Number(code.slice(2 + digits, 12));
+  if (!grams) return { problem: 'no_weight' };
+  // Whole-number arithmetic: grams to thousandths of the unit. 1250 g of a kg item is 1250; of a g item, 1,250,000.
+  return { found: { ...found, quantity: Math.round((grams * 1000) / found.gramsPerUnit) }, grams };
 }
 
 // What the cashier keys instead of scanning: a short code such as ONION.
@@ -46,7 +85,7 @@ export function search(text: string, limit = 30): Found[] {
      join variants v on v.product_id = p.id and v.is_default = 1 order by p.name`, [like, like, limit]);
 }
 
-const setting = (key: string) => JSON.parse(one<{ value: string }>('select value from settings where key = ?', [key])!.value);
+const setting = (key: string, fallback?: unknown) => { const r = one<{ value: string }>('select value from settings where key = ?', [key]); return r ? JSON.parse(r.value) : fallback; };
 const marks = (n: number) => Array(n).fill('?').join(', ');
 
 // Price a cart from the local database with the shared engine.
@@ -72,6 +111,13 @@ export function priceLocally(cart: Cart): PricingResult {
   const data = buildPriceData({ vatItems, categories, products, variants, barcodes, promotions, promotionItems }, { regime: setting('tax.regime') as Regime, pricesIncludeVat: setting('tax.prices_include_vat') as boolean });
   return priceCart(cart, data);
 }
+
+// The VAT an item not in the catalogue can carry: the shop's VAT items. `usual` is the one the
+// shop's regime gives an item that names none.
+export const vatChoices = () => {
+  const regime = setting('tax.regime', 'standard') as string;
+  return rows<{ id: string; key: string; rate: number; exempt: number }>('select id, key, rate, exempt from vat_items order by exempt, rate desc').map((v) => ({ ...v, usual: v.key === regime }));
+};
 
 export const counts = () =>
   Object.fromEntries(['products', 'variants', 'barcodes', 'categories', 'promotions', 'payment_methods', 'stock_levels'].map((t) => [t, one<{ n: number }>(`select count(*) as n from ${t}`)!.n]));

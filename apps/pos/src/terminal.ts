@@ -89,6 +89,7 @@ export interface SaleExtras {
   tendered?: number; // what the customer handed over; left out, the next whole hundred taka
   approvals?: { permission: string; approvedBy: string }[]; // a manager's go-ahead, checked on this terminal
   names?: Record<string, { name: string; nameBn?: string | null }>; // what each line is called on the receipt
+  buyer?: { name: string; bin: string }; // on the invoice: on request, and required above the threshold (TAX-04)
   // Ask the backend first, when it can be asked: see below.
   ask?: { timeoutMs: number };
   // The second half of an exchange (chapter 20): the id this sale must have, because the credit
@@ -144,6 +145,7 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
     ],
     ...(extras.approvals?.length ? { approvals: extras.approvals } : {}),
     ...(extras.names ? { names: extras.names } : {}),
+    ...(extras.buyer ? { buyer: extras.buyer } : {}),
   });
   const counter: [string, (string | number)[]] = ["insert or replace into counters (kind, fiscal_year, value) values ('invoice', ?, ?)", [fy, serial]];
 
@@ -160,6 +162,27 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
   }
   if (asked !== 'stored') await store('sale', id, `/sales/${id}`, body(true), invoiceNo, [counter]);
   return { id, invoiceNo, total, rounding, due, tendered: given, change: given - due, asked };
+}
+
+// ---------- a parked sale ----------
+// Parking a basket (POS-059) makes two things in one transaction: the row this terminal brings
+// it back from, with or without a connection, and the request that copies it to the backend so
+// the shop's other terminal can see it. It is not a sale: no number is taken.
+export async function holdSale(name: string, parked: { cart: Cart; buyer?: { name: string; bin: string } }, total: number) {
+  const id = uuid();
+  const heldAt = new Date().toISOString();
+  const cart = { ...parked.cart, at: heldAt };
+  await store('hold', id, `/held-sales/${id}`, { employeeId: need('employeeId'), name, heldAt, total, cart, ...(parked.buyer ? { buyer: parked.buyer } : {}) }, null,
+    [['insert into held (id, name, body, lines, total, held_at) values (?, ?, ?, ?, ?, ?)', [id, name, JSON.stringify({ cart, ...(parked.buyer ? { buyer: parked.buyer } : {}) }), cart.lines.length, total, heldAt]]]);
+  return { id, name, heldAt };
+}
+// A parked basket leaves this terminal's list: it was brought back here, or the backend said
+// the other terminal has it. `tell`: the backend has not heard yet that we took it; the queue
+// tells it, after the request that parked it.
+export async function heldGone(id: string, tell: boolean) {
+  const gone: [string, (string | number)[]] = ['update held set gone = 1 where id = ?', [id]];
+  if (tell) await store('take', uuid(), `/held-sales/${id}/take`, { employeeId: need('employeeId'), takenAt: new Date().toISOString() }, null, [gone]);
+  else await db.executeBatch([gone]);
 }
 
 // ---------- a refund ----------

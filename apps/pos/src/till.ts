@@ -52,7 +52,8 @@ export async function payCash(tendered: number): Promise<Paid> {
   // one-time authorisation made at that moment, and the go-ahead was given at this terminal.
   const b = basket.get();
   const ask = hasEmployeeToken() && !basket.approvals(b).length ? { timeoutMs: requestTimeoutMs() } : undefined;
-  const sale = await makeCashSale(basket.cart(b), { tendered, approvals: basket.approvals(b), names: basket.names(b), ask });
+  if (basket.buyerRequired(b)) throw new Error('this invoice needs the buyer\'s name and BIN');
+  const sale = await makeCashSale(basket.cart(b), { tendered, approvals: basket.approvals(b), names: basket.names(b), buyer: b.buyer, ask });
   basket.clear();
   const drawer = await openDrawer(); // at once: the customer is holding out cash
   showCustomer({ title: 'ধন্যবাদ · Thank you', rows: [{ left: 'গৃহীত · Received', right: money(sale.tendered) }], totalLabel: 'ফেরত · Change', total: `৳ ${money(sale.change)}` }).catch(() => {});

@@ -110,7 +110,8 @@ export async function exchange(input: ReturnInput, tendered?: number): Promise<R
   const saleId = uuid();
   const b = basket.get();
   const made = await makeRefund({ ...input, exchange: { saleId, credit: quote.credit } });
-  const sale = await makeCashSale(basket.cart(b), { id: saleId, exchange: { refundId: made.id, amount: quote.credit }, tendered: quote.toPay ? tendered : undefined, approvals: basket.approvals(b), names: basket.names(b) });
+  if (basket.buyerRequired(b)) throw new Error('this invoice needs the buyer\'s name and BIN');
+  const sale = await makeCashSale(basket.cart(b), { buyer: b.buyer, id: saleId, exchange: { refundId: made.id, amount: quote.credit }, tendered: quote.toPay ? tendered : undefined, approvals: basket.approvals(b), names: basket.names(b) });
   basket.clear();
   if (made.cashBack > 0 || sale.due > 0) await openDrawer();
   const printed = await printCreditNote(made.id);

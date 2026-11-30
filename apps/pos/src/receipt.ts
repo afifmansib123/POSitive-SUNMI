@@ -17,7 +17,7 @@ export const receiptOptions = (paper: 58 | 80): ReceiptOptions => ({
   grouping: setting('format.grouping', 'lakh'),
 });
 
-interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }>; payments: { methodId: string; amount: number; rounding?: number; tendered?: number; change?: number }[] }
+interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }>; payments: { methodId: string; amount: number; rounding?: number; tendered?: number; change?: number }[]; buyer?: { name: string; bin: string } }
 
 export function saleData(documentId: string, reprint = false): SaleReceiptData {
   const doc = one<{ body: string }>("select body from documents where id = ? and kind = 'sale'", [documentId]);
@@ -34,6 +34,7 @@ export function saleData(documentId: string, reprint = false): SaleReceiptData {
     invoiceNo: sale.invoiceNo,
     at: sale.cart.at,
     cashier: meta('employeeName'),
+    buyer: sale.buyer ?? null,
     pricesIncludeVat: sale.result.pricesIncludeVat,
     lines: sale.result.lines.map((l) => {
       const n = l.variantId ? names.get(l.variantId) : undefined;

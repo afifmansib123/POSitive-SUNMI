@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as basket from '../basket';
-import { search, type Found } from '../catalogue';
+import { search, vatChoices, type Found } from '../catalogue';
+import * as held from '../held';
 import { meta } from '../db';
 import { ERRORS, errorMessage, type ErrorKey } from '@positive/error-codes';
 import type { Discount } from '@positive/pricing';
@@ -22,6 +23,7 @@ type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE'
   | { kind: 'find'; approvedBy?: string; invoiceNo?: string } | { kind: 'return'; sale: KnownSale; approvedBy?: string } | { kind: 'returned'; done: Returned } | { kind: 'lend'; permission: basket.Lendable; undo: () => void }
   | { kind: 'edit'; key: string | null } // a discount or a new price, on one line or (key null) on the whole sale
   | { kind: 'status' } | { kind: 'unprinted' }
+  | { kind: 'hold' } | { kind: 'held' } | { kind: 'buyer'; thenPay?: boolean } | { kind: 'open' } | { kind: 'weigh'; found: Found }
   | { kind: 'pay'; exchange?: { input: ReturnInput; due: number } } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
 
 export function Till({ onDev, onStale }: { onDev: () => void; synced: number; onStale: () => Promise<void> }) {
@@ -51,6 +53,10 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
     if (modal?.kind === 'find') setModal({ ...modal, invoiceNo: b.notice.invoiceNo });
     else if (!modal) openReturns(b.notice.invoiceNo);
   }, [b.notice]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A weighed item was picked or scanned by its own barcode: it is a line once it has a weight.
+  useEffect(() => { if (b.notice?.kind === 'weigh' && !modal) setModal({ kind: 'weigh', found: b.notice.found }); }, [b.notice]); // eslint-disable-line react-hooks/exhaustive-deps
+  const parkedHere = useMemo(() => held.heldHere(), [tick, b, modal]);
 
   const results = useMemo(() => (query.trim().length >= 2 ? search(query.trim(), 30) : []), [query]);
   const waiting = useMemo(() => unprinted(), [tick, b, modal]);
@@ -103,14 +109,14 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
                 <View style={[s.line, !wide && s.lineNarrow]} testID={`line-${index}`}>
                   <View style={wide ? s.grow : s.lineHead}>
                     <Text style={[s.lineName, !wide && s.flat]}>{name(item.found.name, item.found.nameBn)}</Text>
-                    <Text style={s.lineSub}>{money(item.found.packPrice ?? item.found.price)} / {item.packBarcodeId ? quantity(item.found.quantity) + ' ' : ''}{item.found.unit}</Text>
+                    <Text style={s.lineSub}>{item.open ? `${money(item.open.price)} · ${t('openItem')}` : `${money(item.found.packPrice ?? item.found.price)} / ${item.packBarcodeId ? quantity(item.found.quantity) + ' ' : ''}${item.found.unit}`}</Text>
                   </View>
                   <Round id={`line-${index}-minus`} label="−" onPress={() => basket.setQuantity(item.key, item.quantity - 1000)} />
                   <Pressable testID={`line-${index}-qty`} style={s.qty} onPress={() => setModal({ kind: 'quantity', key: item.key, decimals: item.found.allowsDecimal ? 3 : 0, now: item.quantity })}>
                     <Text style={s.qtyText}>{quantity(item.quantity)}</Text>
                   </Pressable>
                   <Round id={`line-${index}-plus`} label="+" onPress={() => basket.setQuantity(item.key, item.quantity + 1000)} />
-                  <Pressable testID={`line-${index}-edit`} onPress={() => setModal({ kind: 'edit', key: item.key })}>
+                  <Pressable testID={`line-${index}-edit`} disabled={Boolean(item.open)} onPress={() => setModal({ kind: 'edit', key: item.key })}>
                     <Text style={s.lineTotal} testID={`line-${index}-total`}>{money(b.result?.lines[index]?.total ?? 0)}</Text>
                     {item.discount || item.manualPrice !== undefined ? <Text style={s.lineChanged} testID={`line-${index}-changed`}>{item.manualPrice !== undefined ? `${t('newPrice')} ${money(item.manualPrice)}` : ''}{item.discount ? ` −${item.discount.type === 'percent' ? `${item.discount.value}%` : money(item.discount.value)}` : ''}</Text> : null}
                   </Pressable>
@@ -122,9 +128,9 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
 
         <View style={[s.right, !wide && s.rightNarrow]}>
           {error ? <Text style={[s.notice, s.bad]} testID="till-error">{error}</Text> : null}
-          {b.notice ? (
+          {b.notice && b.notice.kind !== 'weigh' ? (
             <Text testID="till-notice" style={[s.notice, b.notice.kind === 'added' ? s.good : s.bad]}>
-              {b.notice.kind === 'added' ? `${t('added')}: ${name(b.notice.name, b.notice.nameBn)}` : b.notice.kind === 'not_found' ? `${t('notFound')}: ${b.notice.code}` : b.notice.kind === 'invoice' ? `${t('returns')}: ${b.notice.invoiceNo}` : `${t('offSale')}: ${name(b.notice.name, b.notice.nameBn)}`}
+              {b.notice.kind === 'added' ? `${t('added')}: ${name(b.notice.name, b.notice.nameBn)}` : b.notice.kind === 'not_found' ? `${t('notFound')}: ${b.notice.code}` : b.notice.kind === 'invoice' ? `${t('returns')}: ${b.notice.invoiceNo}` : b.notice.kind === 'label' ? `${t('labelBad')} (${b.notice.code}): ${t(LABEL_PROBLEMS[b.notice.problem])}` : `${t('offSale')}: ${name(b.notice.name, b.notice.nameBn)}`}
             </Text>
           ) : null}
           {wide ? <View style={s.grow} /> : null}
@@ -136,16 +142,28 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
             <Text style={s.totalLabel}>{t('toPay')}</Text>
             <Text style={wide ? s.total : s.totalNarrow} testID="till-due">৳ {money(due)}</Text>
           </View>
-          <Button id="till-pay" big label={t('cash')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'pay' })} />
+          {b.buyer ? <Row label={t('buyer')} value={b.buyer.name} id="till-buyer-name" /> : null}
+          <Button id="till-pay" big label={t('cash')} disabled={!b.lines.length} onPress={() => setModal(basket.buyerRequired() ? { kind: 'buyer', thenPay: true } : { kind: 'pay' })} />
+          <View style={s.rowButtons}>
+            <Button id="till-hold" small quiet label={t('hold')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'hold' })} />
+            <Button id="till-held" small quiet label={parkedHere ? `${t('held')} · ${parkedHere}` : t('held')} onPress={() => setModal({ kind: 'held' })} />
+            <Button id="till-buyer" small quiet label={t('buyer')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'buyer' })} />
+            <Button id="till-open-item" small quiet label={t('openItem')} onPress={() => setModal({ kind: 'open' })} />
+          </View>
           <View style={s.rowButtons}>
             <Button id="till-order-discount" small quiet label={t('discount')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'edit', key: null })} />
-            <Button id="till-empty" small quiet label={t('emptyBasket')} disabled={!b.lines.length} onPress={() => basket.clear()} />
-            <Button id="till-reprint" small quiet label={t('reprint')} disabled={!lastSale()} onPress={() => guard(async () => { const last = lastSale(); if (last) { const r = await printSale(last.id); if (!r.ok) throw new Error(`${t('receiptFailed')}: ${r.why}`); } })} />
+            <Button id="till-empty" small quiet label={t(wide ? 'emptyBasket' : 'emptyShort')} disabled={!b.lines.length} onPress={() => basket.clear()} />
+            <Button id="till-reprint" small quiet label={t(wide ? 'reprint' : 'reprintShort')} disabled={!lastSale()} onPress={() => guard(async () => { const last = lastSale(); if (last) { const r = await printSale(last.id); if (!r.ok) throw new Error(`${t('receiptFailed')}: ${r.why}`); } })} />
           </View>
           {waiting ? <Pressable testID="till-unprinted" onPress={() => setModal({ kind: 'unprinted' })}><Text style={[s.notice, s.bad]}>{t('unprinted')}: {waiting}</Text></Pressable> : null}
         </View>
       </View>
 
+      {modal?.kind === 'hold' ? <HoldSheet onCancel={() => setModal(null)} onHold={(called) => guard(async () => { await held.hold(called); setModal(null); })} /> : null}
+      {modal?.kind === 'held' ? <HeldSheet busy={b.lines.length > 0} onCancel={() => setModal(null)} onTaken={(missing) => { setModal(null); setError(missing ? `${missing} ${t('heldMissing')}` : null); refresh(); }} /> : null}
+      {modal?.kind === 'buyer' ? <BuyerSheet now={b.buyer} required={Boolean(modal.thenPay)} onCancel={() => setModal(null)} onSet={(buyer) => { basket.setBuyer(buyer); setModal(buyer && modal.thenPay ? { kind: 'pay' } : null); }} /> : null}
+      {modal?.kind === 'open' ? <OpenSheet onCancel={() => setModal(null)} onAdd={(item) => { basket.addOpen(item); setModal(null); }} /> : null}
+      {modal?.kind === 'weigh' ? <Quantity title={`${name(modal.found.name, modal.found.nameBn)} · ${money(modal.found.price)} / ${modal.found.unit}`} decimals={3} now={0} onCancel={() => setModal(null)} onSet={(q) => { basket.add(modal.found, undefined, q); setModal(null); }} /> : null}
       {modal?.kind === 'status' ? <StatusSheet link={link} onClose={() => setModal(null)} /> : null}
       {modal?.kind === 'unprinted' ? <Unprinted onClose={() => { setModal(null); refresh(); }} /> : null}
       {modal?.kind === 'find' ? <Find key={modal.invoiceNo ?? 'typed'} first={modal.invoiceNo} onCancel={() => setModal(null)} onFound={(sale) => setModal({ kind: 'return', sale, approvedBy: modal.approvedBy })} /> : null}
@@ -344,6 +362,106 @@ function ClosedView({ closed, onDone }: { closed: Closed; onDone: () => void }) 
   );
 }
 
+// ---------- parking a sale, and bringing one back ----------
+const LABEL_PROBLEMS: Record<'check_digit' | 'unknown_item' | 'not_weighed' | 'no_weight', Word> = { check_digit: 'lblCheck', unknown_item: 'lblUnknown', not_weighed: 'lblNotWeighed', no_weight: 'lblNoWeight' };
+
+function HoldSheet({ onHold, onCancel }: { onHold: (name: string) => void; onCancel: () => void }) {
+  const { t } = useWords();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = () => { Keyboard.dismiss(); setBusy(true); onHold(text); };
+  return (
+    <Sheet>
+      <Text style={s.barTitle}>{t('holdTitle')}</Text>
+      <TextInput testID="hold-name" style={s.search} value={text} onChangeText={setText} placeholder={t('holdName')} placeholderTextColor="#8a93a0" maxLength={60} returnKeyType="done" onSubmitEditing={go} />
+      <View style={s.rowButtons}>
+        <Button id="hold-cancel" quiet label={t('cancel')} disabled={busy} onPress={onCancel} />
+        <Button id="hold-confirm" big grow label={t('hold')} disabled={busy} onPress={go} />
+      </View>
+    </Sheet>
+  );
+}
+
+// `busy`: there is a sale in the basket; nothing can be brought back on top of it.
+function HeldSheet({ busy, onTaken, onCancel }: { busy: boolean; onTaken: (missing: number) => void; onCancel: () => void }) {
+  const { t } = useWords();
+  const [list, setList] = useState<{ held: held.Held[]; asked: boolean } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [taking, setTaking] = useState(false);
+  const load = () => held.list().then(setList).catch((e) => setMessage((e as Error).message));
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const take = (h: held.Held) => {
+    setTaking(true); setMessage(null);
+    held.take(h).then((r) => onTaken(r.missing)).catch((e) => {
+      setTaking(false);
+      setMessage(e instanceof held.Taken ? t('heldTaken') : e instanceof held.NeedsConnection ? t('heldNeedsConnection') : (e as Error).message);
+      load();
+    });
+  };
+  return (
+    <Sheet>
+      <Text style={s.barTitle}>{t('heldTitle')}</Text>
+      {busy ? <Text style={[s.notice, s.bad]} testID="held-busy">{t('heldBasketFirst')}</Text> : null}
+      {message ? <Text style={[s.notice, s.bad]} testID="held-message">{message}</Text> : null}
+      {list && !list.asked ? <Text style={s.notice} testID="held-offline">{t('heldOffline')}</Text> : null}
+      {list && !list.held.length ? <Text style={s.hint} testID="held-none">{t('noneHeld')}</Text> : null}
+      {(list?.held ?? []).map((h, i) => (
+        <Pressable key={h.id} testID={`held-${i}`} style={s.result} disabled={busy || taking} onPress={() => take(h)}>
+          <View style={s.grow}><Text style={s.resultNo} numberOfLines={1} testID={`held-${i}-name`}>{h.name}</Text><Text style={s.lineSub} testID={`held-${i}-info`}>{clock(h.at)} · {h.where === 'here' ? t('here') : h.where} · {h.lines}</Text></View>
+          <Text style={s.linePrice}>{money(h.total)}</Text>
+        </Pressable>
+      ))}
+      <View style={s.rowButtons}><Button id="held-cancel" quiet label={t('cancel')} disabled={taking} onPress={onCancel} /></View>
+    </Sheet>
+  );
+}
+
+function BuyerSheet({ now, required, onSet, onCancel }: { now?: basket.Buyer; required: boolean; onSet: (buyer: basket.Buyer | null) => void; onCancel: () => void }) {
+  const { t } = useWords();
+  const [who, setWho] = useState(now?.name ?? '');
+  const [bin, setBin] = useState(now?.bin ?? '');
+  const ready = who.trim().length > 0 && basket.validBin(bin);
+  return (
+    <Sheet>
+      <Text style={s.barTitle}>{t('buyer')}</Text>
+      {required ? <Text style={[s.notice, s.bad]} testID="buyer-needed">{t('buyerNeeded')}</Text> : null}
+      <TextInput testID="buyer-name" style={s.search} value={who} onChangeText={setWho} placeholder={t('buyerName')} placeholderTextColor="#8a93a0" maxLength={120} autoCorrect={false} />
+      <TextInput testID="buyer-bin" style={s.search} value={bin} onChangeText={(v) => setBin(v.replace(/\D/g, '').slice(0, 13))} placeholder={t('buyerBin')} placeholderTextColor="#8a93a0" keyboardType="number-pad" maxLength={13} />
+      <View style={s.rowButtons}>
+        <Button id="buyer-cancel" quiet label={t('cancel')} onPress={onCancel} />
+        {now && !required ? <Button id="buyer-remove" quiet label={t('remove')} onPress={() => onSet(null)} /> : null}
+        <Button id="buyer-save" big grow label={t(required ? 'cash' : 'save')} disabled={!ready} onPress={() => { Keyboard.dismiss(); onSet({ name: who.trim(), bin }); }} />
+      </View>
+    </Sheet>
+  );
+}
+
+// An item that is not in the catalogue (POS-033): its name, its price for one, the VAT it carries.
+function OpenSheet({ onAdd, onCancel }: { onAdd: (item: basket.OpenItem) => void; onCancel: () => void }) {
+  const { t } = useWords();
+  const choices = useMemo(() => vatChoices(), []);
+  const [what, setWhat] = useState('');
+  const [text, setText] = useState('');
+  const [vat, setVat] = useState<string | undefined>(choices.find((c) => c.usual)?.id);
+  const price = text ? parse(text, 2) : 0;
+  return (
+    <Sheet>
+      <Text style={s.barTitle}>{t('openItem')}</Text>
+      <TextInput testID="open-name" style={s.search} value={what} onChangeText={setWhat} placeholder={t('openName')} placeholderTextColor="#8a93a0" maxLength={120} returnKeyType="done" />
+      <View style={s.rowButtons}>
+        {choices.map((c) => <Button key={c.id} id={`open-vat-${c.key}`} small quiet={vat !== c.id} label={c.exempt ? t('vatExempt') : `${t('vatWord')} ${c.rate / 100}%`} onPress={() => setVat(c.id)} />)}
+      </View>
+      <Text style={s.label}>{t('price')}</Text>
+      <Text style={s.huge} testID="open-price">৳ {text || '0'}</Text>
+      <Keypad id="open" value={text} onChange={setText} decimals={2} />
+      <View style={s.rowButtons}>
+        <Button id="open-cancel" quiet label={t('cancel')} onPress={onCancel} />
+        <Button id="open-confirm" big grow label={t('ok')} disabled={!what.trim() || price <= 0} onPress={() => { Keyboard.dismiss(); onAdd({ name: what.trim(), price, ...(vat ? { vatItemId: vat } : {}) }); }} />
+      </View>
+    </Sheet>
+  );
+}
+
 // ---------- goods coming back ----------
 function Find({ first, onFound, onCancel }: { first?: string; onFound: (sale: KnownSale) => void; onCancel: () => void }) {
   const { t } = useWords();
@@ -507,17 +625,18 @@ function Edit({ line, order, onSet, onCancel }: { line: basket.Line | null; orde
   );
 }
 
-function Quantity({ decimals, now, onSet, onCancel }: { decimals: 0 | 3; now: number; onSet: (thousandths: number) => void; onCancel: () => void }) {
+function Quantity({ decimals, now, onSet, onCancel, title }: { decimals: 0 | 3; now: number; onSet: (thousandths: number) => void; onCancel: () => void; title?: string }) {
   const { t } = useWords();
   const [text, setText] = useState('');
   return (
     <Sheet>
-      <Text style={s.label}>{t('quantity')}</Text>
+      {title ? <Text style={s.barTitle} testID="qty-title">{title}</Text> : null}
+      <Text style={s.label}>{t(title ? 'weight' : 'quantity')}</Text>
       <Text style={s.huge} testID="qty-value">{text || quantity(now)}</Text>
       <Keypad id="qty" value={text} onChange={setText} decimals={decimals} />
       <View style={s.rowButtons}>
         <Button id="qty-cancel" quiet label={t('cancel')} onPress={onCancel} />
-        <Button id="qty-confirm" big grow label={t('ok')} disabled={!text} onPress={() => onSet(parse(text, 3))} />
+        <Button id="qty-confirm" big grow label={t('ok')} disabled={!text || parse(text, 3) <= 0} onPress={() => onSet(parse(text, 3))} />
       </View>
     </Sheet>
   );

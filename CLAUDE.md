@@ -213,6 +213,24 @@ after the code, from the code:
 - Sending key events to the device can open React Native's developer menu; a tap after that can
   switch Fast Refresh off. If a check fails oddly, restart the app before believing it.
 
+### The rest of a sale (chapter 21)
+
+- A parked sale is not a sale: no number, no stock, no report. It holds the cart, never prices
+  or a manager's go-ahead; whoever brings it back prices it again.
+- Parking and taking are documents like any other (`holdSale`, `heldGone` in `terminal.ts`);
+  `held.ts` is the only place that knows a basket can be here or at the backend.
+- "Who gets it" is decided by the backend's one conditional UPDATE. Never read, then write.
+- Whether a buyer is required is `basket.buyerRequired()`, the backend's question with the
+  shop's setting. No screen compares a total with a number.
+- A weighed item has no quantity until it has a weight; a weighed line and an open line are
+  never merged with another. An open line is never discounted.
+- A scan is tried as: a product's barcode, a scale label, a receipt's code. In that order.
+- A copied table that needs a new column on devices that already have it: add it in
+  `migrate()` and forget the cursor. Never assume a fresh database.
+- A list on the device draws only the rows on screen: a check reads what is visible.
+- A jsonb column read through Drizzle gives text that looks like JSON back parsed. Where a value
+  must stay text, give it back as its schema means it (`asStored` in the settings service).
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

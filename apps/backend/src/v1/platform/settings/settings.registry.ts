@@ -13,6 +13,13 @@ export const SETTINGS = {
   'tax.buyer_details_threshold': { schema: z.number().int().min(0), default: 2_500_000 },
   // The smallest coin in use, in poisha: cash is rounded to it. 100 = whole taka, 1 = no rounding.
   'payment.cash_rounding_unit': { schema: z.union([z.literal(1), z.literal(25), z.literal(50), z.literal(100), z.literal(500)]), default: 100 },
+  // Labels from the shop's label scale (POS-025): an EAN-13 that starts with these two digits is
+  // not a product's own barcode but "this item, this many grams". Empty: the shop has no such labels.
+  // After the prefix come the item's digits (looked up among the barcodes), then the grams, then
+  // the check digit: prefix 2 + item + grams = 12, so 5 item digits leave 5 for grams (up to 99.999 kg)
+  // and 6 leave 4 (up to 9.999 kg). Not fewer than 5: a barcode has at least 5 digits (barcode.ts).
+  'scale.weight_label_prefix': { schema: z.string().regex(/^(2[0-8])?$/), default: '' },
+  'scale.weight_label_item_digits': { schema: z.union([z.literal(5), z.literal(6)]), default: 5 },
   'offline.price_age_warning_hours': { schema: z.number().int().min(1).max(168), default: 24 },
   'format.numerals': { schema: z.enum(['western', 'bangla']), default: 'western' },
   'format.grouping': { schema: z.enum(['lakh', 'thousands']), default: 'lakh' },

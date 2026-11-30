@@ -11,7 +11,7 @@ Retail point of sale for Bangladesh, on Sunmi devices. One cloud backend, an And
 | `docs/requirements/` | Product Requirements (the one document that governs scope) and the Feature List |
 | `docs/chapters/` | One document per chapter: what was built, every command, versions, alternatives rejected |
 | `apps/backend` | The backend (NestJS, Postgres) |
-| `apps/pos` | The Android POS app (React Native): a local copy of the catalogue, sync, lookup and pricing on the device; shifts and sales made and numbered on the terminal and uploaded by a queue; receipts on the built-in printer; the customer's screen; a scanner gun; the cash drawer, cash movements and shift close; a selling screen in English and Bangla; staff sign in with a PIN checked on the device; discounts within limits, a check with the backend before payment, and a queue that sends and fetches by itself; goods coming back: refunds and exchanges as credit notes made on the terminal |
+| `apps/pos` | The Android POS app (React Native): a local copy of the catalogue, sync, lookup and pricing on the device; shifts and sales made and numbered on the terminal and uploaded by a queue; receipts on the built-in printer; the customer's screen; a scanner gun; the cash drawer, cash movements and shift close; a selling screen in English and Bangla; staff sign in with a PIN checked on the device; discounts within limits, a check with the backend before payment, and a queue that sends and fetches by itself; goods coming back: refunds and exchanges as credit notes made on the terminal; sales parked and brought back on either terminal, buyer details, items not in the catalogue, items sold by weight |
 | `packages/error-codes` | Error codes and their English and Bangla messages, shared by all apps |
 | `packages/documents` | Invoice and credit note numbers (the terminal issues them, the backend checks them), and the receipt as data: one layout function for 80 mm and 58 mm, in Bangla and English |
 | `packages/pricing` | The pricing engine: prices, promotions, discounts and VAT of a cart, plus cash rounding and fee arithmetic. Runs on the terminal and on the backend |
@@ -27,7 +27,7 @@ cd apps/backend
 cp .env.example .env
 pnpm db:migrate
 pnpm seed
-pnpm test:e2e      # 188 tests
+pnpm test:e2e      # 202 tests
 pnpm dev           # http://localhost:3000/v1/health
 pnpm sell:demo     # in a second terminal: a terminal in one file sells against the running backend
 ```

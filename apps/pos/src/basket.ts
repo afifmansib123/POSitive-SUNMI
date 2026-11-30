@@ -1,6 +1,6 @@
 import { parseInvoiceNo } from '@positive/documents';
 import { checkDiscountLimits, type Cart, type CartLine, type Discount, type PricingResult } from '@positive/pricing';
-import { byBarcode, priceLocally, type Found } from './catalogue';
+import { byBarcode, byLabel, byVariant, priceLocally, type Found } from './catalogue';
 import { one } from './db';
 import type { Scan } from './hardware';
 import * as staff from './staff';
@@ -13,10 +13,17 @@ import * as staff from './staff';
 //
 // Every change prices the WHOLE basket again with the shared engine on the local catalogue.
 // Nothing here knows about the network: there is none on this path (POS-023).
-export interface Line { key: string; found: Found; packBarcodeId?: string; quantity: number; discount?: Discount; manualPrice?: number }
+// `open`: an item that is not in the catalogue (POS-033): the cashier typed its name and price.
+// Such a line has no product behind it; `found` then only carries the name and price for the screens.
+// `own`: never merged with another line of the same item (a weighed pack is its own line).
+export interface OpenItem { name: string; price: number; vatItemId?: string }
+export interface Buyer { name: string; bin: string }
+export interface Line { key: string; found: Found; packBarcodeId?: string; quantity: number; discount?: Discount; manualPrice?: number; open?: OpenItem; own?: boolean }
 export type Notice =
   | { kind: 'added'; name: string; nameBn?: string | null; code?: string; ms?: number }
   | { kind: 'not_found'; code: string }
+  | { kind: 'weigh'; found: Found } // a weighed item was picked: it needs its weight before it is a line
+  | { kind: 'label'; problem: 'check_digit' | 'unknown_item' | 'not_weighed' | 'no_weight'; code: string } // a scale label that cannot be read as an item and a weight
   | { kind: 'invoice'; invoiceNo: string } // the code on a receipt was scanned: someone is bringing something back
   | { kind: 'off_sale'; name: string; nameBn?: string | null };
 // What a cashier may not do alone, and a manager can allow for this one sale (chapter 5).
@@ -24,6 +31,7 @@ export type Lendable = 'DISCOUNT_OVER_LIMIT' | 'PRICE_CHANGE';
 export interface Basket {
   lines: Line[];
   discount?: Discount; // on the whole order, given by the cashier
+  buyer?: Buyer; // printed on the invoice; required above the shop's threshold (TAX-04)
   result: PricingResult | null;
   notice: Notice | null;
   approvals: Partial<Record<Lendable, string>>; // permission -> the manager who allowed it
@@ -37,7 +45,7 @@ const setting = <T>(key: string, fallback: T): T => { const r = one<{ value: str
 
 // The basket as the pricing engine and the backend know it. Line ids are L1, L2, ... in order.
 export function cart(b: Pick<Basket, 'lines' | 'discount'> = state, at = new Date().toISOString()): Cart {
-  const lines: CartLine[] = b.lines.map((l, i) => ({
+  const lines: CartLine[] = b.lines.map((l, i) => l.open ? { id: `L${i + 1}`, quantity: l.quantity, open: l.open } : ({
     id: `L${i + 1}`, variantId: l.found.variantId, quantity: l.quantity,
     ...(l.packBarcodeId ? { packBarcodeId: l.packBarcodeId } : {}),
     ...(l.discount ? { discount: l.discount } : {}),
@@ -59,13 +67,22 @@ function set(next: Partial<Basket>, notice: Notice | null = null) {
 }
 
 // What a scan or a tap on a search result does: one more of this item.
-export function add(found: Found, from?: { code: string; at: number }) {
+// `weighed`: the weight is known (typed, or read from a scale label): the line is that much.
+export function add(found: Found, from?: { code: string; at: number }, weighed?: number) {
   if (found.status !== 'on_sale') return set({}, { kind: 'off_sale', name: found.name, nameBn: found.nameBn });
+  // Sold by weight and not weighed yet: nothing is added. The screen asks for the weight (POS-030).
+  if (found.priceMethod === 'weight' && weighed === undefined && found.packPrice === null) return set({}, { kind: 'weigh', found });
+  if (weighed !== undefined) {
+    if (weighed <= 0) return;
+    set({ lines: [...state.lines, { key: `k${++serial}`, found, quantity: weighed, own: true }] });
+    state = { ...state, notice: { kind: 'added', name: found.name, nameBn: found.nameBn, code: from?.code, ms: from ? Date.now() - from.at : undefined } };
+    return listeners.forEach((l) => l());
+  }
   // A pack barcode with its own price is its own line; so is a line the cashier has changed.
   // Otherwise the same item again raises the quantity of its line, when the shop's setting says so.
   const pack = found.packPrice !== null ? found.barcodeId ?? undefined : undefined;
   const same = setting('selling.merge_identical_lines', true)
-    ? state.lines.find((l) => l.found.variantId === found.variantId && l.packBarcodeId === pack && !l.discount && l.manualPrice === undefined)
+    ? state.lines.find((l) => !l.open && !l.own && l.found.variantId === found.variantId && l.packBarcodeId === pack && !l.discount && l.manualPrice === undefined)
     : undefined;
   const lines = same
     ? state.lines.map((l) => (l === same ? { ...l, quantity: l.quantity + found.quantity } : l))
@@ -92,10 +109,14 @@ export function scan(s: Scan): boolean {
     set({}, { kind: 'invoice', invoiceNo: s.code.toUpperCase() });
     return true;
   }
+  // A product's own barcode first; then a label from the scale; then the code on a receipt.
   const hit = byBarcode(s.code);
-  if (!hit && parseInvoiceNo(s.code.toUpperCase())) set({}, { kind: 'invoice', invoiceNo: s.code.toUpperCase() });
-  else if (!hit) set({}, { kind: 'not_found', code: s.code });
-  else add(hit, { code: s.code, at: s.at });
+  if (hit) { add(hit, { code: s.code, at: s.at }); return true; }
+  const label = byLabel(s.code);
+  if (label && 'found' in label) add(label.found, { code: s.code, at: s.at }, label.found.quantity);
+  else if (label) set({}, { kind: 'label', problem: label.problem, code: s.code });
+  else if (parseInvoiceNo(s.code.toUpperCase())) set({}, { kind: 'invoice', invoiceNo: s.code.toUpperCase() });
+  else set({}, { kind: 'not_found', code: s.code });
   return true;
 }
 
@@ -110,6 +131,46 @@ export const setLineDiscount = (key: string, discount: Discount | null) => chang
 export const setLinePrice = (key: string, price: number | null) => change(key, ({ manualPrice: _old, ...l }) => (price !== null ? { ...l, manualPrice: price } : l));
 export const setOrderDiscount = (discount: Discount | null) => { const { discount: _old, ...rest } = state; state = rest; set(discount && discount.value > 0 ? { discount } : {}); };
 export const clear = () => set({ lines: [] });
+
+// An item that is not in the catalogue: a name, a price for one, and the VAT it carries
+// (left out: the shop's regime decides, as the engine does for any item without one).
+export function addOpen(item: OpenItem, quantity = 1000) {
+  const found: Found = { barcodeId: null, variantId: '', productId: '', name: item.name, nameBn: null, variantName: '', price: item.price, quantity: 1000, packPrice: null, status: 'on_sale', unit: '', allowsDecimal: 0, priceMethod: 'piece', gramsPerUnit: null };
+  set({ lines: [...state.lines, { key: `k${++serial}`, found, quantity, open: item, own: true }] }, { kind: 'added', name: item.name });
+}
+
+// ---------- the buyer ----------
+// Name and BIN on the invoice: on request, and required when the invoice is above the shop's
+// threshold (TAX-04). The backend asks the same question with the same setting when the sale arrives.
+export const setBuyer = (buyer: Buyer | null) => { const { buyer: _old, ...rest } = state; state = buyer ? { ...rest, buyer } : rest; listeners.forEach((l) => l()); };
+export const validBin = (bin: string) => /^\d{13}$/.test(bin);
+export function buyerRequired(b: Basket = state) {
+  return Boolean(b.result) && b.result!.totals.total > setting('tax.buyer_details_threshold', 2_500_000) && !b.buyer;
+}
+
+// ---------- parking ----------
+// What a parked basket is: what the cashier put in. No prices and no go-aheads: whoever brings
+// it back prices it with the prices of that moment, and asks a manager again if it needs one.
+export interface Parked { cart: Cart; buyer?: Buyer }
+export const parked = (b: Basket = state): Parked => ({ cart: cart(b), ...(b.buyer ? { buyer: b.buyer } : {}) });
+// Put a parked basket back. An item this terminal no longer has, or that is no longer on sale,
+// is left out and counted: the cashier is told, the rest is sold.
+export function unpark(p: Parked): { missing: number } {
+  let missing = 0;
+  const lines: Line[] = [];
+  for (const l of p.cart.lines) {
+    if (l.open) { lines.push({ key: `k${++serial}`, found: { barcodeId: null, variantId: '', productId: '', name: l.open.name, nameBn: null, variantName: '', price: l.open.price, quantity: 1000, packPrice: null, status: 'on_sale', unit: '', allowsDecimal: 0, priceMethod: 'piece', gramsPerUnit: null }, quantity: l.quantity, open: l.open, own: true }); continue; }
+    const found = l.variantId ? byVariant(l.variantId, l.packBarcodeId) : undefined;
+    if (!found || found.status !== 'on_sale') { missing++; continue; }
+    lines.push({
+      key: `k${++serial}`, found, quantity: l.quantity, ...(l.packBarcodeId && found.barcodeId ? { packBarcodeId: l.packBarcodeId } : {}),
+      ...(l.discount ? { discount: l.discount } : {}), ...(l.manualPrice !== undefined ? { manualPrice: l.manualPrice } : {}), ...(found.priceMethod === 'weight' ? { own: true } : {}),
+    });
+  }
+  state = { lines: [], result: null, notice: null, approvals: {} };
+  set({ lines, ...(p.cart.discount ? { discount: p.cart.discount } : {}), ...(p.buyer ? { buyer: p.buyer } : {}) });
+  return { missing };
+}
 // Price again without changing anything: after a sync brought new prices.
 export const reprice = () => set({});
 

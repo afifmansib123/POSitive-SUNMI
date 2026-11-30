@@ -64,6 +64,8 @@ export const ERRORS = {
   INVOICE_NUMBER_TAKEN: { code: '170008', http: 409, en: 'This invoice number was already used.', bn: 'এই ইনভয়েস নম্বর ইতিমধ্যে ব্যবহৃত।' },
   BUYER_DETAILS_REQUIRED: { code: '170009', http: 422, en: 'An invoice of this amount needs the buyer\'s name and BIN.', bn: 'এই পরিমাণের ইনভয়েসে ক্রেতার নাম ও বিআইএন প্রয়োজন।' },
   APPROVAL_REQUIRED: { code: '170010', http: 403, en: 'A manager must approve this.', bn: 'একজন ম্যানেজারের অনুমোদন প্রয়োজন।' },
+  HELD_SALE_NOT_FOUND: { code: '170011', http: 404, en: 'This held sale is not known here.', bn: 'এই স্থগিত বিক্রয়টি এখানে নেই।' },
+  HELD_SALE_TAKEN: { code: '170012', http: 409, en: 'This held sale was already taken at another terminal.', bn: 'এই স্থগিত বিক্রয়টি অন্য টার্মিনালে ইতিমধ্যে নেওয়া হয়েছে।' },
   // 18xxxx payments
   PAYMENT_METHOD_NAME_TAKEN: { code: '180001', http: 409, en: 'A payment method with this name already exists.', bn: 'এই নামে একটি পেমেন্ট পদ্ধতি ইতিমধ্যে আছে।' },
   PAYMENT_METHOD_SYSTEM: { code: '180002', http: 409, en: 'Cash cannot be deleted or switched off.', bn: 'নগদ মুছে ফেলা বা বন্ধ করা যাবে না।' },

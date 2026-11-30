@@ -8,6 +8,17 @@ import { PushService } from '../push/push.service.js';
 import { shopSettings } from './schemas/shop-setting.schema.js';
 import { isSettingKey, SETTINGS, type SettingKey } from './settings.registry.js';
 
+// A stored value as its setting means it. The column is jsonb, and the database driver hands a
+// jsonb string back already read; Drizzle then reads any string once more "in case it is JSON".
+// So a setting whose value is a string of digits ("21") comes back as the number 21. Where the
+// setting does not accept what came back but does accept it as text, it is text.
+function asStored(key: SettingKey, value: unknown): unknown {
+  const schema = SETTINGS[key].schema;
+  if (schema.safeParse(value).success || typeof value === 'string') return value;
+  const text = String(value);
+  return schema.safeParse(text).success ? text : value;
+}
+
 @Injectable()
 export class SettingsService {
   constructor(
@@ -22,7 +33,7 @@ export class SettingsService {
     const stored = new Map(rows.map((r) => [r.key, r]));
     return (Object.keys(SETTINGS) as SettingKey[]).map((key) => ({
       key,
-      value: stored.get(key)?.value ?? SETTINGS[key].default,
+      value: stored.has(key) ? asStored(key, stored.get(key)!.value) : SETTINGS[key].default,
       version: stored.get(key)?.version ?? 0,
     }));
   }
@@ -49,6 +60,6 @@ export class SettingsService {
 
     await this.audit.record(ctx, { action: 'setting.set', entity: 'setting', entityId: key, before: before?.value ?? SETTINGS[key].default, after: parsed });
     this.push.publish(shopId, 'settings.changed', { key, value: parsed, version: saved.version });
-    return { key, value: saved.value, version: saved.version };
+    return { key, value: asStored(key, saved.value), version: saved.version };
   }
 }

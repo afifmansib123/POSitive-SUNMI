@@ -11,7 +11,7 @@ const bool = (v: unknown) => (v ? 1 : 0);
 // keys to enforce it: a copy that is rebuilt from the backend does not need them.
 const KINDS: { key: string; table: string; write: (r: Row) => Command }[] = [
   { key: 'vatItems', table: 'vat_items', write: (r) => ['insert or replace into vat_items values (?, ?, ?, ?, ?)', [r.id, r.key, r.rate, r.sdRate, bool(r.exempt)]] },
-  { key: 'units', table: 'units', write: (r) => ['insert or replace into units values (?, ?, ?, ?, ?)', [r.id, r.name, r.nameBn, r.symbol, bool(r.allowsDecimal)]] },
+  { key: 'units', table: 'units', write: (r) => ['insert or replace into units values (?, ?, ?, ?, ?, ?)', [r.id, r.name, r.nameBn, r.symbol, bool(r.allowsDecimal), r.gramsPerUnit ?? null]] },
   { key: 'categories', table: 'categories', write: (r) => ['insert or replace into categories values (?, ?, ?, ?, ?)', [r.id, r.name, r.nameBn, r.sortOrder, r.vatItemId]] },
   { key: 'products', table: 'products', write: (r) => ['insert or replace into products values (?, ?, ?, ?, ?, ?, ?, ?)', [r.id, r.categoryId, r.unitId, r.name, r.nameBn, r.shortCode ? String(r.shortCode).toUpperCase() : null, r.priceMethod, r.status]] },
   { key: 'variants', table: 'variants', write: (r) => ['insert or replace into variants values (?, ?, ?, ?, ?, ?)', [r.id, r.productId, r.name, r.price, bool(r.isDefault), r.status]] },

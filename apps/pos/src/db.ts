@@ -12,7 +12,7 @@ const SCHEMA = [
   `create table if not exists meta (key text primary key, value text not null)`,
   `create table if not exists settings (key text primary key, value text not null)`,
   `create table if not exists vat_items (id text primary key, key text not null, rate integer not null, sd_rate integer not null, exempt integer not null)`,
-  `create table if not exists units (id text primary key, name text not null, name_bn text, symbol text not null, allows_decimal integer not null)`,
+  `create table if not exists units (id text primary key, name text not null, name_bn text, symbol text not null, allows_decimal integer not null, grams_per_unit integer)`,
   `create table if not exists categories (id text primary key, name text not null, name_bn text, sort_order integer not null, vat_item_id text)`,
   `create table if not exists products (id text primary key, category_id text not null, unit_id text not null, name text not null, name_bn text,
      short_code text, price_method text not null, status text not null)`,
@@ -36,6 +36,9 @@ const SCHEMA = [
      number text, made_at text not null, printed integer not null default 0,
      state text not null default 'pending', answer text, sent_at text)`,
   `create index if not exists documents_state on documents (state, seq)`,
+  // Baskets parked on this terminal (POS-059, chapter 21). `gone`: brought back, here or at the
+  // other terminal. The request that tells the backend is a row of `documents`, like everything else.
+  `create table if not exists held (id text primary key, name text not null, body text not null, lines integer not null, total integer not null, held_at text not null, gone integer not null default 0)`,
   // The terminal's own number sequences (TAX-05): the last serial it issued, per kind and fiscal year.
   `create table if not exists counters (kind text not null, fiscal_year text not null, value integer not null, primary key (kind, fiscal_year))`,
   // The indexes are what gate G1 is about: a scan must find its line among 30,000 barcodes at once.
@@ -48,6 +51,16 @@ const SCHEMA = [
 export function migrate() {
   db.executeSync('pragma journal_mode = WAL'); // readers are not blocked while a sync page is written
   for (const statement of SCHEMA) db.executeSync(statement);
+  // A copy's table that gained a column after devices already had it (chapter 21: what a unit
+  // weighs). "create table if not exists" does not add it, and the feed has long passed those
+  // rows. So: add the column, and forget the cursor. The next sync fetches the catalogue from
+  // the start and every row is written again, whole.
+  for (const [table, column, type] of [['units', 'grams_per_unit', 'integer']] as const) {
+    if (!rows<{ name: string }>(`pragma table_info(${table})`).some((c) => c.name === column)) {
+      db.executeSync(`alter table ${table} add column ${column} ${type}`);
+      db.executeSync("delete from meta where key = 'cursor'");
+    }
+  }
 }
 
 export const rows = <T>(sql: string, params: Scalar[] = []) => db.executeSync(sql, params).rows as unknown as T[];
