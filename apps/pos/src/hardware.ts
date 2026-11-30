@@ -44,3 +44,9 @@ export const clearCustomer = () => Native.clearCustomer();
 // to type it.
 export interface Scan { code: string; source: string; at: number; keys?: number; typedMs?: number }
 export const onScan = (listener: (scan: Scan) => void) => Native.onScan((json) => listener(JSON.parse(json) as Scan));
+
+// The cash drawer on the terminal's drawer port. Nothing can tell whether a drawer is plugged
+// in, or whether it is open: `ok` only means the command was given. `opened` is the service's
+// own count of openings. A handheld has no port and answers ok: false.
+export const drawerInfo = async (): Promise<{ service: boolean; opened?: number }> => JSON.parse(await Native.drawerInfo());
+export const openDrawer = async (): Promise<{ ok: boolean; why?: string }> => { try { return JSON.parse(await Native.openDrawer()); } catch (e) { return { ok: false, why: (e as Error).message }; } };

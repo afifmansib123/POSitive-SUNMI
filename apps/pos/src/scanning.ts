@@ -2,7 +2,7 @@ import { formatMoney, formatQuantity } from '@positive/documents';
 import type { CartLine } from '@positive/pricing';
 import { byBarcode, priceLocally, type Found } from './catalogue';
 import { one } from './db';
-import { clearCustomer, print, showCustomer, type Scan } from './hardware';
+import { clearCustomer, openDrawer, print, showCustomer, type Scan } from './hardware';
 import { receiptOf } from './receipt';
 import { makeCashSale, markPrinted, openShift } from './terminal';
 import { meta } from './db';
@@ -54,7 +54,10 @@ export async function payBasket(say: Say) {
   const sale = await makeCashSale(cartLines());
   basket.length = 0;
   await clearCustomer();
+  // The sale is stored: now the drawer may open, at once, for the cash and the change. It does
+  // not wait for the printer, and a drawer that does not answer does not stop the receipt.
+  const drawer = await openDrawer();
   const printed = await print(await receiptOf(sale.id));
   if (printed.ok) markPrinted(sale.id);
-  say('PAID', { invoiceNo: sale.invoiceNo, total: sale.total, printed: printed.ok, why: printed.why, paperOutMs: printed.doneMs });
+  say('PAID', { invoiceNo: sale.invoiceNo, total: sale.total, drawer: drawer.ok, printed: printed.ok, why: printed.why ?? drawer.why, paperOutMs: printed.doneMs });
 }

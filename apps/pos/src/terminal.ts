@@ -1,7 +1,7 @@
 import { fiscalYearOf, formatInvoiceNo } from '@positive/documents';
 import { cashRounding, verifyResult, type CartLine } from '@positive/pricing';
 import { priceLocally } from './catalogue';
-import { db, meta, one } from './db';
+import { db, meta, one, rows } from './db';
 
 // What the terminal MAKES. Section 10 of the requirements: "every sale is made on the terminal
 // in the same way, and the connection only decides when the backend sees it."
@@ -30,7 +30,43 @@ export async function openShift(openingFloat: number) {
 export async function closeShift(countedCash: number) {
   const id = need('shiftId');
   await store('shift_close', uuid(), `/shifts/${id}/close`, { employeeId: need('employeeId'), offline: true, closedAt: new Date().toISOString(), countedCash }, null,
-    [['delete from meta where key = ?', ['shiftId']]]);
+    [['delete from meta where key = ?', ['shiftId']], ['insert or replace into meta (key, value) values (?, ?)', ['lastShiftId', id]]]);
+  return id;
+}
+
+// Cash that enters or leaves the drawer without a sale, and every opening of the drawer by hand.
+//   in      cash put in (change brought from the bank)
+//   out     cash taken out (a supplier paid from the till, a drop to the safe)
+//   drawer  the drawer opened and nothing moved ("no sale"): amount 0
+// Each is a document like a sale: stored here first, uploaded by the queue, with who and why.
+export type MovementType = 'in' | 'out' | 'drawer';
+export async function cashMovement(type: MovementType, amount: number, reason: string) {
+  if (type === 'drawer' ? amount !== 0 : !(Number.isSafeInteger(amount) && amount > 0)) throw new Error('cash in and cash out move an amount; opening the drawer moves none');
+  if (!reason.trim()) throw new Error('say why');
+  const shift = need('shiftId');
+  const id = uuid();
+  await store('cash_movement', id, `/shifts/${shift}/movements/${id}`, { employeeId: need('employeeId'), offline: true, at: new Date().toISOString(), type, amount, reason: reason.trim() }, null);
+  return id;
+}
+
+// What should be in the drawer now, from this terminal's own documents: the float, plus what
+// cash sales put in (their amounts as cash rounding changed them), plus cash in, minus cash out.
+// The backend works out the same figure from what was uploaded (chapter 5); the two must agree.
+// null when the shift was not opened on this terminal (adopted after a reinstall): its float
+// and its earlier sales are not here.
+export function expectedCash(shiftId = meta('shiftId')) {
+  if (!shiftId) return null;
+  const opened = one<{ body: string }>("select body from documents where kind = 'shift' and id = ?", [shiftId]);
+  if (!opened) return null;
+  const float = (JSON.parse(opened.body) as { openingFloat: number }).openingFloat;
+  const cashIds = new Set(rows<{ id: string }>("select id from payment_methods where type = 'cash'").map((m) => m.id));
+  let cashSales = 0, sales = 0, cashIn = 0, cashOut = 0, opens = 0;
+  for (const d of rows<{ kind: string; body: string; path: string }>("select kind, body, path from documents where kind in ('sale', 'cash_movement') order by seq")) {
+    const body = JSON.parse(d.body);
+    if (d.kind === 'sale' && body.shiftId === shiftId) { sales++; for (const p of body.payments as { methodId: string; amount: number; rounding?: number }[]) if (cashIds.has(p.methodId)) cashSales += p.amount + (p.rounding ?? 0); }
+    if (d.kind === 'cash_movement' && d.path.startsWith(`/shifts/${shiftId}/`)) { if (body.type === 'in') cashIn += body.amount; else if (body.type === 'out') cashOut += body.amount; else opens++; }
+  }
+  return { float, sales, cashSales, cashIn, cashOut, drawerOpenedByHand: opens, expected: float + cashSales + cashIn - cashOut };
 }
 
 // A cash sale, from basket to stored document. Returns its invoice number.

@@ -123,5 +123,29 @@ class HardwareModule(private val context: ReactApplicationContext) : NativeHardw
     main.post { runCatching { customer?.dismiss() }; customer = null; promise.resolve(true) }
   }
 
+  // ---------- the cash drawer ----------
+  // The drawer hangs on a socket of the terminal that the printer's electronics drive, so it is
+  // the printer service that opens it. A drawer is a magnet and a spring: nothing in it can say
+  // "I am here", and on the device this was built on the service's "is it open" stayed false
+  // while a person watched the drawer open. So the only thing reported back is that the command
+  // was given, and the service's own count of openings.
+  override fun drawerInfo(promise: Promise) {
+    printer.connect { s ->
+      val o = JSONObject().put("service", s != null)
+      if (s != null) runCatching { o.put("opened", s.openDrawerTimes) }
+      promise.resolve(o.toString())
+    }
+  }
+
+  override fun openDrawer(promise: Promise) {
+    printer.connect { s ->
+      if (s == null) { promise.resolve(JSONObject().put("ok", false).put("why", "no drawer port on this device").toString()); return@connect }
+      try {
+        s.openDrawer(null)
+        promise.resolve(JSONObject().put("ok", true).toString())
+      } catch (e: Exception) { promise.resolve(JSONObject().put("ok", false).put("why", e.message ?: e.javaClass.simpleName).toString()) }
+    }
+  }
+
   companion object { const val NAME = "Hardware" }
 }

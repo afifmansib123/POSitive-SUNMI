@@ -6,7 +6,8 @@ import { runG1 } from './src/bench';
 import { byBarcode, counts, priceLocally } from './src/catalogue';
 import { meta, migrate, one } from './src/db';
 import { customerClear, customerTest, drawTest, hardware, printLastSale, printTest } from './src/g2';
-import { onScan, preview } from './src/hardware';
+import { endShift, moveCash, startShift } from './src/drawer';
+import { drawerInfo, onScan, preview } from './src/hardware';
 import { clearBasket, payBasket, scanned } from './src/scanning';
 import { makeSales, uploadAll } from './src/g3';
 import { runGolden } from './src/golden';
@@ -76,6 +77,12 @@ export default function App() {
     'customer-show': () => step(() => customerTest(say)),
     'customer-clear': () => step(() => customerClear(say)),
     'basket-clear': () => step(() => clearBasket(say)),
+    'drawer-info': () => step(async () => say('DRAWER', await drawerInfo())),
+    'no-sale': () => step(() => moveCash(say, 'drawer', 0, 'Test: no sale')),
+    'cash-in': () => step(() => moveCash(say, 'in', 200000, 'Test: change from the bank')),
+    'cash-out': () => step(() => moveCash(say, 'out', 50000, 'Test: paid a supplier')),
+    'shift-open': () => step(() => startShift(say, 100000)),
+    'shift-close': () => step(() => endShift(say)),
     pay: () => step(() => payBasket(say)),
   };
   useEffect(() => {
@@ -120,7 +127,7 @@ export default function App() {
           {busy && <Text style={styles.line}>working…</Text>}
         </ScrollView>
         <View style={styles.buttons}>
-          {([['Sync', 'sync'], ['200 scans', 'scan'], ['G3: make 1,500', 'g3-make'], ['G3: upload', 'g3-upload'], ['Printer?', 'hardware'], ['G2: print test x3', 'print-test'], ['Make one sale', 'one-sale'], ['Print last sale', 'print-sale'], ['Customer screen', 'customer-show'], ['Clear it', 'customer-clear'], ['Pay basket (cash) + print', 'pay'], ['Empty basket', 'basket-clear']] as const).map(([label, name]) => (
+          {([['Sync', 'sync'], ['200 scans', 'scan'], ['G3: make 1,500', 'g3-make'], ['G3: upload', 'g3-upload'], ['Printer?', 'hardware'], ['G2: print test x3', 'print-test'], ['Make one sale', 'one-sale'], ['Print last sale', 'print-sale'], ['Customer screen', 'customer-show'], ['Clear it', 'customer-clear'], ['Pay basket (cash) + print', 'pay'], ['Empty basket', 'basket-clear'], ['Open shift (float 1,000)', 'shift-open'], ['Close shift', 'shift-close'], ['No sale (open drawer)', 'no-sale'], ['Cash in 2,000', 'cash-in'], ['Cash out 500', 'cash-out']] as const).map(([label, name]) => (
             <Pressable key={name} style={styles.button} disabled={busy} onPress={() => steps.current[name]!()}><Text style={styles.buttonText}>{label}</Text></Pressable>
           ))}
         </View>
@@ -136,6 +143,6 @@ const styles = StyleSheet.create({
   line: { fontSize: 13, color: '#222222', marginVertical: 3, fontFamily: 'monospace' },
   bad: { color: '#b3261e' },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3 },
-  button: { backgroundColor: '#1a56db', borderRadius: 8, padding: 10, margin: 3, flexGrow: 1, flexBasis: '45%', alignItems: 'center' },
+  button: { backgroundColor: '#1a56db', borderRadius: 8, padding: 10, margin: 3, flexGrow: 1, flexBasis: '30%', alignItems: 'center' },
   buttonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
 });

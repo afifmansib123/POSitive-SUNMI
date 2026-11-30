@@ -124,6 +124,14 @@ after the code, from the code:
   read a barcode from a text field. Keys of an external keyboard are taken in
   `MainActivity.dispatchKeyEvent` (`ScanInput`); the on-screen keyboard is never touched.
 - The basket is priced whole at every change, with `priceLocally`. Never price one line alone.
+- The drawer never opens without a record. On a sale the record is the sale; otherwise store a
+  cash movement (`cashMovement` in `terminal.ts`) BEFORE calling `openDrawer`. `ok` from
+  `openDrawer` means the command was given, not that a drawer opened. Never read or show whether
+  the drawer is open: the device does not know.
+- What should be in the drawer is `expectedCash` on the terminal and `ShiftService.summary` at
+  the backend. A change to one is a change to both, and the two are compared on a device.
+- Do not keep a second way of doing something with hardware that nobody saw work.
+- Before firing hardware a person must watch (the drawer, the printer), tell him, and wait.
 - You cannot pull a trigger or see paper: for a check that needs a hand or an eye, prepare it
   (a page of barcodes, a named button), ask the owner, then read the device's log.
 

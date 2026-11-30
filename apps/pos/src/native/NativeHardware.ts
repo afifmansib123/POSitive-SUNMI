@@ -12,6 +12,8 @@ export interface Spec extends TurboModule {
   customerDisplay(): Promise<string>;
   showCustomer(content: string): Promise<boolean>;
   clearCustomer(): Promise<boolean>;
+  drawerInfo(): Promise<string>;
+  openDrawer(): Promise<string>;
   // Not a function to call but an event to listen to: one scan, as JSON, whichever scanner read it.
   readonly onScan: CodegenTypes.EventEmitter<string>;
 }
