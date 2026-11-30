@@ -70,7 +70,8 @@ export function expectedCash(shiftId = meta('shiftId')) {
 }
 
 // A cash sale, from basket to stored document. Returns its invoice number.
-export async function makeCashSale(lines: Omit<CartLine, 'id'>[]) {
+// `tendered` is what the customer handed over; left out, the next whole hundred taka is assumed.
+export async function makeCashSale(lines: Omit<CartLine, 'id'>[], tendered?: number) {
   const at = new Date();
   const cart = { at: at.toISOString(), lines: lines.map((l, i) => ({ id: `L${i + 1}`, ...l })) };
   // 1. Price it, with the shared engine on the local catalogue ...
@@ -83,7 +84,9 @@ export async function makeCashSale(lines: Omit<CartLine, 'id'>[]) {
   const cash = one<{ id: string }>("select id from payment_methods where type = 'cash'")!.id;
   const unit = JSON.parse(one<{ value: string }>("select value from settings where key = 'payment.cash_rounding_unit'")!.value) as number;
   const rounding = cashRounding(total, unit);
-  const tendered = Math.ceil((total + rounding) / 10000) * 10000;
+  const due = total + rounding; // what the drawer must receive
+  const given = tendered ?? Math.ceil(due / 10000) * 10000;
+  if (!Number.isSafeInteger(given) || given < due) throw new Error(`received ${given} is less than the ${due} to pay`);
 
   // 3. Take the next invoice number. The counter is raised in the SAME transaction that stores
   //    the sale: a number is used exactly when a sale exists for it. Killed before: neither
@@ -95,9 +98,9 @@ export async function makeCashSale(lines: Omit<CartLine, 'id'>[]) {
   const id = uuid();
   await store('sale', id, `/sales/${id}`, {
     shiftId: need('shiftId'), employeeId: need('employeeId'), offline: true, invoiceNo, priceRev: Number(need('rev')), cart, result,
-    payments: total ? [{ methodId: cash, amount: total, rounding, tendered, change: tendered - (total + rounding) }] : [],
+    payments: total ? [{ methodId: cash, amount: total, rounding, tendered: given, change: given - due }] : [],
   }, invoiceNo, [["insert or replace into counters (kind, fiscal_year, value) values ('invoice', ?, ?)", [fy, serial]]]);
-  return { id, invoiceNo, total };
+  return { id, invoiceNo, total, rounding, due, tendered: given, change: given - due };
 }
 
 // The receipt. Printing comes in chapter 13; what matters already is the ORDER: the sale is

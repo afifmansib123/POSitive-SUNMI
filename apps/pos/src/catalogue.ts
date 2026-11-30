@@ -12,9 +12,12 @@ export interface Found {
   quantity: number; // thousandths one scan sells: 1000, or a pack's
   packPrice: number | null;
   status: string;
+  unit: string; // the unit's symbol: pc, kg
+  allowsDecimal: number; // 1 when the unit may be sold in fractions (kg), 0 when only whole (pc)
 }
 const FOUND = `v.id as variantId, p.id as productId, p.name as name, p.name_bn as nameBn, v.name as variantName, v.price as price,
-  case when v.status = 'on_sale' and p.status = 'on_sale' then 'on_sale' else 'off_sale' end as status`;
+  case when v.status = 'on_sale' and p.status = 'on_sale' then 'on_sale' else 'off_sale' end as status,
+  (select symbol from units where id = p.unit_id) as unit, (select allows_decimal from units where id = p.unit_id) as allowsDecimal`;
 
 // What a scan sells (POS-023: always from the local catalogue, never the backend).
 // One index lookup on barcodes.code, then two rows by primary key.

@@ -1,0 +1,348 @@
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import * as basket from '../basket';
+import { search, type Found } from '../catalogue';
+import { meta } from '../db';
+import type { MovementType } from '../terminal';
+import { unprinted } from '../terminal';
+import { cashDue, cashier, endShift, lastSale, mirror, money, moveCash, payCash, printSale, quantity, shiftOpen, shopName, startShift, type Closed, type Paid } from '../till';
+import { Keypad, parse } from './Keypad';
+import { setLang, useWords, type Word } from './words';
+
+// The selling screen of a counter. It holds no rule of its own: what a scan does is basket.ts,
+// what paying does is till.ts. This file arranges, shows and asks.
+type Modal = null | { kind: 'pay' } | { kind: 'paid'; paid: Paid } | { kind: 'drawer' } | { kind: 'close' } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
+
+export function Till({ onDev }: { onDev: () => void }) {
+  const { t, name, lang } = useWords();
+  const b = useSyncExternalStore(basket.subscribe, basket.get);
+  const { width, height } = useWindowDimensions();
+  const wide = width > height;
+  const [query, setQuery] = useState('');
+  const [modal, setModal] = useState<Modal>(null);
+  const [tick, setTick] = useState(0); // raised when something outside React's sight changed (a shift, a print)
+  const refresh = () => setTick((n) => n + 1);
+  const [error, setError] = useState<string | null>(null);
+  const guard = async (work: () => Promise<void>) => { try { setError(null); await work(); } catch (e) { setError((e as Error).message); } refresh(); };
+
+  // The customer sees every change of the basket.
+  useEffect(() => { if (!modal || modal.kind === 'pay' || modal.kind === 'quantity') mirror(b).catch(() => {}); }, [b, modal]);
+
+  // No scan lands in the basket while a sheet is open or no shift is.
+  useEffect(() => { basket.hold(modal !== null || !shiftOpen()); return () => basket.hold(false); }, [modal, tick]);
+
+  const results = useMemo(() => (query.trim().length >= 2 ? search(query.trim(), 30) : []), [query]);
+  const waiting = useMemo(() => unprinted(), [tick, b, modal]);
+  const open = useMemo(() => shiftOpen(), [tick, modal]);
+
+  if (!meta('shopCode') || !meta('employeeId')) return <Centered><Text style={s.big}>{t('notSetUp')}</Text><Button id="till-dev" label="Dev" onPress={onDev} /></Centered>;
+  if (!open && modal?.kind !== 'closed') return <OpenShift onOpen={(float) => guard(async () => { await startShift(float); })} onDev={onDev} error={error} />;
+
+  const total = b.result?.totals.total ?? 0;
+  const due = cashDue(total);
+  const pick = (found: Found) => { basket.add(found); setQuery(''); };
+
+  return (
+    <View style={s.screen}>
+      <View style={s.bar}>
+        <Text style={s.barTitle}>{shopName()}</Text>
+        <Text style={s.barText}>{cashier()}</Text>
+        <View style={s.grow} />
+        <Button id="till-lang" small label={lang === 'en' ? 'বাংলা' : 'English'} onPress={() => setLang(lang === 'en' ? 'bn' : 'en')} />
+        <Button id="till-drawer" small label={t('drawer')} onPress={() => setModal({ kind: 'drawer' })} />
+        <Button id="till-close-shift" small label={t('closeShift')} onPress={() => (b.lines.length ? setError(t('basketNotEmpty')) : setModal({ kind: 'close' }))} />
+        <Button id="till-dev" small quiet label="Dev" onPress={onDev} />
+      </View>
+
+      <View style={[s.body, !wide && s.column]}>
+        <View style={s.left}>
+          <TextInput testID="till-search" style={s.search} value={query} onChangeText={setQuery} placeholder={t('search')} placeholderTextColor="#8a93a0" autoCorrect={false} autoCapitalize="none" />
+          {query.trim().length >= 2 ? (
+            <FlatList data={results} keyExtractor={(r) => r.variantId} keyboardShouldPersistTaps="handled" ListEmptyComponent={<Text style={s.hint}>{t('noResults')}</Text>}
+              renderItem={({ item }) => (
+                <Pressable testID={`result-${item.variantId}`} style={s.result} onPress={() => pick(item)}>
+                  <Text style={s.lineName}>{name(item.name, item.nameBn)}{item.variantName && item.variantName !== item.name ? ` · ${item.variantName}` : ''}</Text>
+                  <Text style={s.linePrice}>{money(item.price)}</Text>
+                </Pressable>
+              )} />
+          ) : (
+            <FlatList data={b.lines} keyExtractor={(l) => l.key} ListEmptyComponent={<Text style={s.hint}>{t('empty')}</Text>}
+              renderItem={({ item, index }) => (
+                <View style={s.line} testID={`line-${index}`}>
+                  <View style={s.grow}>
+                    <Text style={s.lineName}>{name(item.found.name, item.found.nameBn)}</Text>
+                    <Text style={s.lineSub}>{money(item.found.packPrice ?? item.found.price)} / {item.packBarcodeId ? quantity(item.found.quantity) + ' ' : ''}{item.found.unit}</Text>
+                  </View>
+                  <Round id={`line-${index}-minus`} label="−" onPress={() => basket.setQuantity(item.key, item.quantity - 1000)} />
+                  <Pressable testID={`line-${index}-qty`} style={s.qty} onPress={() => setModal({ kind: 'quantity', key: item.key, decimals: item.found.allowsDecimal ? 3 : 0, now: item.quantity })}>
+                    <Text style={s.qtyText}>{quantity(item.quantity)}</Text>
+                  </Pressable>
+                  <Round id={`line-${index}-plus`} label="+" onPress={() => basket.setQuantity(item.key, item.quantity + 1000)} />
+                  <Text style={s.lineTotal} testID={`line-${index}-total`}>{money(b.result?.lines[index]?.total ?? 0)}</Text>
+                  <Round id={`line-${index}-remove`} label="×" quiet onPress={() => basket.remove(item.key)} />
+                </View>
+              )} />
+          )}
+        </View>
+
+        <View style={[s.right, !wide && s.rightNarrow]}>
+          {error ? <Text style={[s.notice, s.bad]} testID="till-error">{error}</Text> : null}
+          {b.notice ? (
+            <Text testID="till-notice" style={[s.notice, b.notice.kind === 'added' ? s.good : s.bad]}>
+              {b.notice.kind === 'added' ? `${t('added')}: ${name(b.notice.name, b.notice.nameBn)}` : b.notice.kind === 'not_found' ? `${t('notFound')}: ${b.notice.code}` : `${t('offSale')}: ${name(b.notice.name, b.notice.nameBn)}`}
+            </Text>
+          ) : null}
+          <View style={s.grow} />
+          <Row label={t('items')} value={String(b.lines.length)} />
+          <Row label={b.result?.pricesIncludeVat === false ? t('vatAdded') : t('vat')} value={money(b.result?.totals.vat ?? 0)} />
+          <Row label={t('total')} value={money(total)} />
+          <View style={s.totalBox}>
+            <Text style={s.totalLabel}>{t('toPay')}</Text>
+            <Text style={s.total} testID="till-due">৳ {money(due)}</Text>
+          </View>
+          <Button id="till-pay" big label={t('cash')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'pay' })} />
+          <View style={s.rowButtons}>
+            <Button id="till-empty" small quiet label={t('emptyBasket')} disabled={!b.lines.length} onPress={() => basket.clear()} />
+            <Button id="till-reprint" small quiet label={t('reprint')} disabled={!lastSale()} onPress={() => guard(async () => { const last = lastSale(); if (last) { const r = await printSale(last.id); if (!r.ok) throw new Error(`${t('receiptFailed')}: ${r.why}`); } })} />
+          </View>
+          {waiting ? <Text style={[s.notice, s.bad]} testID="till-unprinted">{t('unprinted')}: {waiting}</Text> : null}
+        </View>
+      </View>
+
+      {modal?.kind === 'pay' ? <Pay due={due} onCancel={() => setModal(null)} onPay={(tendered) => guard(async () => { setModal({ kind: 'paid', paid: await payCash(tendered) }); })} /> : null}
+      {modal?.kind === 'paid' ? <PaidView paid={modal.paid} onAgain={() => guard(async () => { const r = await printSale(modal.paid.id); setModal({ kind: 'paid', paid: { ...modal.paid, printed: r.ok, why: r.why } }); })} onDone={() => { setModal(null); mirror().catch(() => {}); }} /> : null}
+      {modal?.kind === 'drawer' ? <Drawer onCancel={() => setModal(null)} onDo={(type, amount, reason) => guard(async () => { await moveCash(type, amount, reason); setModal(null); })} /> : null}
+      {modal?.kind === 'close' ? <CloseShift onCancel={() => setModal(null)} onClose={(counted) => guard(async () => { setModal({ kind: 'closed', closed: await endShift(counted) }); })} /> : null}
+      {modal?.kind === 'closed' ? <ClosedView closed={modal.closed} onDone={() => { setModal(null); refresh(); }} /> : null}
+      {modal?.kind === 'quantity' ? <Quantity decimals={modal.decimals} now={modal.now} onCancel={() => setModal(null)} onSet={(q) => { basket.setQuantity(modal.key, q); setModal(null); }} /> : null}
+    </View>
+  );
+}
+
+// ---------- the pieces ----------
+
+function Pay({ due, onPay, onCancel }: { due: number; onPay: (tendered: number) => void; onCancel: () => void }) {
+  const { t } = useWords();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const tendered = text ? parse(text, 2) : 0;
+  const enough = tendered >= due;
+  // The notes a customer is likely to hand over: the exact amount, then the next round figures above it.
+  const quick = [...new Set([10000, 50000, 100000].map((note) => Math.ceil(due / note) * note))].filter((v) => v > due).slice(0, 3);
+  return (
+    <Sheet>
+      <View style={s.sheetRow}>
+        <View style={s.sheetSide}>
+          <Text style={s.label}>{t('toPay')}</Text>
+          <Text style={s.huge} testID="pay-due">৳ {money(due)}</Text>
+          <Text style={s.label}>{t('received')}</Text>
+          <Text style={s.huge} testID="pay-received">৳ {text || '0'}</Text>
+          <Text style={s.label}>{t('change')}</Text>
+          <Text style={[s.huge, !enough && s.muted]} testID="pay-change">{enough ? `৳ ${money(tendered - due)}` : '—'}</Text>
+          {text && !enough ? <Text style={[s.notice, s.bad]}>{t('notEnough')}</Text> : null}
+        </View>
+        <View>
+          <View style={s.rowButtons}>
+            <Button id="pay-exact" small label={t('exact')} onPress={() => setText(money(due).replace(/,/g, ''))} />
+            {quick.map((v) => <Button key={v} id={`pay-quick-${v / 100}`} small label={money(v).replace(/\.00$/, '')} onPress={() => setText(String(v / 100))} />)}
+          </View>
+          <Keypad id="pay" value={text} onChange={setText} decimals={2} />
+        </View>
+      </View>
+      <View style={s.rowButtons}>
+        <Button id="pay-cancel" quiet label={t('cancel')} disabled={busy} onPress={onCancel} />
+        <Button id="pay-confirm" big grow label={t('confirm')} disabled={!enough || busy} onPress={() => { setBusy(true); onPay(tendered); }} />
+      </View>
+    </Sheet>
+  );
+}
+
+function PaidView({ paid, onAgain, onDone }: { paid: Paid; onAgain: () => void; onDone: () => void }) {
+  const { t } = useWords();
+  return (
+    <Sheet>
+      <Text style={s.label}>{t('paid')} · {paid.invoiceNo}</Text>
+      <Text style={s.label}>{t('change')}</Text>
+      <Text style={s.giant} testID="paid-change">৳ {money(paid.change)}</Text>
+      <Text style={[s.notice, paid.printed ? s.good : s.bad]} testID="paid-print">{paid.printed ? t('receiptPrinted') : `${t('receiptFailed')}${paid.why ? `: ${paid.why}` : ''}`}</Text>
+      <View style={s.rowButtons}>
+        <Button id="paid-again" quiet label={t('printAgain')} onPress={onAgain} />
+        <Button id="paid-done" big grow label={t('newSale')} onPress={onDone} />
+      </View>
+    </Sheet>
+  );
+}
+
+const REASONS: Record<MovementType, Word[]> = { drawer: ['rCheck', 'rCustomerChange'], in: ['rChange'], out: ['rSupplier', 'rSafe'] };
+function Drawer({ onDo, onCancel }: { onDo: (type: MovementType, amount: number, reason: string) => void; onCancel: () => void }) {
+  const { t } = useWords();
+  const [type, setType] = useState<MovementType>('drawer');
+  const [text, setText] = useState('');
+  const [reason, setReason] = useState('');
+  const amount = type === 'drawer' ? 0 : text ? parse(text, 2) : 0;
+  const ready = reason.trim().length > 0 && (type === 'drawer' || amount > 0);
+  return (
+    <Sheet>
+      <View style={s.rowButtons}>
+        {(['drawer', 'in', 'out'] as const).map((k) => <Button key={k} id={`drawer-type-${k}`} small quiet={type !== k} label={t(k === 'drawer' ? 'noSale' : k === 'in' ? 'cashIn' : 'cashOut')} onPress={() => { setType(k); setReason(''); }} />)}
+      </View>
+      <View style={s.sheetRow}>
+        <View style={s.sheetSide}>
+          {type !== 'drawer' ? (<><Text style={s.label}>{t('amount')}</Text><Text style={s.huge} testID="drawer-amount">৳ {text || '0'}</Text></>) : null}
+          <Text style={s.label}>{t('reason')}</Text>
+          <View style={s.rowButtons}>
+            {REASONS[type].map((r) => <Button key={r} id={`drawer-reason-${r}`} small quiet={reason !== t(r)} label={t(r)} onPress={() => setReason(t(r))} />)}
+          </View>
+          <TextInput testID="drawer-reason" style={s.search} value={reason} onChangeText={setReason} placeholder={t('reasonNeeded')} placeholderTextColor="#8a93a0" maxLength={200} />
+        </View>
+        {type !== 'drawer' ? <Keypad id="drawer" value={text} onChange={setText} decimals={2} /> : null}
+      </View>
+      <View style={s.rowButtons}>
+        <Button id="drawer-cancel" quiet label={t('cancel')} onPress={onCancel} />
+        <Button id="drawer-confirm" big grow label={t('confirm')} disabled={!ready} onPress={() => onDo(type, amount, reason.trim())} />
+      </View>
+    </Sheet>
+  );
+}
+
+function OpenShift({ onOpen, onDev, error }: { onOpen: (float: number) => void; onDev: () => void; error: string | null }) {
+  const { t, lang } = useWords();
+  const [text, setText] = useState('');
+  return (
+    <Centered>
+      <Text style={s.barTitle}>{shopName()} · {cashier()}</Text>
+      <Text style={s.label}>{t('float')}</Text>
+      <Text style={s.huge} testID="open-float">৳ {text || '0'}</Text>
+      <Keypad id="open" value={text} onChange={setText} decimals={2} />
+      {error ? <Text style={[s.notice, s.bad]}>{error}</Text> : null}
+      <View style={s.rowButtons}>
+        <Button id="till-lang" small quiet label={lang === 'en' ? 'বাংলা' : 'English'} onPress={() => setLang(lang === 'en' ? 'bn' : 'en')} />
+        <Button id="till-dev" small quiet label="Dev" onPress={onDev} />
+        <Button id="open-confirm" big grow label={t('openShift')} onPress={() => onOpen(text ? parse(text, 2) : 0)} />
+      </View>
+    </Centered>
+  );
+}
+
+function CloseShift({ onClose, onCancel }: { onClose: (counted: number) => void; onCancel: () => void }) {
+  const { t } = useWords();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <Sheet>
+      {/* Nothing here says what the drawer SHOULD hold: the count comes first (a blind count). */}
+      <Text style={s.label}>{t('countDrawer')}</Text>
+      <Text style={s.huge} testID="close-counted">৳ {text || '0'}</Text>
+      <Keypad id="close" value={text} onChange={setText} decimals={2} />
+      <View style={s.rowButtons}>
+        <Button id="close-cancel" quiet label={t('cancel')} disabled={busy} onPress={onCancel} />
+        <Button id="close-confirm" big grow label={t('closeShift')} disabled={!text || busy} onPress={() => { setBusy(true); onClose(parse(text, 2)); }} />
+      </View>
+    </Sheet>
+  );
+}
+
+function ClosedView({ closed, onDone }: { closed: Closed; onDone: () => void }) {
+  const { t } = useWords();
+  const d = closed.difference;
+  return (
+    <Sheet>
+      <Text style={s.barTitle}>{t('shiftClosed')}</Text>
+      <Row label={t('counted')} value={money(closed.counted)} />
+      {closed.expected !== null ? <Row label={t('expected')} value={money(closed.expected)} /> : null}
+      {d !== null ? <Text testID="closed-difference" style={[s.huge, d === 0 ? s.goodText : s.badText]}>{d === 0 ? t('noDifference') : `${t(d > 0 ? 'over' : 'short')} ৳ ${money(Math.abs(d))}`}</Text> : null}
+      {!closed.printed ? <Text style={[s.notice, s.bad]}>{t('receiptFailed')}{closed.why ? `: ${closed.why}` : ''}</Text> : null}
+      <Button id="closed-done" big label={t('ok')} onPress={onDone} />
+    </Sheet>
+  );
+}
+
+function Quantity({ decimals, now, onSet, onCancel }: { decimals: 0 | 3; now: number; onSet: (thousandths: number) => void; onCancel: () => void }) {
+  const { t } = useWords();
+  const [text, setText] = useState('');
+  return (
+    <Sheet>
+      <Text style={s.label}>{t('quantity')}</Text>
+      <Text style={s.huge} testID="qty-value">{text || quantity(now)}</Text>
+      <Keypad id="qty" value={text} onChange={setText} decimals={decimals} />
+      <View style={s.rowButtons}>
+        <Button id="qty-cancel" quiet label={t('cancel')} onPress={onCancel} />
+        <Button id="qty-confirm" big grow label={t('ok')} disabled={!text} onPress={() => onSet(parse(text, 3))} />
+      </View>
+    </Sheet>
+  );
+}
+
+const Sheet = ({ children }: { children: React.ReactNode }) => <View style={s.veil}><View style={s.sheet}>{children}</View></View>;
+const Centered = ({ children }: { children: React.ReactNode }) => <View style={[s.screen, s.center]}>{children}</View>;
+const Row = ({ label, value }: { label: string; value: string }) => <View style={s.row}><Text style={s.rowLabel}>{label}</Text><Text style={s.rowValue}>{value}</Text></View>;
+const Round = ({ id, label, onPress, quiet }: { id: string; label: string; onPress: () => void; quiet?: boolean }) => (
+  <Pressable testID={id} style={({ pressed }) => [s.round, quiet && s.roundQuiet, pressed && s.pressed]} onPress={onPress} hitSlop={6}><Text style={s.roundText}>{label}</Text></Pressable>
+);
+function Button({ id, label, onPress, disabled, big, small, quiet, grow }: { id: string; label: string; onPress: () => void; disabled?: boolean; big?: boolean; small?: boolean; quiet?: boolean; grow?: boolean }) {
+  return (
+    <Pressable testID={id} accessibilityLabel={label} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [s.button, big && s.buttonBig, grow && s.buttonGrow, small && s.buttonSmall, quiet && s.buttonQuiet, disabled && s.buttonOff, pressed && s.pressed]}>
+      <Text style={[s.buttonText, big && s.buttonTextBig, small && s.buttonTextSmall, quiet && s.buttonTextQuiet]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#f6f7f9' },
+  center: { alignItems: 'center', justifyContent: 'center', padding: 24 },
+  grow: { flex: 1 },
+  bar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: '#e1e5ea' },
+  barTitle: { fontSize: 20, fontWeight: '700', color: '#111', marginRight: 16 },
+  barText: { fontSize: 16, color: '#4a5562' },
+  body: { flex: 1, flexDirection: 'row' },
+  column: { flexDirection: 'column' },
+  left: { flex: 3, padding: 12 },
+  right: { flex: 2, padding: 16, backgroundColor: '#ffffff', borderLeftWidth: 1, borderColor: '#e1e5ea' },
+  rightNarrow: { flex: 0, borderLeftWidth: 0, borderTopWidth: 1 },
+  search: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#cfd6e0', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, fontSize: 18, color: '#111', marginBottom: 8 },
+  hint: { textAlign: 'center', color: '#8a93a0', fontSize: 18, marginTop: 48 },
+  result: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, padding: 14, marginBottom: 6 },
+  line: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginBottom: 6 },
+  lineName: { flex: 1, fontSize: 18, color: '#111' },
+  lineSub: { fontSize: 14, color: '#6b7684', marginTop: 2 },
+  linePrice: { fontSize: 18, color: '#111', fontWeight: '600' },
+  lineTotal: { width: 120, textAlign: 'right', fontSize: 20, fontWeight: '700', color: '#111', marginHorizontal: 12 },
+  qty: { minWidth: 76, height: 44, borderRadius: 8, borderWidth: 1, borderColor: '#cfd6e0', alignItems: 'center', justifyContent: 'center', marginHorizontal: 6, paddingHorizontal: 8 },
+  qtyText: { fontSize: 20, fontWeight: '600', color: '#111' },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#e6ebf2', alignItems: 'center', justifyContent: 'center' },
+  roundQuiet: { backgroundColor: 'transparent' },
+  roundText: { fontSize: 24, color: '#111', lineHeight: 28 },
+  pressed: { opacity: 0.6 },
+  notice: { fontSize: 16, padding: 10, borderRadius: 8, marginBottom: 8, overflow: 'hidden' },
+  good: { backgroundColor: '#e3f4e6', color: '#14652a' },
+  bad: { backgroundColor: '#fde8e6', color: '#9a1f14' },
+  goodText: { color: '#14652a' },
+  badText: { color: '#9a1f14' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, alignSelf: 'stretch' },
+  rowLabel: { fontSize: 17, color: '#4a5562' },
+  rowValue: { fontSize: 17, color: '#111', fontWeight: '600' },
+  totalBox: { marginVertical: 12, paddingVertical: 12, borderTopWidth: 1, borderColor: '#e1e5ea' },
+  totalLabel: { fontSize: 16, color: '#4a5562' },
+  total: { fontSize: 44, fontWeight: '800', color: '#111' },
+  rowButtons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 8 },
+  button: { backgroundColor: '#1a56db', borderRadius: 10, paddingVertical: 12, paddingHorizontal: 18, margin: 4, alignItems: 'center', justifyContent: 'center' },
+  buttonBig: { paddingVertical: 18, paddingHorizontal: 28 },
+  buttonGrow: { flexGrow: 1 },
+  buttonSmall: { paddingVertical: 8, paddingHorizontal: 12 },
+  buttonQuiet: { backgroundColor: '#e6ebf2' },
+  buttonOff: { opacity: 0.35 },
+  buttonText: { color: '#ffffff', fontSize: 18, fontWeight: '700' },
+  buttonTextBig: { fontSize: 24 },
+  buttonTextSmall: { fontSize: 15 },
+  buttonTextQuiet: { color: '#1b2430' },
+  veil: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(15, 20, 28, 0.45)', alignItems: 'center', justifyContent: 'center' },
+  sheet: { backgroundColor: '#ffffff', borderRadius: 16, padding: 24, minWidth: 420, maxWidth: '92%' },
+  sheetRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  sheetSide: { minWidth: 300, marginRight: 24, flexShrink: 1 },
+  label: { fontSize: 16, color: '#4a5562', marginTop: 8 },
+  big: { fontSize: 22, color: '#111', textAlign: 'center', marginBottom: 16 },
+  huge: { fontSize: 36, fontWeight: '700', color: '#111' },
+  giant: { fontSize: 64, fontWeight: '800', color: '#111' },
+  muted: { color: '#a3abb6' },
+});

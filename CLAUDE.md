@@ -135,6 +135,22 @@ after the code, from the code:
 - You cannot pull a trigger or see paper: for a check that needs a hand or an eye, prepare it
   (a page of barcodes, a named button), ask the owner, then read the device's log.
 
+### The till (chapter 16)
+
+- A screen holds no rule. It reads `basket` (the store in `src/basket.ts`) and calls `src/till.ts`;
+  it never adds money, stores a document or talks to hardware itself. A second layout uses the
+  same two files.
+- The order of a cash sale is `payCash` and nowhere else: stored and numbered, basket emptied,
+  drawer, customer's screen, receipt (marked printed only on success), upload started and not
+  waited for.
+- An amount or quantity is text while it is typed and becomes whole poisha or thousandths by
+  `parse` in `Keypad.tsx`. Never `parseFloat`.
+- A count of the drawer is blind: never show the expected figure before the count is entered.
+- Every control has a `testID`. Checks drive the screen by id (`uiautomator dump`, tap the middle
+  of the control's bounds) and read its texts back; never by coordinates.
+- Every word on a screen is in `src/ui/words.ts`, in English and Bangla.
+- One sheet at a time (`modal`); while one is open, scans are dropped (`basket.hold`).
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

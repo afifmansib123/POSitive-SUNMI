@@ -1,0 +1,73 @@
+import { useSyncExternalStore } from 'react';
+import { db, meta } from '../db';
+
+// Every word the till shows, in English and Bangla (LOC-01: each user picks a language).
+// The Bangla is to be corrected by a native reader before a shop sees it.
+const WORDS = {
+  search: ['Search by name or code', 'নাম বা কোড দিয়ে খুঁজুন'],
+  empty: ['Scan an item, or search for it', 'পণ্য স্ক্যান করুন অথবা খুঁজুন'],
+  noResults: ['Nothing found', 'কিছু পাওয়া যায়নি'],
+  added: ['Added', 'যোগ হয়েছে'],
+  notFound: ['Not in the catalogue', 'ক্যাটালগে নেই'],
+  offSale: ['Not on sale', 'বিক্রয়ের জন্য নয়'],
+  items: ['Items', 'পণ্য'],
+  vat: ['VAT (included)', 'ভ্যাট (অন্তর্ভুক্ত)'],
+  vatAdded: ['VAT', 'ভ্যাট'],
+  total: ['Total', 'সর্বমোট'],
+  toPay: ['To pay in cash', 'নগদে দিতে হবে'],
+  cash: ['Cash', 'নগদ'],
+  emptyBasket: ['Empty the basket', 'ঝুড়ি খালি করুন'],
+  reprint: ['Print last receipt again', 'শেষ রসিদ আবার ছাপুন'],
+  unprinted: ['Receipts not printed', 'ছাপা হয়নি এমন রসিদ'],
+  received: ['Received', 'গৃহীত'],
+  change: ['Change', 'ফেরত'],
+  exact: ['Exact', 'সঠিক অঙ্ক'],
+  confirm: ['Confirm', 'নিশ্চিত করুন'],
+  cancel: ['Cancel', 'বাতিল'],
+  notEnough: ['Less than the amount to pay', 'প্রদেয় অঙ্কের চেয়ে কম'],
+  paid: ['Paid', 'পরিশোধিত'],
+  receiptPrinted: ['Receipt printed', 'রসিদ ছাপা হয়েছে'],
+  receiptFailed: ['Receipt NOT printed', 'রসিদ ছাপা হয়নি'],
+  printAgain: ['Print again', 'আবার ছাপুন'],
+  newSale: ['New sale', 'নতুন বিক্রয়'],
+  drawer: ['Drawer', 'ড্রয়ার'],
+  noSale: ['Open, no sale', 'বিক্রয় ছাড়া খুলুন'],
+  cashIn: ['Cash in', 'নগদ জমা'],
+  cashOut: ['Cash out', 'নগদ উত্তোলন'],
+  amount: ['Amount', 'অঙ্ক'],
+  reason: ['Reason', 'কারণ'],
+  reasonNeeded: ['Choose or type a reason', 'কারণ বেছে নিন বা লিখুন'],
+  rChange: ['Change from the bank', 'ব্যাংক থেকে খুচরা'],
+  rSupplier: ['Paid a supplier', 'সরবরাহকারীকে পরিশোধ'],
+  rSafe: ['Moved to the safe', 'সিন্দুকে রাখা হয়েছে'],
+  rCheck: ['Checking the drawer', 'ড্রয়ার পরীক্ষা'],
+  rCustomerChange: ['Change for a customer', 'ক্রেতাকে খুচরা'],
+  openShift: ['Open the shift', 'শিফট শুরু করুন'],
+  float: ['Cash in the drawer now', 'এখন ড্রয়ারে নগদ'],
+  closeShift: ['Close shift', 'শিফট শেষ'],
+  countDrawer: ['Count the drawer and enter the amount', 'ড্রয়ার গুনে অঙ্ক লিখুন'],
+  shiftClosed: ['Shift closed', 'শিফট শেষ হয়েছে'],
+  counted: ['Counted', 'গণনা'],
+  expected: ['Expected', 'থাকার কথা'],
+  over: ['Over', 'বেশি'],
+  short: ['Short', 'কম'],
+  noDifference: ['No difference', 'কোনো পার্থক্য নেই'],
+  basketNotEmpty: ['Finish or empty the basket first', 'আগে ঝুড়ি শেষ বা খালি করুন'],
+  quantity: ['Quantity', 'পরিমাণ'],
+  ok: ['OK', 'ঠিক আছে'],
+  notSetUp: ['This terminal has not synced yet. It needs a connection once.', 'এই টার্মিনাল এখনো সিঙ্ক হয়নি। একবার সংযোগ প্রয়োজন।'],
+} as const;
+export type Word = keyof typeof WORDS;
+export type Lang = 'en' | 'bn';
+
+let lang: Lang = (meta('lang') as Lang | undefined) ?? 'en';
+const listeners = new Set<() => void>();
+export function setLang(next: Lang) {
+  lang = next;
+  db.executeSync('insert or replace into meta (key, value) values (?, ?)', ['lang', next]); // remembered on this terminal
+  listeners.forEach((l) => l());
+}
+export function useWords() {
+  const current = useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => lang);
+  return { lang: current, t: (key: Word) => WORDS[key][current === 'en' ? 0 : 1], name: (en: string, bn?: string | null) => (current === 'bn' && bn ? bn : en) };
+}

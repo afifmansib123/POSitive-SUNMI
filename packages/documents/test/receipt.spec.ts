@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDhaka, formatMoney, formatQuantity, formatRate, saleReceipt, type Block, type ReceiptOptions, type SaleReceiptData } from '../src/receipt.js';
+import { formatDhaka, formatMoney, formatQuantity, formatRate, saleReceipt, shiftReceipt, type Block, type ReceiptOptions, type SaleReceiptData, type ShiftReceiptData } from '../src/receipt.js';
 import { fiscalYearOf, formatCreditNoteNo, formatInvoiceNo, invoiceNoFits, parseInvoiceNo } from '../src/index.js';
 
 const western = { numerals: 'western', grouping: 'lakh' } as const;
@@ -103,5 +103,27 @@ describe('the sales receipt', () => {
   it('leaves out received and change when the exact amount was paid', () => {
     const exact = saleReceipt({ ...sale, payments: [{ name: 'Cash', amount: 18200, rounding: 0, tendered: 18200, change: 0 }] }, options({ language: 'en' }));
     expect(words(exact.blocks)).not.toContain('Change');
+  });
+});
+
+const shift: ShiftReceiptData = {
+  shop: { name: 'Corner shop', nameBn: 'মোড়ের দোকান' }, terminal: 'T1', cashier: 'Rina', openedAt: '2026-11-30T03:00:00.000Z', closedAt: '2026-11-30T12:00:00.000Z',
+  float: 100000, sales: 12, cashSales: 345600, cashIn: 200000, cashOut: 50000, drawerOpenedByHand: 2, expected: 595600, counted: 595600,
+};
+
+describe('the shift report', () => {
+  it('shows every figure of the drawer and says when the count is exact', () => {
+    const text = words(shiftReceipt(shift, options({ language: 'en' })).blocks);
+    for (const must of ['Shift report', 'T1', 'Rina', '30-11-2026 09:00', '30-11-2026 18:00', '1,000.00', '12', '3,456.00', '2,000.00', '-500.00', '5,956.00', 'No difference']) expect(text).toContain(must);
+  });
+  it('says short or over, with the amount', () => {
+    expect(words(shiftReceipt({ ...shift, counted: 590000 }, options({ language: 'en' })).blocks)).toContain('Short | 56.00');
+    expect(words(shiftReceipt({ ...shift, counted: 600000 }, options({ language: 'bn' })).blocks)).toContain('বেশি | 44.00');
+  });
+  it('leaves out what the terminal does not know, and never guesses a difference', () => {
+    const adopted = shiftReceipt({ ...shift, openedAt: null, float: null, sales: null, cashSales: null, cashIn: null, cashOut: null, drawerOpenedByHand: null, expected: null, counted: 12300 }, options({ language: 'en' }));
+    const text = words(adopted.blocks);
+    expect(text).toContain('Counted | 123.00');
+    for (const absent of ['Opening float', 'Expected', 'Short', 'Over', 'No difference']) expect(text).not.toContain(absent);
   });
 });

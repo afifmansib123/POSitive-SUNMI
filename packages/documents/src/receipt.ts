@@ -177,3 +177,75 @@ export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
   b.push({ t: 'text', text: d.footer ?? w('thanks'), align: 'center' });
   return { paper: o.paper, blocks: b };
 }
+
+// ---------- the shift report ----------
+// Printed when a shift is closed (section 7.2). A figure the terminal does not have (a shift it
+// did not open itself) is null and its line is left out: a wrong figure would be worse than none.
+export interface ShiftReceiptData {
+  shop: { name?: string; nameBn?: string | null };
+  terminal: string;
+  cashier?: string | null;
+  openedAt: string | null;
+  closedAt: string;
+  float: number | null;
+  sales: number | null;
+  cashSales: number | null;
+  cashIn: number | null;
+  cashOut: number | null;
+  drawerOpenedByHand: number | null;
+  expected: number | null;
+  counted: number;
+}
+
+const SHIFT_WORDS = {
+  title: ['Shift report', 'শিফট রিপোর্ট'],
+  terminal: ['Terminal', 'টার্মিনাল'],
+  cashier: ['Cashier', 'ক্যাশিয়ার'],
+  opened: ['Opened', 'শুরু'],
+  closed: ['Closed', 'শেষ'],
+  float: ['Opening float', 'শুরুর নগদ'],
+  sales: ['Sales', 'বিক্রয় সংখ্যা'],
+  cashSales: ['Cash sales', 'নগদ বিক্রয়'],
+  cashIn: ['Cash in', 'নগদ জমা'],
+  cashOut: ['Cash out', 'নগদ উত্তোলন'],
+  byHand: ['Drawer opened, no sale', 'বিক্রয় ছাড়া ড্রয়ার খোলা'],
+  expected: ['Expected in drawer', 'ড্রয়ারে থাকার কথা'],
+  counted: ['Counted', 'গণনা'],
+  over: ['Over', 'বেশি'],
+  short: ['Short', 'কম'],
+  exact: ['No difference', 'কোনো পার্থক্য নেই'],
+  signature: ['Signature', 'স্বাক্ষর'],
+} as const;
+
+export function shiftReceipt(d: ShiftReceiptData, o: ReceiptOptions): Receipt {
+  const w = (key: keyof typeof SHIFT_WORDS) => (o.language === 'en' ? SHIFT_WORDS[key][0] : o.language === 'bn' ? SHIFT_WORDS[key][1] : `${SHIFT_WORDS[key][1]} / ${SHIFT_WORDS[key][0]}`);
+  const money = (n: number) => formatMoney(n, o);
+  const pair = (left: string, right: string, bold = false, size?: Size): Block => ({ t: 'cols', size, cells: [{ text: left, w: 60, bold }, { text: right, w: 40, align: 'right', bold }] });
+  const b: Block[] = [];
+  const name = o.language === 'en' || !d.shop.nameBn ? d.shop.name : o.language === 'bn' ? d.shop.nameBn : `${d.shop.nameBn}\n${d.shop.name}`;
+  if (name) b.push({ t: 'text', text: name, align: 'center', bold: true, size: 'l' });
+  b.push({ t: 'text', text: w('title'), align: 'center', bold: true });
+  b.push({ t: 'rule' });
+  b.push(pair(w('terminal'), d.terminal));
+  if (d.cashier) b.push(pair(w('cashier'), d.cashier));
+  if (d.openedAt) b.push(pair(w('opened'), formatDhaka(d.openedAt, o)));
+  b.push(pair(w('closed'), formatDhaka(d.closedAt, o)));
+  b.push({ t: 'rule' });
+  if (d.float !== null) b.push(pair(w('float'), money(d.float)));
+  if (d.sales !== null) b.push(pair(w('sales'), digits(String(d.sales), o)));
+  if (d.cashSales !== null) b.push(pair(w('cashSales'), money(d.cashSales)));
+  if (d.cashIn !== null) b.push(pair(w('cashIn'), money(d.cashIn)));
+  if (d.cashOut !== null) b.push(pair(w('cashOut'), `-${money(d.cashOut)}`));
+  if (d.drawerOpenedByHand !== null) b.push(pair(w('byHand'), digits(String(d.drawerOpenedByHand), o)));
+  b.push({ t: 'rule', dashed: true });
+  if (d.expected !== null) b.push(pair(w('expected'), money(d.expected), true));
+  b.push(pair(w('counted'), money(d.counted), true));
+  if (d.expected !== null) {
+    const diff = d.counted - d.expected;
+    b.push(diff === 0 ? { t: 'text', text: w('exact'), bold: true } : pair(w(diff > 0 ? 'over' : 'short'), money(Math.abs(diff)), true, 'l'));
+  }
+  b.push({ t: 'rule' });
+  b.push({ t: 'feed', lines: 2 });
+  b.push({ t: 'text', text: `${w('signature')}: ______________________` });
+  return { paper: o.paper, blocks: b };
+}

@@ -1,0 +1,95 @@
+import { cashRounding } from '@positive/pricing';
+import { formatMoney, formatQuantity, shiftReceipt, type ReceiptOptions } from '@positive/documents';
+import { api } from './api';
+import * as basket from './basket';
+import { meta, one } from './db';
+import { clearCustomer, openDrawer, print, printerInfo, showCustomer, type PrintResult } from './hardware';
+import { upload } from './outbox';
+import { receiptOf, receiptOptions } from './receipt';
+import { cashMovement, closeShift, expectedCash, makeCashSale, markPrinted, openShift, type MovementType } from './terminal';
+
+// What the till DOES, without a pixel: the selling screen (src/ui) only calls these and shows
+// what they return. Each is the order of things fixed in chapters 12 to 15:
+//   a sale        stored and numbered -> drawer -> receipt -> marked printed
+//   a movement    recorded -> drawer
+//   a shift       float; then a count, a close and a report
+// The upload is tried after each and never waited for: no connection changes nothing here.
+const options = (): Pick<ReceiptOptions, 'numerals' | 'grouping'> => { const o = receiptOptions(80); return { numerals: o.numerals, grouping: o.grouping }; };
+export const money = (poisha: number) => formatMoney(poisha, options());
+export const quantity = (thousandths: number) => formatQuantity(thousandths, options());
+const send = () => { upload().catch(() => {}); };
+
+export const shiftOpen = () => Boolean(meta('shiftId'));
+export const cashier = () => meta('employeeName') ?? '';
+export const shopName = () => (JSON.parse(meta('shop') ?? '{}') as { name?: string }).name ?? meta('shopCode') ?? '';
+
+// What the customer must hand over in cash for this total: the total as cash rounding changes it.
+export function cashDue(total: number) {
+  const unit = JSON.parse(one<{ value: string }>("select value from settings where key = 'payment.cash_rounding_unit'")?.value ?? '100') as number;
+  return total + cashRounding(total, unit);
+}
+
+// ---------- the customer's screen ----------
+export async function mirror(b = basket.get()) {
+  if (!b.lines.length || !b.result) return void (await clearCustomer());
+  await showCustomer({
+    title: 'আপনার কেনাকাটা · Your purchase',
+    rows: b.lines.map((l, i) => ({ left: `${quantity(l.quantity)} x ${l.found.nameBn ? `${l.found.nameBn} · ` : ''}${l.found.name}`, right: money(b.result!.lines[i]?.total ?? 0) })),
+    totalLabel: 'সর্বমোট · Total', total: `৳ ${money(cashDue(b.result.totals.total))}`,
+  });
+}
+
+// ---------- a sale ----------
+export interface Paid { id: string; invoiceNo: string; total: number; due: number; tendered: number; change: number; drawer: boolean; printed: boolean; why?: string }
+export async function payCash(tendered: number): Promise<Paid> {
+  if (!basket.get().lines.length) throw new Error('the basket is empty');
+  const sale = await makeCashSale(basket.cartLines(), tendered); // stored, numbered: from here on the sale exists
+  basket.clear();
+  const drawer = await openDrawer(); // at once: the customer is holding out cash
+  showCustomer({ title: 'ধন্যবাদ · Thank you', rows: [{ left: 'গৃহীত · Received', right: money(sale.tendered) }], totalLabel: 'ফেরত · Change', total: `৳ ${money(sale.change)}` }).catch(() => {});
+  const printed = await printSale(sale.id);
+  send();
+  return { id: sale.id, invoiceNo: sale.invoiceNo, total: sale.total, due: sale.due, tendered: sale.tendered, change: sale.change, drawer: drawer.ok, printed: printed.ok, why: printed.why };
+}
+
+// Print a stored sale. Marked printed only when the printer said the paper is out; printed
+// before, it carries the reprint mark.
+export async function printSale(id: string): Promise<PrintResult> {
+  const already = one<{ printed: number }>('select printed from documents where id = ?', [id])?.printed === 1;
+  const r = await print(await receiptOf(id, already));
+  if (r.ok) markPrinted(id);
+  return r;
+}
+export const lastSale = () => one<{ id: string; number: string; printed: number }>("select id, number, printed from documents where kind = 'sale' order by seq desc limit 1");
+
+// ---------- the drawer without a sale ----------
+export async function moveCash(type: MovementType, amount: number, reason: string) {
+  await cashMovement(type, amount, reason); // recorded ...
+  const drawer = await openDrawer(); //         ... then opened
+  send();
+  return drawer;
+}
+
+// ---------- the shift ----------
+export async function startShift(float: number) { const id = await openShift(float); send(); return id; }
+
+export interface Closed { id: string; counted: number; expected: number | null; difference: number | null; printed: boolean; why?: string }
+// The cashier counts the drawer and types the figure WITHOUT being shown what is expected; only
+// then is the shift closed and the difference shown and printed.
+export async function endShift(counted: number): Promise<Closed> {
+  const mine = expectedCash();
+  const opened = one<{ made_at: string }>("select made_at from documents where kind = 'shift' and id = ?", [meta('shiftId') ?? '']);
+  const id = await closeShift(counted);
+  await clearCustomer();
+  const paper = (await printerInfo()).paper ?? 80;
+  const printed = await print(shiftReceipt({
+    shop: JSON.parse(meta('shop') ?? '{}'), terminal: meta('terminalCode') ?? '', cashier: cashier(), openedAt: opened?.made_at ?? null, closedAt: new Date().toISOString(),
+    float: mine?.float ?? null, sales: mine?.sales ?? null, cashSales: mine?.cashSales ?? null, cashIn: mine?.cashIn ?? null, cashOut: mine?.cashOut ?? null,
+    drawerOpenedByHand: mine?.drawerOpenedByHand ?? null, expected: mine?.expected ?? null, counted,
+  }, receiptOptions(paper)));
+  send();
+  return { id, counted, expected: mine?.expected ?? null, difference: mine ? counted - mine.expected : null, printed: printed.ok, why: printed.why };
+}
+
+// What the backend makes of a shift, for comparing with the terminal's own sum (chapter 15).
+export const shiftAtBackend = (id: string) => api<{ openingFloat: number; sales: number; cashSales: number; cashIn: number; cashOut: number; expectedCash: number; countedCash: number; difference: number }>(`/shifts/${id}`);
