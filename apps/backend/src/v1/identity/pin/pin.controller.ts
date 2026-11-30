@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { Ctx, type RequestContext } from '../../../common/request-context.js';
 import { ZodPipe } from '../../../common/zod.pipe.js';
@@ -12,6 +12,11 @@ const authoriseDto = z.object({ pin, permission: z.enum(Object.keys(PERMISSIONS)
 @Controller('pin')
 export class PinController {
   constructor(private readonly pins: PinService) {}
+
+  @Get('staff')
+  staff(@Ctx() ctx: RequestContext) {
+    return this.pins.staff(ctx);
+  }
 
   @Post('check')
   check(@Ctx() ctx: RequestContext, @Body(new ZodPipe(checkDto)) body: z.infer<typeof checkDto>) {

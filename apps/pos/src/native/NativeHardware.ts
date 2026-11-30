@@ -14,6 +14,9 @@ export interface Spec extends TurboModule {
   clearCustomer(): Promise<boolean>;
   drawerInfo(): Promise<string>;
   openDrawer(): Promise<string>;
+  // Not hardware, but work that must run in native code to be fast enough: the slow hash that
+  // proves a PIN (PBKDF2-HMAC-SHA256, 32 bytes, hex).
+  pinProof(pin: string, saltHex: string, iterations: number): Promise<string>;
   // Not a function to call but an event to listen to: one scan, as JSON, whichever scanner read it.
   readonly onScan: CodegenTypes.EventEmitter<string>;
 }

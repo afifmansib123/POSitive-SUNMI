@@ -67,7 +67,8 @@ export class ShiftService {
     }
     if (!dto.offline && shift.closedAt) throw new AppError('SHIFT_CLOSED');
     // Whoever may open the drawer may put cash in and take it out. There is no drawer on a handheld.
-    const problems = await this.actor.check(ctx, dto, 'OPEN_DRAWER');
+    // An employee without the permission needs a manager's go-ahead (a PIN typed at the terminal).
+    const problems = await this.actor.allowed(ctx, dto, 'OPEN_DRAWER');
     return this.db.transaction(async (tx) => {
       const [movement] = await tx
         .insert(shiftCashMovements)
@@ -78,7 +79,7 @@ export class ShiftService {
         .onConflictDoNothing({ target: shiftCashMovements.id })
         .returning();
       if (!movement) return (await tx.select().from(shiftCashMovements).where(eq(shiftCashMovements.id, movementId)))[0]!;
-      await this.audit.record(ctx, { action: `shift.cash_${dto.type}`, entity: 'shift', entityId: shiftId, after: { ...movement, problems } }, tx);
+      await this.audit.record(ctx, { action: `shift.cash_${dto.type}`, entity: 'shift', entityId: shiftId, after: { ...movement, problems, approvals: dto.approvals } }, tx);
       return movement;
     });
   }
@@ -89,7 +90,7 @@ export class ShiftService {
     const shift = await this.find(ctx.shopId!, id, terminal.id);
     if (!shift) throw new AppError('SHIFT_NOT_FOUND');
     if (!shift.closedAt) {
-      const problems = await this.actor.check(ctx, dto, 'SHIFT_CLOSE');
+      const problems = await this.actor.allowed(ctx, dto, 'SHIFT_CLOSE');
       await this.db.transaction(async (tx) => {
         const [closed] = await tx
           .update(shifts)

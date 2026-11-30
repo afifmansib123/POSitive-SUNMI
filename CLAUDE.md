@@ -151,6 +151,21 @@ after the code, from the code:
 - Every word on a screen is in `src/ui/words.ts`, in English and Bangla.
 - One sheet at a time (`modal`); while one is open, scans are dropped (`basket.hold`).
 
+### Staff on the terminal (chapter 17)
+
+- A PIN is written only through `pinColumns` (backend): the keyed hash and the offline proof
+  together. Neither, and no PIN, ever leaves in an answer except the proof in `GET /pin/staff`.
+- The backend's `PIN_PEPPER` never goes to a device, in any form.
+- Who is at the till is `staff.session()`; what they may do is `staff.can(permission)`. A screen
+  asks these; it never reads permissions from the database itself.
+- Something a person may not do alone goes through `staff.approve` and the manager's id goes into
+  the document as `approvedBy`. The backend decides again when the document arrives; the
+  terminal's check is for the person at the till, not for security.
+- A number about a device (how long, how many) is measured on the device before it is written
+  into code or a comment.
+- A long run of taps on a device goes to a log in the background and is read from there; never
+  start a second run while one may still be going.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

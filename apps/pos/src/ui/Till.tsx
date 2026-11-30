@@ -1,21 +1,25 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as basket from '../basket';
 import { search, type Found } from '../catalogue';
 import { meta } from '../db';
 import type { MovementType } from '../terminal';
 import { unprinted } from '../terminal';
 import { cashDue, cashier, endShift, lastSale, mirror, money, moveCash, payCash, printSale, quantity, shiftOpen, shopName, startShift, type Closed, type Paid } from '../till';
-import { Keypad, parse } from './Keypad';
+import * as staff from '../staff';
+import { Keypad, parse, useNarrow } from './Keypad';
+import { PinEntry } from './SignIn';
 import { setLang, useWords, type Word } from './words';
 
 // The selling screen of a counter. It holds no rule of its own: what a scan does is basket.ts,
 // what paying does is till.ts. This file arranges, shows and asks.
-type Modal = null | { kind: 'pay' } | { kind: 'paid'; paid: Paid } | { kind: 'drawer' } | { kind: 'close' } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
+// `approvedBy`: the manager who allowed it, when the person at the till may not do it alone.
+type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE' } | { kind: 'pay' } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
 
-export function Till({ onDev }: { onDev: () => void }) {
+export function Till({ onDev }: { onDev: () => void; synced: number }) {
   const { t, name, lang } = useWords();
   const b = useSyncExternalStore(basket.subscribe, basket.get);
+  const me = useSyncExternalStore(staff.subscribe, staff.session);
   const { width, height } = useWindowDimensions();
   const wide = width > height;
   const [query, setQuery] = useState('');
@@ -29,13 +33,16 @@ export function Till({ onDev }: { onDev: () => void }) {
   useEffect(() => { if (!modal || modal.kind === 'pay' || modal.kind === 'quantity') mirror(b).catch(() => {}); }, [b, modal]);
 
   // No scan lands in the basket while a sheet is open or no shift is.
-  useEffect(() => { basket.hold(modal !== null || !shiftOpen()); return () => basket.hold(false); }, [modal, tick]);
+  useEffect(() => { basket.hold(modal !== null || !shiftOpen() || !me); return () => basket.hold(false); }, [modal, tick, me]);
 
   const results = useMemo(() => (query.trim().length >= 2 ? search(query.trim(), 30) : []), [query]);
   const waiting = useMemo(() => unprinted(), [tick, b, modal]);
   const open = useMemo(() => shiftOpen(), [tick, modal]);
 
-  if (!meta('shopCode') || !meta('employeeId')) return <Centered><Text style={s.big}>{t('notSetUp')}</Text><Button id="till-dev" label="Dev" onPress={onDev} /></Centered>;
+  if (!meta('shopCode')) return <Centered><Text style={s.big}>{t('notSetUp')}</Text><Button id="till-dev" label="Dev" onPress={onDev} /></Centered>;
+  // Nobody is signed in: the till shows nothing of the shop but the names.
+  if (!me) return <Centered><PinEntry id="signin" title={t('signIn')} people={staff.staffList()} check={staff.signIn} onDone={() => { setError(null); refresh(); }} /><Button id="till-dev" small quiet label="Dev" onPress={onDev} /></Centered>;
+  if (!staff.can('SELL')) return <Centered><Text style={s.big}>{me.name}: {t('mayNotSell')}</Text><Button id="till-lock" label={t('lock')} onPress={staff.signOut} /></Centered>;
   if (!open && modal?.kind !== 'closed') return <OpenShift onOpen={(float) => guard(async () => { await startShift(float); })} onDev={onDev} error={error} />;
 
   const total = b.result?.totals.total ?? 0;
@@ -46,11 +53,12 @@ export function Till({ onDev }: { onDev: () => void }) {
     <View style={s.screen}>
       <View style={s.bar}>
         <Text style={s.barTitle}>{shopName()}</Text>
-        <Text style={s.barText}>{cashier()}</Text>
+        <Text style={s.barText} testID="till-cashier">{me.name}</Text>
         <View style={s.grow} />
         <Button id="till-lang" small label={lang === 'en' ? 'বাংলা' : 'English'} onPress={() => setLang(lang === 'en' ? 'bn' : 'en')} />
-        <Button id="till-drawer" small label={t('drawer')} onPress={() => setModal({ kind: 'drawer' })} />
-        <Button id="till-close-shift" small label={t('closeShift')} onPress={() => (b.lines.length ? setError(t('basketNotEmpty')) : setModal({ kind: 'close' }))} />
+        <Button id="till-drawer" small label={t('drawer')} onPress={() => setModal(staff.can('OPEN_DRAWER') ? { kind: 'drawer' } : { kind: 'approve', permission: 'OPEN_DRAWER' })} />
+        <Button id="till-close-shift" small label={t('closeShift')} onPress={() => (b.lines.length ? setError(t('basketNotEmpty')) : setModal(staff.can('SHIFT_CLOSE') ? { kind: 'close' } : { kind: 'approve', permission: 'SHIFT_CLOSE' }))} />
+        <Button id="till-lock" small quiet label={t('lock')} onPress={() => (b.lines.length ? setError(t('basketNotEmpty')) : staff.signOut())} />
         <Button id="till-dev" small quiet label="Dev" onPress={onDev} />
       </View>
 
@@ -68,8 +76,8 @@ export function Till({ onDev }: { onDev: () => void }) {
           ) : (
             <FlatList data={b.lines} keyExtractor={(l) => l.key} ListEmptyComponent={<Text style={s.hint}>{t('empty')}</Text>}
               renderItem={({ item, index }) => (
-                <View style={s.line} testID={`line-${index}`}>
-                  <View style={s.grow}>
+                <View style={[s.line, !wide && s.lineNarrow]} testID={`line-${index}`}>
+                  <View style={wide ? s.grow : s.lineHead}>
                     <Text style={s.lineName}>{name(item.found.name, item.found.nameBn)}</Text>
                     <Text style={s.lineSub}>{money(item.found.packPrice ?? item.found.price)} / {item.packBarcodeId ? quantity(item.found.quantity) + ' ' : ''}{item.found.unit}</Text>
                   </View>
@@ -111,8 +119,15 @@ export function Till({ onDev }: { onDev: () => void }) {
 
       {modal?.kind === 'pay' ? <Pay due={due} onCancel={() => setModal(null)} onPay={(tendered) => guard(async () => { setModal({ kind: 'paid', paid: await payCash(tendered) }); })} /> : null}
       {modal?.kind === 'paid' ? <PaidView paid={modal.paid} onAgain={() => guard(async () => { const r = await printSale(modal.paid.id); setModal({ kind: 'paid', paid: { ...modal.paid, printed: r.ok, why: r.why } }); })} onDone={() => { setModal(null); mirror().catch(() => {}); }} /> : null}
-      {modal?.kind === 'drawer' ? <Drawer onCancel={() => setModal(null)} onDo={(type, amount, reason) => guard(async () => { await moveCash(type, amount, reason); setModal(null); })} /> : null}
-      {modal?.kind === 'close' ? <CloseShift onCancel={() => setModal(null)} onClose={(counted) => guard(async () => { setModal({ kind: 'closed', closed: await endShift(counted) }); })} /> : null}
+      {modal?.kind === 'approve' ? (
+        <View style={s.veil}>
+          <PinEntry id="approve" title={t(modal.permission === 'OPEN_DRAWER' ? 'managerDrawer' : 'managerClose')} people={staff.whoHolds(modal.permission)}
+            check={(id, pin) => staff.approve(id, pin, modal.permission)} onCancel={() => setModal(null)}
+            onDone={(manager) => setModal(modal.permission === 'OPEN_DRAWER' ? { kind: 'drawer', approvedBy: manager.id } : { kind: 'close', approvedBy: manager.id })} />
+        </View>
+      ) : null}
+      {modal?.kind === 'drawer' ? <Drawer onCancel={() => setModal(null)} onDo={(type, amount, reason) => guard(async () => { await moveCash(type, amount, reason, modal.approvedBy); setModal(null); })} /> : null}
+      {modal?.kind === 'close' ? <CloseShift onCancel={() => setModal(null)} onClose={(counted) => guard(async () => { setModal({ kind: 'closed', closed: await endShift(counted, modal.approvedBy) }); })} /> : null}
       {modal?.kind === 'closed' ? <ClosedView closed={modal.closed} onDone={() => { setModal(null); refresh(); }} /> : null}
       {modal?.kind === 'quantity' ? <Quantity decimals={modal.decimals} now={modal.now} onCancel={() => setModal(null)} onSet={(q) => { basket.setQuantity(modal.key, q); setModal(null); }} /> : null}
     </View>
@@ -127,20 +142,31 @@ function Pay({ due, onPay, onCancel }: { due: number; onPay: (tendered: number) 
   const [busy, setBusy] = useState(false);
   const tendered = text ? parse(text, 2) : 0;
   const enough = tendered >= due;
+  const narrow = useNarrow();
   // The notes a customer is likely to hand over: the exact amount, then the next round figures above it.
   const quick = [...new Set([10000, 50000, 100000].map((note) => Math.ceil(due / note) * note))].filter((v) => v > due).slice(0, 3);
   return (
     <Sheet>
-      <View style={s.sheetRow}>
-        <View style={s.sheetSide}>
-          <Text style={s.label}>{t('toPay')}</Text>
-          <Text style={s.huge} testID="pay-due">৳ {money(due)}</Text>
-          <Text style={s.label}>{t('received')}</Text>
-          <Text style={s.huge} testID="pay-received">৳ {text || '0'}</Text>
-          <Text style={s.label}>{t('change')}</Text>
-          <Text style={[s.huge, !enough && s.muted]} testID="pay-change">{enough ? `৳ ${money(tendered - due)}` : '—'}</Text>
+      <Sides>
+        <Side>
+          {narrow ? (
+            <>
+              <Row label={t('toPay')} value={`৳ ${money(due)}`} id="pay-due" />
+              <Row label={t('received')} value={`৳ ${text || '0'}`} id="pay-received" />
+              <Row label={t('change')} value={enough ? `৳ ${money(tendered - due)}` : '—'} id="pay-change" />
+            </>
+          ) : (
+            <>
+              <Text style={s.label}>{t('toPay')}</Text>
+              <Text style={s.huge} testID="pay-due">৳ {money(due)}</Text>
+              <Text style={s.label}>{t('received')}</Text>
+              <Text style={s.huge} testID="pay-received">৳ {text || '0'}</Text>
+              <Text style={s.label}>{t('change')}</Text>
+              <Text style={[s.huge, !enough && s.muted]} testID="pay-change">{enough ? `৳ ${money(tendered - due)}` : '—'}</Text>
+            </>
+          )}
           {text && !enough ? <Text style={[s.notice, s.bad]}>{t('notEnough')}</Text> : null}
-        </View>
+        </Side>
         <View>
           <View style={s.rowButtons}>
             <Button id="pay-exact" small label={t('exact')} onPress={() => setText(money(due).replace(/,/g, ''))} />
@@ -148,7 +174,7 @@ function Pay({ due, onPay, onCancel }: { due: number; onPay: (tendered: number) 
           </View>
           <Keypad id="pay" value={text} onChange={setText} decimals={2} />
         </View>
-      </View>
+      </Sides>
       <View style={s.rowButtons}>
         <Button id="pay-cancel" quiet label={t('cancel')} disabled={busy} onPress={onCancel} />
         <Button id="pay-confirm" big grow label={t('confirm')} disabled={!enough || busy} onPress={() => { setBusy(true); onPay(tendered); }} />
@@ -186,17 +212,17 @@ function Drawer({ onDo, onCancel }: { onDo: (type: MovementType, amount: number,
       <View style={s.rowButtons}>
         {(['drawer', 'in', 'out'] as const).map((k) => <Button key={k} id={`drawer-type-${k}`} small quiet={type !== k} label={t(k === 'drawer' ? 'noSale' : k === 'in' ? 'cashIn' : 'cashOut')} onPress={() => { setType(k); setReason(''); }} />)}
       </View>
-      <View style={s.sheetRow}>
-        <View style={s.sheetSide}>
+      <Sides>
+        <Side>
           {type !== 'drawer' ? (<><Text style={s.label}>{t('amount')}</Text><Text style={s.huge} testID="drawer-amount">৳ {text || '0'}</Text></>) : null}
           <Text style={s.label}>{t('reason')}</Text>
           <View style={s.rowButtons}>
             {REASONS[type].map((r) => <Button key={r} id={`drawer-reason-${r}`} small quiet={reason !== t(r)} label={t(r)} onPress={() => setReason(t(r))} />)}
           </View>
           <TextInput testID="drawer-reason" style={s.search} value={reason} onChangeText={setReason} placeholder={t('reasonNeeded')} placeholderTextColor="#8a93a0" maxLength={200} />
-        </View>
+        </Side>
         {type !== 'drawer' ? <Keypad id="drawer" value={text} onChange={setText} decimals={2} /> : null}
-      </View>
+      </Sides>
       <View style={s.rowButtons}>
         <Button id="drawer-cancel" quiet label={t('cancel')} onPress={onCancel} />
         <Button id="drawer-confirm" big grow label={t('confirm')} disabled={!ready} onPress={() => onDo(type, amount, reason.trim())} />
@@ -218,6 +244,7 @@ function OpenShift({ onOpen, onDev, error }: { onOpen: (float: number) => void; 
       <View style={s.rowButtons}>
         <Button id="till-lang" small quiet label={lang === 'en' ? 'বাংলা' : 'English'} onPress={() => setLang(lang === 'en' ? 'bn' : 'en')} />
         <Button id="till-dev" small quiet label="Dev" onPress={onDev} />
+        <Button id="till-lock" small quiet label={t('lock')} onPress={staff.signOut} />
         <Button id="open-confirm" big grow label={t('openShift')} onPress={() => onOpen(text ? parse(text, 2) : 0)} />
       </View>
     </Centered>
@@ -273,9 +300,15 @@ function Quantity({ decimals, now, onSet, onCancel }: { decimals: 0 | 3; now: nu
   );
 }
 
-const Sheet = ({ children }: { children: React.ReactNode }) => <View style={s.veil}><View style={s.sheet}>{children}</View></View>;
+function Sheet({ children }: { children: React.ReactNode }) {
+  const narrow = useNarrow();
+  return <View style={s.veil}><ScrollView style={s.sheetScroll} contentContainerStyle={[s.sheet, narrow && s.sheetNarrow]}>{children}</ScrollView></View>;
+}
+// Two parts of a sheet: side by side on a counter, one under the other on a handheld.
+function Sides({ children }: { children: React.ReactNode }) { const narrow = useNarrow(); return <View style={narrow ? s.sheetColumn : s.sheetRow}>{children}</View>; }
+function Side({ children }: { children: React.ReactNode }) { const narrow = useNarrow(); return <View style={narrow ? s.sheetSideNarrow : s.sheetSide}>{children}</View>; }
 const Centered = ({ children }: { children: React.ReactNode }) => <View style={[s.screen, s.center]}>{children}</View>;
-const Row = ({ label, value }: { label: string; value: string }) => <View style={s.row}><Text style={s.rowLabel}>{label}</Text><Text style={s.rowValue}>{value}</Text></View>;
+const Row = ({ label, value, id }: { label: string; value: string; id?: string }) => <View style={s.row}><Text style={s.rowLabel}>{label}</Text><Text style={s.rowValue} testID={id}>{value}</Text></View>;
 const Round = ({ id, label, onPress, quiet }: { id: string; label: string; onPress: () => void; quiet?: boolean }) => (
   <Pressable testID={id} style={({ pressed }) => [s.round, quiet && s.roundQuiet, pressed && s.pressed]} onPress={onPress} hitSlop={6}><Text style={s.roundText}>{label}</Text></Pressable>
 );
@@ -292,7 +325,7 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#f6f7f9' },
   center: { alignItems: 'center', justifyContent: 'center', padding: 24 },
   grow: { flex: 1 },
-  bar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: '#e1e5ea' },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', backgroundColor: '#ffffff', paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: '#e1e5ea' },
   barTitle: { fontSize: 20, fontWeight: '700', color: '#111', marginRight: 16 },
   barText: { fontSize: 16, color: '#4a5562' },
   body: { flex: 1, flexDirection: 'row' },
@@ -304,6 +337,8 @@ const s = StyleSheet.create({
   hint: { textAlign: 'center', color: '#8a93a0', fontSize: 18, marginTop: 48 },
   result: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, padding: 14, marginBottom: 6 },
   line: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginBottom: 6 },
+  lineNarrow: { flexWrap: 'wrap', justifyContent: 'flex-end' },
+  lineHead: { width: '100%', marginBottom: 4 },
   lineName: { flex: 1, fontSize: 18, color: '#111' },
   lineSub: { fontSize: 14, color: '#6b7684', marginTop: 2 },
   linePrice: { fontSize: 18, color: '#111', fontWeight: '600' },
@@ -337,7 +372,11 @@ const s = StyleSheet.create({
   buttonTextSmall: { fontSize: 15 },
   buttonTextQuiet: { color: '#1b2430' },
   veil: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(15, 20, 28, 0.45)', alignItems: 'center', justifyContent: 'center' },
-  sheet: { backgroundColor: '#ffffff', borderRadius: 16, padding: 24, minWidth: 420, maxWidth: '92%' },
+  sheetScroll: { flexGrow: 0, maxHeight: '96%' },
+  sheet: { backgroundColor: '#ffffff', borderRadius: 16, padding: 24, minWidth: 420 },
+  sheetNarrow: { minWidth: 0, padding: 16 },
+  sheetColumn: { flexDirection: 'column', alignItems: 'center' },
+  sheetSideNarrow: { alignSelf: 'stretch', marginBottom: 8 },
   sheetRow: { flexDirection: 'row', alignItems: 'flex-start' },
   sheetSide: { minWidth: 300, marginRight: 24, flexShrink: 1 },
   label: { fontSize: 16, color: '#4a5562', marginTop: 8 },

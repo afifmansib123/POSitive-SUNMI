@@ -13,12 +13,15 @@ const { Till } = require('./src/ui/Till') as typeof import('./src/ui/Till');
 
 export default function App() {
   const [screen, setScreen] = useState<'till' | 'dev'>('till');
+  // Raised when a sync has finished: the till reads the database as it draws, and must draw again
+  // once there is something new to read (the shop, the staff).
+  const [synced, setSynced] = useState(0);
   return (
     <SafeAreaProvider>
       <StatusBar hidden />
       <SafeAreaView style={styles.fill}>
-        <View style={screen === 'dev' ? styles.fill : styles.hidden}><Dev onTill={() => setScreen('till')} /></View>
-        {screen === 'till' ? <View style={styles.fill}><Till onDev={() => setScreen('dev')} /></View> : null}
+        <View style={screen === 'dev' ? styles.fill : styles.hidden}><Dev onTill={() => setScreen('till')} onSynced={() => setSynced((n) => n + 1)} /></View>
+        {screen === 'till' ? <View style={styles.fill}><Till onDev={() => setScreen('dev')} synced={synced} /></View> : null}
       </SafeAreaView>
     </SafeAreaProvider>
   );

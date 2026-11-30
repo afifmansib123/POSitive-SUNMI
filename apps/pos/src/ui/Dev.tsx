@@ -12,6 +12,8 @@ import * as basket from '../basket';
 import { makeSales, uploadAll } from '../g3';
 import { runGolden } from '../golden';
 import { outbox } from '../outbox';
+import Native from '../native/NativeHardware';
+import * as staff from '../staff';
 import { syncCatalogue, syncSettings, syncStock } from '../sync';
 import { receiptOf } from '../receipt';
 import { makeCashSale, openShift, unprinted } from '../terminal';
@@ -21,7 +23,7 @@ import { makeCashSale, openShift, unprinted } from '../terminal';
 // as one line starting with POSITIVE_, so a result can be read from the computer:
 //   adb logcat -d -s ReactNativeJS:V | grep POSITIVE_
 
-export function Dev({ onTill }: { onTill: () => void }) {
+export function Dev({ onTill, onSynced }: { onTill: () => void; onSynced: () => void }) {
   const [lines, setLines] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null); // the newest line stays in view
@@ -42,6 +44,8 @@ export function Dev({ onTill }: { onTill: () => void }) {
     say('SYNC', await syncCatalogue());
     say('SETTINGS', await syncSettings());
     say('STOCK', await syncStock());
+    say('STAFF', await staff.syncStaff());
+    onSynced();
     say('LOCAL', { ...counts(), rev: Number(meta('rev')) });
   }), [say, step]);
 
@@ -86,6 +90,8 @@ export function Dev({ onTill }: { onTill: () => void }) {
     'one-sale': () => step(async () => { if (!meta('shiftId')) await openShift(50000); const hit = one<{ variantId: string }>("select v.id as variantId from variants v join products p on p.id = v.product_id where v.status = 'on_sale' and p.status = 'on_sale' order by random() limit 1"); say('SALE', await makeCashSale([{ variantId: hit!.variantId, quantity: 2000 }])); }),
     'customer-show': () => step(() => customerTest(say)),
     'customer-clear': () => step(() => customerClear(say)),
+    // How long the device takes to prove one PIN (the slow hash of chapter 17), five times.
+    'pin-time': () => step(async () => { const rounds = staff.rounds() ?? 20000; const ms: number[] = []; for (let i = 0; i < 5; i++) { const t0 = Date.now(); await Native.pinProof('0000', '00112233445566778899aabbccddeeff', rounds); ms.push(Date.now() - t0); } say('PIN_PROOF_MS', { rounds, ms }); }),
     'basket-clear': () => { basket.clear(); say('BASKET', 'cleared'); },
     till: () => onTill(),
     'drawer-info': () => step(async () => say('DRAWER', await drawerInfo())),
@@ -101,6 +107,9 @@ export function Dev({ onTill }: { onTill: () => void }) {
     const run = (url: string | null) => {
       const name = url?.split('://run/')[1];
       // A scan made from the computer, for checks nobody is at the gun for: posdev://run/scan-<code>
+      // Sign in from the computer, as typing a PIN at the till does: posdev://run/signin-<staff no>-<pin>
+      if (name?.startsWith('signin-')) { const [, no, pin] = name.split('-'); const who = staff.staffList().find((p) => p.staffNo === no); return void (who ? staff.signIn(who.id, pin ?? '').then((a) => say('SIGNIN', a.ok ? { name: a.staff.name, permissions: a.staff.permissions.length } : a)) : say('SIGNIN', `no staff ${no}`)); }
+      if (name === 'signout') { staff.signOut(); return say('SIGNIN', 'signed out'); }
       if (name?.startsWith('scan-')) return scanned({ code: name.slice(5), source: 'the computer', at: Date.now() });
       if (name && steps.current[name]) steps.current[name]!(); else if (name) say('ERROR', `no step called ${name}`);
     };

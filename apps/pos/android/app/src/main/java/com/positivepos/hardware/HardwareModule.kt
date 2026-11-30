@@ -14,6 +14,8 @@ import com.facebook.react.bridge.ReactApplicationContext
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 // The one door between the app's TypeScript and the device's hardware. Its face is
 // src/native/NativeHardware.ts; React Native generates NativeHardwareSpec from that file when
@@ -144,6 +146,21 @@ class HardwareModule(private val context: ReactApplicationContext) : NativeHardw
         s.openDrawer(null)
         promise.resolve(JSONObject().put("ok", true).toString())
       } catch (e: Exception) { promise.resolve(JSONObject().put("ok", false).put("why", e.message ?: e.javaClass.simpleName).toString()) }
+    }
+  }
+
+  // ---------- the proof of a PIN ----------
+  // Not hardware. It is here because it must not run in the app's JavaScript, where it would
+  // take many times longer. Even here it is slow on a small device: measured on a Sunmi V2s,
+  // 120,000 rounds took 2.9 seconds, which is why the backend asks for 20,000 (password.ts).
+  // The same function, with the same numbers, is pinOffline() in the backend's password.ts.
+  override fun pinProof(pin: String, saltHex: String, iterations: Double, promise: Promise) {
+    work.execute {
+      try {
+        val salt = ByteArray(saltHex.length / 2) { saltHex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pin.toCharArray(), salt, iterations.toInt(), 256)).encoded
+        promise.resolve(key.joinToString("") { "%02x".format(it) })
+      } catch (e: Exception) { promise.reject("PIN", e.message, e) }
     }
   }
 

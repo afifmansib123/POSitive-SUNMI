@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { AppError } from '../../../common/app-error.js';
 import type { RequestContext } from '../../../common/request-context.js';
 import { type Db, InjectDb } from '../../../db/db.module.js';
-import { hashPassword, pinHmac } from '../../identity/auth/password.js';
+import { hashPassword, pinColumns } from '../../identity/auth/password.js';
 import { accounts, accountShops } from '../../identity/auth/schemas/account.schema.js';
 import { roles } from '../../identity/role/schemas/role.schema.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
@@ -28,7 +28,7 @@ export class EmployeeService {
 
   // The PIN hash never leaves the backend through this API.
   private view(e: typeof employees.$inferSelect, roleIds: string[]) {
-    const { pinHmac: _hidden, ...rest } = e;
+    const { pinHmac: _hidden, pinSalt: _salt, pinVerifier: _verifier, ...rest } = e;
     return { ...rest, roleIds };
   }
 
@@ -71,7 +71,7 @@ export class EmployeeService {
 
         const [employee] = await tx
           .insert(employees)
-          .values({ shopId, accountId, name: dto.name, staffNo: String(last + 1).padStart(5, '0'), pinHmac: pinHmac(shopId, dto.pin) })
+          .values({ shopId, accountId, name: dto.name, staffNo: String(last + 1).padStart(5, '0'), ...pinColumns(shopId, dto.pin) })
           .returning();
         await tx.insert(employeeRoles).values(dto.roleIds.map((roleId) => ({ employeeId: employee!.id, roleId })));
         const view = this.view(employee!, dto.roleIds);
@@ -101,7 +101,7 @@ export class EmployeeService {
           .set({
             name: dto.name,
             status: dto.status,
-            pinHmac: dto.pin ? pinHmac(shopId, dto.pin) : undefined,
+            ...(dto.pin ? pinColumns(shopId, dto.pin) : {}),
             version: sql`${employees.version} + 1`,
             updatedAt: new Date(),
           })

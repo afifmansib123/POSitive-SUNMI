@@ -50,7 +50,12 @@ class SunmiPrinter(private val context: Context) {
       s.enterPrinterBuffer(true)
       s.printBitmap(picture, null)
       s.lineWrap(3, null)
-      if (cut) s.cutPaper(null) // a printer with no cutter ignores it
+      // Only a printer with a cutter may be asked to cut. A handheld's 58 mm printer has none, and
+      // it does not ignore the request: it fails the whole job with "this model does not support
+      // this method" after the paper is already out. The service has no "have you a cutter?" to
+      // ask, so the paper width decides: the 80 mm printers of the counter terminals cut, the
+      // 58 mm printers of the handhelds are torn off by hand.
+      if (cut && s.printerPaper != 1) s.cutPaper(null)
       s.exitPrinterBufferWithCallback(true, object : InnerResultCallback() {
         override fun onRunResult(isSuccess: Boolean) {}
         override fun onReturnString(result: String?) {}

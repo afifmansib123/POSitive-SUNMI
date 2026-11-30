@@ -8,7 +8,7 @@ import { type Db, InjectDb } from '../../../db/db.module.js';
 import { employeeRoles, employees } from '../../organization/employee/schemas/employee.schema.js';
 import { terminals } from '../../organization/terminal/schemas/terminal.schema.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
-import { pinHmac } from '../auth/password.js';
+import { PIN_OFFLINE_ITERATIONS, pinHmac } from '../auth/password.js';
 import { roles } from '../role/schemas/role.schema.js';
 import { pinAuthorisations } from './schemas/pin-authorisation.schema.js';
 
@@ -70,6 +70,23 @@ export class PinService {
     if (terminal!.pinFailCount > 0) await this.db.update(terminals).set({ pinFailCount: 0 }).where(eq(terminals.id, terminal!.id));
     if (employee.status !== 'enabled') throw new AppError('EMPLOYEE_DISABLED');
     return employee;
+  }
+
+  // GET /pin/staff: everyone who works in this shop, as a terminal must know them to let them
+  // sign in and to decide what they may do with no connection (OFF-03). Asked by a bound
+  // terminal before anyone has typed a PIN, so it needs a terminal and no permission.
+  // It carries the offline proof of each PIN (salt and verifier), never the PIN and never the
+  // keyed hash the backend itself looks employees up by.
+  async staff(ctx: RequestContext) {
+    if (!ctx.shopId || !ctx.terminalId) throw new AppError('TERMINAL_NOT_BOUND');
+    const all = await this.db.select().from(employees).where(eq(employees.shopId, ctx.shopId)).orderBy(employees.staffNo);
+    return Promise.all(
+      all.map(async (e) => ({
+        id: e.id, staffNo: e.staffNo, name: e.name, status: e.status,
+        ...(await this.grants(e.id)),
+        pin: e.pinSalt && e.pinVerifier ? { salt: e.pinSalt, verifier: e.pinVerifier, iterations: PIN_OFFLINE_ITERATIONS } : null,
+      })),
+    );
   }
 
   // PIN page: who is this, and what may they do.

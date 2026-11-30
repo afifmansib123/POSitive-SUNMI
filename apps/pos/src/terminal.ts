@@ -27,9 +27,11 @@ export async function openShift(openingFloat: number) {
   return id;
 }
 
-export async function closeShift(countedCash: number) {
+// `approvedBy`: the manager whose PIN the terminal checked, when the person at the till may not
+// do this alone. It travels in the document; the backend checks that the manager may (chapter 5).
+export async function closeShift(countedCash: number, approvedBy?: string) {
   const id = need('shiftId');
-  await store('shift_close', uuid(), `/shifts/${id}/close`, { employeeId: need('employeeId'), offline: true, closedAt: new Date().toISOString(), countedCash }, null,
+  await store('shift_close', uuid(), `/shifts/${id}/close`, { employeeId: need('employeeId'), offline: true, closedAt: new Date().toISOString(), countedCash, ...(approvedBy ? { approvals: [{ permission: 'SHIFT_CLOSE', approvedBy }] } : {}) }, null,
     [['delete from meta where key = ?', ['shiftId']], ['insert or replace into meta (key, value) values (?, ?)', ['lastShiftId', id]]]);
   return id;
 }
@@ -40,12 +42,12 @@ export async function closeShift(countedCash: number) {
 //   drawer  the drawer opened and nothing moved ("no sale"): amount 0
 // Each is a document like a sale: stored here first, uploaded by the queue, with who and why.
 export type MovementType = 'in' | 'out' | 'drawer';
-export async function cashMovement(type: MovementType, amount: number, reason: string) {
+export async function cashMovement(type: MovementType, amount: number, reason: string, approvedBy?: string) {
   if (type === 'drawer' ? amount !== 0 : !(Number.isSafeInteger(amount) && amount > 0)) throw new Error('cash in and cash out move an amount; opening the drawer moves none');
   if (!reason.trim()) throw new Error('say why');
   const shift = need('shiftId');
   const id = uuid();
-  await store('cash_movement', id, `/shifts/${shift}/movements/${id}`, { employeeId: need('employeeId'), offline: true, at: new Date().toISOString(), type, amount, reason: reason.trim() }, null);
+  await store('cash_movement', id, `/shifts/${shift}/movements/${id}`, { employeeId: need('employeeId'), offline: true, at: new Date().toISOString(), type, amount, reason: reason.trim(), ...(approvedBy ? { approvals: [{ permission: 'OPEN_DRAWER', approvedBy }] } : {}) }, null);
   return id;
 }
 

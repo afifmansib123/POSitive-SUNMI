@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import pg from 'pg';
 import { env } from './config/env.js';
 import * as schema from './db/schema.js';
-import { hashPassword, pinHmac } from './v1/identity/auth/password.js';
+import { hashPassword, pinColumns } from './v1/identity/auth/password.js';
 import { DEFAULT_ROLES } from './v1/identity/permission/permissions.js';
 import { insertDefaultUnits } from './v1/catalogue/unit/unit.defaults.js';
 import { insertDefaultVatItems } from './v1/pricing/vat-item/vat-item.defaults.js';
@@ -51,9 +51,9 @@ if (existing) {
     const staff = await tx
       .insert(schema.employees)
       .values([
-        { shopId: shop!.id, staffNo: '00001', name: 'Rahim (manager)', pinHmac: pinHmac(shop!.id, '1111') },
-        { shopId: shop!.id, staffNo: '00002', name: 'Karim (cashier)', pinHmac: pinHmac(shop!.id, '2222') },
-        { shopId: shop!.id, staffNo: '00003', name: 'Salma (floor)', pinHmac: pinHmac(shop!.id, '3333') },
+        { shopId: shop!.id, staffNo: '00001', name: 'Rahim (manager)', ...pinColumns(shop!.id, '1111') },
+        { shopId: shop!.id, staffNo: '00002', name: 'Karim (cashier)', ...pinColumns(shop!.id, '2222') },
+        { shopId: shop!.id, staffNo: '00003', name: 'Salma (floor)', ...pinColumns(shop!.id, '3333') },
       ])
       .returning();
     await tx.insert(schema.employeeRoles).values([

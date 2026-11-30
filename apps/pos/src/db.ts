@@ -23,6 +23,9 @@ const SCHEMA = [
   `create table if not exists payment_methods (id text primary key, type text not null, name text not null, name_bn text, enabled integer not null,
      sort_order integer not null, fee_rate integer not null, requires_reference integer not null)`,
   `create table if not exists stock_levels (variant_id text primary key, quantity integer not null, sold_out integer not null)`,
+  // Who works in the shop, what each may do, and the offline proof of each PIN (chapter 17). A copy like the rest.
+  `create table if not exists staff (id text primary key, staff_no text not null, name text not null, status text not null,
+     permissions text not null, limits text not null, salt text, verifier text, iterations integer)`,
   // ---- From here on: NOT copies. These two tables hold what this terminal itself made. ----
   // Every document the terminal makes (a shift, a sale, a refund...) is one row: the request the
   // backend will get, word for word, and whether it got it. `seq` is the order they were made in,

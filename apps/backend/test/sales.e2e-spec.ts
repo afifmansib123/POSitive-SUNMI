@@ -204,7 +204,7 @@ describe('shifts', () => {
     // the handheld's shift is not the till's to touch, and floor staff may not handle the drawer at all
     expect((await put(randomUUID(), { type: 'in', amount: 100, reason: 'x' }, till.as(cashier), handheld.shiftId)).body.error).toBe('SHIFT_NOT_FOUND');
     const byFloor = await call('put', `/shifts/${handheld.shiftId}/movements/${randomUUID()}`, handheld.as(floor), { employeeId: floor.id, at: now(), type: 'out', amount: 100, reason: 'x' });
-    expect(byFloor.body.error).toBe('NO_PERMISSION');
+    expect(byFloor.body.error).toBe('APPROVAL_REQUIRED'); // since chapter 17 a manager can lend this permission
   });
 });
 
@@ -498,7 +498,7 @@ describe('a whole shift that happened offline', () => {
   it('is uploaded in order: shift, movements, sales, close', async () => {
     // the handheld's shift from earlier is closed first, online
     const closed = await call('put', `/shifts/${handheld.shiftId}/close`, handheld.as(floor), { employeeId: floor.id, closedAt: now(), countedCash: 12 * 30000 });
-    expect(closed.body.error).toBe('NO_PERMISSION'); // floor staff may not close a shift
+    expect(closed.body.error).toBe('APPROVAL_REQUIRED'); // floor staff may not close a shift alone
     const byManager = { ...handheld.who, employeeToken: (await call('post', '/pin/check', handheld.who, { pin: '1111' })).body.data.employeeToken };
     const done = await call('put', `/shifts/${handheld.shiftId}/close`, byManager, { employeeId: manager.id, closedAt: now(), countedCash: 12 * 30000 });
     expect(done.body.data).toMatchObject({ state: 'closed', closedBy: manager.id, expectedCash: 360000, difference: 0 });

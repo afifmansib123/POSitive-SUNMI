@@ -55,6 +55,18 @@ const WORDS = {
   basketNotEmpty: ['Finish or empty the basket first', 'আগে ঝুড়ি শেষ বা খালি করুন'],
   quantity: ['Quantity', 'পরিমাণ'],
   ok: ['OK', 'ঠিক আছে'],
+  signIn: ['Who is at the till?', 'কাউন্টারে কে আছেন?'],
+  pickName: ['Pick your name', 'আপনার নাম বেছে নিন'],
+  typePin: ['Type your PIN', 'আপনার পিন লিখুন'],
+  pinWrong: ['Wrong PIN. Tries left', 'ভুল পিন। বাকি চেষ্টা'],
+  pinLocked: ['Too many wrong PINs. Wait', 'অনেকবার ভুল পিন। অপেক্ষা করুন'],
+  pinNoProof: ['This PIN must be set again in the back office before it works here', 'এখানে ব্যবহারের আগে ব্যাক অফিসে এই পিন আবার সেট করতে হবে'],
+  pinNotAllowed: ['This person may not allow that', 'এই ব্যক্তি এটি অনুমোদন করতে পারেন না'],
+  noStaff: ['No staff on this terminal yet. It needs a connection once.', 'এই টার্মিনালে এখনো কোনো কর্মী নেই। একবার সংযোগ প্রয়োজন।'],
+  lock: ['Lock', 'লক'],
+  mayNotSell: ['You may not sell at this terminal', 'আপনি এই টার্মিনালে বিক্রয় করতে পারবেন না'],
+  managerDrawer: ['A manager must allow opening the drawer', 'ড্রয়ার খুলতে ম্যানেজারের অনুমতি প্রয়োজন'],
+  managerClose: ['A manager must allow closing the shift', 'শিফট শেষ করতে ম্যানেজারের অনুমতি প্রয়োজন'],
   notSetUp: ['This terminal has not synced yet. It needs a connection once.', 'এই টার্মিনাল এখনো সিঙ্ক হয়নি। একবার সংযোগ প্রয়োজন।'],
 } as const;
 export type Word = keyof typeof WORDS;

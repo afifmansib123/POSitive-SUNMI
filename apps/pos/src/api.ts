@@ -33,10 +33,9 @@ export async function signIn() {
     ['insert or replace into meta (key, value) values (?, ?)', ['shopId', shop.id]],
     ['insert or replace into meta (key, value) values (?, ?)', ['shopCode', shop.code]],
   ]);
-  // Who this terminal is, and who is at it. A real terminal learns both when a manager binds it
-  // and a cashier types a PIN (chapter 14); for now: the seeded terminal and the seeded cashier.
+  // Which terminal this is. Who is at it is not decided here: that is a PIN typed at the till
+  // and checked on the device (staff.ts, chapter 17).
   const terminal = (await api<{ serial: string; code: string }[]>('/terminals')).find((t) => t.serial === DEV.terminalSerial);
-  const who = await api<{ employee: { id: string; name: string } }>('/pin/check', { method: 'POST', body: { pin: DEV.cashierPin } });
   // What prints at the head of every invoice (TAX-01): the shop's name, address and BIN.
   const identity = await api<{ name: string; nameBn: string | null; address: string | null; phone: string | null; bin: string | null }>('/shops/current');
   // If the backend knows an open shift of this terminal and we know none, it is ours from before
@@ -56,8 +55,6 @@ export async function signIn() {
   await db.executeBatch([
     ...counters,
     ['insert or replace into meta (key, value) values (?, ?)', ['terminalCode', terminal!.code]],
-    ['insert or replace into meta (key, value) values (?, ?)', ['employeeId', who.employee.id]],
-    ['insert or replace into meta (key, value) values (?, ?)', ['employeeName', who.employee.name]],
     ['insert or replace into meta (key, value) values (?, ?)', ['shop', JSON.stringify({ name: identity.name, nameBn: identity.nameBn, address: identity.address, phone: identity.phone, bin: identity.bin })]],
     ...(open && !meta('shiftId') ? [['insert or replace into meta (key, value) values (?, ?)', ['shiftId', open.id]] as [string, string[]]] : []),
   ]);

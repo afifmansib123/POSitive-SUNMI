@@ -63,8 +63,8 @@ export async function printSale(id: string): Promise<PrintResult> {
 export const lastSale = () => one<{ id: string; number: string; printed: number }>("select id, number, printed from documents where kind = 'sale' order by seq desc limit 1");
 
 // ---------- the drawer without a sale ----------
-export async function moveCash(type: MovementType, amount: number, reason: string) {
-  await cashMovement(type, amount, reason); // recorded ...
+export async function moveCash(type: MovementType, amount: number, reason: string, approvedBy?: string) {
+  await cashMovement(type, amount, reason, approvedBy); // recorded ...
   const drawer = await openDrawer(); //         ... then opened
   send();
   return drawer;
@@ -76,10 +76,10 @@ export async function startShift(float: number) { const id = await openShift(flo
 export interface Closed { id: string; counted: number; expected: number | null; difference: number | null; printed: boolean; why?: string }
 // The cashier counts the drawer and types the figure WITHOUT being shown what is expected; only
 // then is the shift closed and the difference shown and printed.
-export async function endShift(counted: number): Promise<Closed> {
+export async function endShift(counted: number, approvedBy?: string): Promise<Closed> {
   const mine = expectedCash();
   const opened = one<{ made_at: string }>("select made_at from documents where kind = 'shift' and id = ?", [meta('shiftId') ?? '']);
-  const id = await closeShift(counted);
+  const id = await closeShift(counted, approvedBy);
   await clearCustomer();
   const paper = (await printerInfo()).paper ?? 80;
   const printed = await print(shiftReceipt({

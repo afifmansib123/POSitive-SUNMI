@@ -17,6 +17,11 @@ export const employees = pgTable(
     // The PIN is never stored. This is HMAC(pepper, shopId:pin): the same PIN always gives
     // the same value, so the database can keep PINs unique in a shop and find the employee by PIN.
     pinHmac: varchar({ length: 64 }).notNull(),
+    // The same PIN proven a second way, for terminals with no connection: a random salt and
+    // PBKDF2(pin, salt), both hex (password.ts, pinOffline). Null for a PIN set before chapter 17:
+    // that employee cannot sign in offline until the PIN is set again.
+    pinSalt: varchar({ length: 32 }),
+    pinVerifier: varchar({ length: 64 }),
     status: varchar({ length: 12 }).notNull().default('enabled'), // inactive | enabled | disabled
   },
   (t) => [unique('employees_shop_staff_no').on(t.shopId, t.staffNo), unique('employees_shop_pin').on(t.shopId, t.pinHmac)],
