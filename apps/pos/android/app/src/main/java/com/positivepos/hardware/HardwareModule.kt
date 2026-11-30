@@ -1,0 +1,99 @@
+package com.positivepos.hardware
+
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+
+// The one door between the app's TypeScript and the device's hardware. Its face is
+// src/native/NativeHardware.ts; React Native generates NativeHardwareSpec from that file when
+// the app is built, and this class fills it in. Everything goes in and out as JSON text, so the
+// face stays six plain functions.
+class HardwareModule(private val context: ReactApplicationContext) : NativeHardwareSpec(context) {
+  private val printer = SunmiPrinter(context.applicationContext)
+  private val work = Executors.newSingleThreadExecutor() // one job at a time, off the screen's thread
+  private val main = Handler(Looper.getMainLooper())
+  private var customer: CustomerScreen? = null
+
+  override fun getName() = NAME
+
+  override fun printerInfo(promise: Promise) {
+    printer.connect { s ->
+      val o = JSONObject()
+      if (s == null) { promise.resolve(o.put("present", false).toString()); return@connect }
+      try {
+        o.put("present", true).put("state", s.updatePrinterState()).put("paper", if (s.printerPaper == 1) 58 else 80)
+          .put("model", s.printerModal).put("version", s.printerVersion).put("service", s.serviceVersion).put("density", runCatching { s.printerDensity }.getOrDefault(-1))
+        promise.resolve(o.toString())
+      } catch (e: Exception) { promise.reject("PRINTER", e.message, e) }
+    }
+  }
+
+  // Draws the receipt and saves the picture in the app's cache, without printing: to look at it.
+  override fun renderReceipt(receipt: String, widthDots: Double, promise: Promise) {
+    work.execute {
+      try {
+        val t0 = SystemClock.elapsedRealtime()
+        val picture = ReceiptRenderer.render(JSONObject(receipt), widthDots.toInt())
+        val ms = SystemClock.elapsedRealtime() - t0
+        val file = File(context.cacheDir, "receipt-preview.png")
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        promise.resolve(JSONObject().put("path", file.absolutePath).put("width", picture.width).put("height", picture.height).put("renderMs", ms).toString())
+      } catch (e: Exception) { promise.reject("RENDER", e.message, e) }
+    }
+  }
+
+  // Draws and prints. Answers when the paper is out (or the printer said why not), with the times.
+  override fun printReceipt(receipt: String, widthDots: Double, cut: Boolean, promise: Promise) {
+    val t0 = SystemClock.elapsedRealtime()
+    printer.connect { s ->
+      if (s == null) { promise.resolve(JSONObject().put("ok", false).put("code", 505).put("message", "no printer").toString()); return@connect }
+      work.execute {
+        try {
+          val state = s.updatePrinterState()
+          if (state != 1) { promise.resolve(JSONObject().put("ok", false).put("code", state).put("message", "printer not ready").toString()); return@execute }
+          val picture = ReceiptRenderer.render(JSONObject(receipt), widthDots.toInt())
+          val drawn = SystemClock.elapsedRealtime() - t0
+          printer.print(s, picture, cut) { ok, code, message ->
+            promise.resolve(JSONObject().put("ok", ok).put("code", code).put("message", message)
+              .put("width", picture.width).put("height", picture.height)
+              .put("drawnMs", drawn).put("sentMs", sent - t0).put("doneMs", SystemClock.elapsedRealtime() - t0).toString())
+          }
+          sent = SystemClock.elapsedRealtime()
+        } catch (e: Exception) { promise.reject("PRINT", e.message, e) }
+      }
+    }
+  }
+  @Volatile private var sent = 0L
+
+  override fun customerDisplay(promise: Promise) {
+    val d = CustomerScreen.find(context)
+    val o = JSONObject().put("present", d != null)
+    if (d != null) { val size = android.graphics.Point(); @Suppress("DEPRECATION") d.getRealSize(size); o.put("width", size.x).put("height", size.y).put("name", d.name) }
+    promise.resolve(o.toString())
+  }
+
+  override fun showCustomer(content: String, promise: Promise) {
+    main.post {
+      try {
+        val display = CustomerScreen.find(context)
+        val activity = context.currentActivity
+        if (display == null || activity == null) { promise.resolve(false); return@post }
+        val screen = customer?.takeIf { it.isShowing && it.display.displayId == display.displayId } ?: CustomerScreen(activity, display).also { it.show(); customer = it }
+        screen.show(JSONObject(content))
+        promise.resolve(true)
+      } catch (e: Exception) { promise.reject("CUSTOMER_DISPLAY", e.message, e) }
+    }
+  }
+
+  override fun clearCustomer(promise: Promise) {
+    main.post { runCatching { customer?.dismiss() }; customer = null; promise.resolve(true) }
+  }
+
+  companion object { const val NAME = "Hardware" }
+}

@@ -110,6 +110,10 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    // The printer service of Sunmi devices (chapter 13). The same service is on the handhelds and the counter terminals.
+    implementation("com.sunmi:printerlibrary:1.0.24")
+    // Draws the QR code on a receipt.
+    implementation("com.google.zxing:core:3.5.4")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

@@ -53,3 +53,6 @@ export function creditNoteNoFits(creditNoteNo: string, shopCode: string, termina
   const p = parseCreditNoteNo(creditNoteNo);
   return Boolean(p && p.serial >= 1 && p.shopCode === shopCode && p.terminalCode === terminalCode && p.fiscalYear === fiscalYearOf(at));
 }
+
+// What is printed around those numbers: the receipt, as data (chapter 13).
+export * from './receipt.js';

@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Development builds only: lets a step of the development screen be started from the
+             computer, so a test does not depend on where a button is on each device's screen.
+               adb shell am start -a android.intent.action.VIEW -d "posdev://run/g2"
+             A release build has no such door. -->
+        <activity android:name="com.positivepos.MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="posdev" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,40 @@
+import { PAPER_DOTS, type Receipt } from '@positive/documents';
+import Native from './native/NativeHardware';
+
+// The device's hardware, as the rest of the app sees it. Nothing outside this file knows there
+// is a native module, or which make of device it runs on.
+
+// What the printer service answers for its state (Sunmi's numbers).
+const STATES: Record<number, string> = {
+  1: 'ready', 2: 'starting', 3: 'not connected', 4: 'out of paper', 5: 'too hot', 6: 'cover open', 7: 'cutter fault', 8: 'cutter fault', 9: 'no black mark', 505: 'no printer',
+};
+
+export interface PrinterInfo { present: boolean; state?: string; code?: number; paper?: 58 | 80; model?: string; version?: string; service?: string; density?: number }
+export async function printerInfo(): Promise<PrinterInfo> {
+  const i = JSON.parse(await Native.printerInfo());
+  return i.present ? { ...i, code: i.state, state: STATES[i.state] ?? `state ${i.state}` } : { present: false };
+}
+
+export interface PrintResult { ok: boolean; why?: string; width?: number; height?: number; drawnMs?: number; sentMs?: number; doneMs?: number }
+// Prints a receipt on the built-in printer. Resolves when the paper is out, or with the reason
+// it is not. It never throws for a printer's sake: "a sale never waits for the printer"
+// (section 7.3), so a failed print is an answer, not an error.
+export async function print(receipt: Receipt, cut = true): Promise<PrintResult> {
+  try {
+    const r = JSON.parse(await Native.printReceipt(JSON.stringify(receipt), PAPER_DOTS[receipt.paper], cut));
+    return r.ok ? r : { ...r, ok: false, why: STATES[r.code] ?? r.message ?? `code ${r.code}` };
+  } catch (e) {
+    return { ok: false, why: (e as Error).message };
+  }
+}
+
+// Draws the receipt into a picture file without printing it. For development: the picture can
+// be fetched from the device and looked at.
+export const preview = async (receipt: Receipt): Promise<{ path: string; width: number; height: number; renderMs: number }> =>
+  JSON.parse(await Native.renderReceipt(JSON.stringify(receipt), PAPER_DOTS[receipt.paper]));
+
+// The screen that faces the customer (POS-063, CF-001). On a device without one, showing does nothing.
+export interface CustomerContent { title: string; rows: { left: string; right: string }[]; totalLabel: string; total: string }
+export const customerDisplay = async (): Promise<{ present: boolean; width?: number; height?: number; name?: string }> => JSON.parse(await Native.customerDisplay());
+export const showCustomer = (content: CustomerContent) => Native.showCustomer(JSON.stringify(content));
+export const clearCustomer = () => Native.clearCustomer();

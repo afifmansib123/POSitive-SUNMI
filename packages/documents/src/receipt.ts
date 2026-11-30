@@ -1,0 +1,179 @@
+// A receipt, as data. Not text for a printer and not a picture: a list of blocks that says WHAT
+// is on the paper. The device turns it into dots (apps/pos/android/.../ReceiptRenderer.kt); a
+// test can read it; the back office can show the same blocks on a screen.
+//
+// One function makes the sales receipt for both paper widths. The content is the same; only
+// the arrangement of an item line differs (section 7.1 of the requirements).
+
+export type Align = 'left' | 'center' | 'right';
+export type Size = 's' | 'm' | 'l' | 'xl';
+export type Block =
+  | { t: 'text'; text: string; align?: Align; bold?: boolean; size?: Size }
+  | { t: 'cols'; cells: { text: string; w: number; align?: Align; bold?: boolean }[]; size?: Size }
+  | { t: 'rule'; dashed?: boolean }
+  | { t: 'qr'; value: string; px?: number }
+  | { t: 'feed'; lines: number };
+export interface Receipt { paper: 58 | 80; blocks: Block[] }
+
+// How many dots wide a printer prints: 8 dots per millimetre on 48 mm or 72 mm of the paper.
+export const PAPER_DOTS = { 58: 384, 80: 576 } as const;
+
+export interface ReceiptOptions {
+  paper: 58 | 80;
+  language: 'bn' | 'en' | 'both'; // LOC-01: the shop picks
+  numerals: 'western' | 'bangla'; // LOC-04
+  grouping: 'thousands' | 'lakh'; // LOC-05: 100,000 or 1,00,000
+}
+
+// ---------- numbers and dates ----------
+
+const BANGLA_DIGITS = '০১২৩৪৫৬৭৮৯';
+const digits = (s: string, o: Pick<ReceiptOptions, 'numerals'>) => (o.numerals === 'bangla' ? s.replace(/\d/g, (d) => BANGLA_DIGITS[Number(d)]!) : s);
+
+function group(whole: string, grouping: ReceiptOptions['grouping']): string {
+  if (grouping === 'thousands' || whole.length <= 3) return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  // lakh and crore: the last three digits, then groups of two
+  return whole.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + whole.slice(-3);
+}
+
+// 123456789 poisha -> "12,34,567.89". Whole-number arithmetic only: no float ever holds money.
+export function formatMoney(poisha: number, o: Pick<ReceiptOptions, 'numerals' | 'grouping'>): string {
+  const sign = poisha < 0 ? '-' : '';
+  const abs = Math.abs(poisha);
+  const whole = String(Math.trunc(abs / 100));
+  return digits(`${sign}${group(whole, o.grouping)}.${String(abs % 100).padStart(2, '0')}`, o);
+}
+
+// 1500 thousandths -> "1.5", 2000 -> "2", 1005 -> "1.005"
+export function formatQuantity(thousandths: number, o: Pick<ReceiptOptions, 'numerals'>): string {
+  const whole = Math.trunc(thousandths / 1000);
+  const rest = String(thousandths % 1000).padStart(3, '0').replace(/0+$/, '');
+  return digits(rest ? `${whole}.${rest}` : String(whole), o);
+}
+
+// 1500 basis points -> "15%", 750 -> "7.5%"
+export function formatRate(basisPoints: number, o: Pick<ReceiptOptions, 'numerals'>): string {
+  const rest = String(basisPoints % 100).padStart(2, '0').replace(/0+$/, '');
+  return digits(`${Math.trunc(basisPoints / 100)}${rest ? '.' + rest : ''}%`, o);
+}
+
+// Day-month-year and the time in Bangladesh (LOC-06), whatever zone the device is set to.
+export function formatDhaka(iso: string, o: Pick<ReceiptOptions, 'numerals'>): string {
+  const d = new Date(new Date(iso).getTime() + 6 * 60 * 60 * 1000);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return digits(`${two(d.getUTCDate())}-${two(d.getUTCMonth() + 1)}-${d.getUTCFullYear()} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`, o);
+}
+
+// ---------- words ----------
+
+const WORDS = {
+  title: ['VAT Invoice (Mushak 6.3)', 'মূসক চালান (মূসক-৬.৩)'],
+  bin: ['BIN', 'বিআইএন'],
+  invoice: ['Invoice', 'চালান নং'],
+  date: ['Date', 'তারিখ'],
+  cashier: ['Cashier', 'ক্যাশিয়ার'],
+  buyer: ['Buyer', 'ক্রেতা'],
+  item: ['Item', 'পণ্য'],
+  qty: ['Qty', 'পরিমাণ'],
+  price: ['Price', 'দর'],
+  amount: ['Amount', 'মূল্য'],
+  subtotal: ['Subtotal', 'উপমোট'],
+  discount: ['Discount', 'ছাড়'],
+  base: ['Excl. VAT', 'ভ্যাট ছাড়া মূল্য'],
+  sd: ['Supplementary duty', 'সম্পূরক শুল্ক'],
+  vat: ['VAT', 'ভ্যাট'],
+  exempt: ['VAT exempt', 'ভ্যাট অব্যাহতি'],
+  total: ['Total', 'সর্বমোট'],
+  included: ['Prices include VAT', 'মূল্যে ভ্যাট অন্তর্ভুক্ত'],
+  rounding: ['Rounding', 'রাউন্ডিং'],
+  received: ['Received', 'গৃহীত'],
+  change: ['Change', 'ফেরত'],
+  reprint: ['REPRINT', 'পুনর্মুদ্রণ'],
+  thanks: ['Thank you', 'ধন্যবাদ'],
+} as const;
+type Word = keyof typeof WORDS;
+
+// ---------- the sales receipt ----------
+
+export interface SaleReceiptData {
+  shop: { name: string; nameBn?: string | null; address?: string | null; bin?: string | null; phone?: string | null };
+  invoiceNo: string;
+  at: string; // ISO time of the sale
+  cashier?: string | null;
+  buyer?: { name: string; bin?: string | null } | null;
+  pricesIncludeVat: boolean;
+  lines: { name: string; nameBn?: string | null; quantity: number; unit?: string | null; price: number; per: number; gross: number; discount: number; total: number }[];
+  totals: { gross: number; discount: number; base: number; sd: number; vat: number; total: number };
+  byVat: { rate: number; exempt: boolean; base: number; vat: number }[];
+  payments: { name: string; nameBn?: string | null; amount: number; rounding?: number; tendered?: number; change?: number }[];
+  reprint?: boolean;
+  qr?: string | null; // what the code at the foot holds: the invoice number, or a link to the receipt page
+  footer?: string | null;
+}
+
+export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
+  const wide = o.paper === 80;
+  const w = (key: Word) => (o.language === 'en' ? WORDS[key][0] : o.language === 'bn' ? WORDS[key][1] : `${WORDS[key][1]} / ${WORDS[key][0]}`);
+  // A name that exists in both languages: the shop's choice, and on "both" each on its own line.
+  const named = (en: string, bn?: string | null) => (o.language === 'en' || !bn ? en : o.language === 'bn' ? bn : `${bn}\n${en}`);
+  const money = (n: number) => formatMoney(n, o);
+  const pair = (left: string, right: string, bold = false, size?: Size, leftShare = 58): Block => ({ t: 'cols', size, cells: [{ text: left, w: leftShare, bold }, { text: right, w: 100 - leftShare, align: 'right', bold }] });
+  const b: Block[] = [];
+
+  // Who sold (TAX-01, TAX-03): name, address, BIN.
+  b.push({ t: 'text', text: named(d.shop.name, d.shop.nameBn), align: 'center', bold: true, size: 'l' });
+  if (d.shop.address) b.push({ t: 'text', text: d.shop.address, align: 'center', size: 's' });
+  if (d.shop.phone) b.push({ t: 'text', text: digits(d.shop.phone, o), align: 'center', size: 's' });
+  if (d.shop.bin) b.push({ t: 'text', text: `${w('bin')}: ${digits(d.shop.bin, o)}`, align: 'center' });
+  b.push({ t: 'text', text: w('title'), align: 'center', bold: true });
+  if (d.reprint) b.push({ t: 'text', text: w('reprint'), align: 'center', bold: true });
+  b.push({ t: 'rule' });
+
+  // The invoice number is never put into Bangla numerals: it is a code, matched character by
+  // character with the VAT report (TAX-05).
+  b.push(pair(w('invoice'), d.invoiceNo, true, undefined, 36)); // the number gets the room: it must not break in two
+  b.push(pair(w('date'), formatDhaka(d.at, o), false, undefined, 36));
+  if (d.cashier) b.push(pair(w('cashier'), d.cashier, false, undefined, 36));
+  if (d.buyer) b.push(pair(w('buyer'), d.buyer.bin ? `${d.buyer.name}\n${w('bin')}: ${d.buyer.bin}` : d.buyer.name, false, undefined, 36));
+  b.push({ t: 'rule' });
+
+  // The lines (TAX-03): description, quantity, value.
+  if (wide) b.push({ t: 'cols', size: 's', cells: [{ text: w('item'), w: 44, bold: true }, { text: w('qty'), w: 16, align: 'right', bold: true }, { text: w('price'), w: 18, align: 'right', bold: true }, { text: w('amount'), w: 22, align: 'right', bold: true }] });
+  else b.push({ t: 'cols', size: 's', cells: [{ text: `${w('item')}`, w: 60, bold: true }, { text: w('amount'), w: 40, align: 'right', bold: true }] });
+  b.push({ t: 'rule', dashed: true });
+  for (const l of d.lines) {
+    const qty = `${formatQuantity(l.quantity, o)}${l.unit ? ' ' + l.unit : ''}`;
+    const each = l.per === 1000 ? money(l.price) : `${money(l.price)}/${formatQuantity(l.per, o)}`;
+    const name = named(l.name, l.nameBn);
+    if (wide) {
+      b.push({ t: 'cols', cells: [{ text: name, w: 44 }, { text: qty, w: 16, align: 'right' }, { text: each, w: 18, align: 'right' }, { text: money(l.gross), w: 22, align: 'right' }] });
+    } else {
+      // 58 mm: the name on its own line, quantity x price and the amount under it.
+      b.push({ t: 'text', text: name });
+      b.push({ t: 'cols', cells: [{ text: `  ${qty} x ${each}`, w: 60 }, { text: money(l.gross), w: 40, align: 'right' }] });
+    }
+    if (l.discount) b.push(pair(`  ${w('discount')}`, `-${money(l.discount)}`, false, 's'));
+  }
+  b.push({ t: 'rule' });
+
+  // The totals (TAX-03): VAT and supplementary duty as amounts, and the total including VAT.
+  if (d.totals.discount) { b.push(pair(w('subtotal'), money(d.totals.gross))); b.push(pair(w('discount'), `-${money(d.totals.discount)}`)); }
+  b.push(pair(w('base'), money(d.totals.base)));
+  if (d.totals.sd) b.push(pair(w('sd'), money(d.totals.sd)));
+  for (const v of d.byVat) b.push(pair(v.exempt ? w('exempt') : `${w('vat')} ${formatRate(v.rate, o)}`, v.exempt ? money(v.base) : money(v.vat)));
+  b.push({ t: 'rule', dashed: true });
+  b.push(pair(w('total'), money(d.totals.total), true, 'l'));
+  if (d.pricesIncludeVat) b.push({ t: 'text', text: w('included'), size: 's' });
+  b.push({ t: 'rule' });
+
+  // How it was paid. Cash rounding belongs to the cash payment, not to the invoice (chapter 6).
+  for (const p of d.payments) {
+    b.push(pair(named(p.name, p.nameBn).replace('\n', ' / '), money(p.amount)));
+    if (p.rounding) b.push(pair(`  ${w('rounding')}`, `${p.rounding > 0 ? '+' : '-'}${money(Math.abs(p.rounding))}`, false, 's'));
+    if (p.tendered !== undefined && p.tendered !== p.amount + (p.rounding ?? 0)) { b.push(pair(`  ${w('received')}`, money(p.tendered))); b.push(pair(`  ${w('change')}`, money(p.change ?? 0))); }
+  }
+
+  if (d.qr) { b.push({ t: 'feed', lines: 1 }); b.push({ t: 'qr', value: d.qr, px: wide ? 180 : 150 }); }
+  b.push({ t: 'text', text: d.footer ?? w('thanks'), align: 'center' });
+  return { paper: o.paper, blocks: b };
+}

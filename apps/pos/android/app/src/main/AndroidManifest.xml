@@ -2,6 +2,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Since Android 11 an app sees another app only if it says here that it wants to.
+         This is the system service that owns the built-in printer of a Sunmi device. -->
+    <queries>
+        <package android:name="woyou.aidlservice.jiuiv5" />
+    </queries>
+
     <application
       android:name=".MainApplication"
       android:label="@string/app_name"

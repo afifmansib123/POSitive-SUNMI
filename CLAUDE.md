@@ -31,6 +31,8 @@ after the code, from the code:
 - Say where a mistake was found and fixed during the build; that is part of the lesson.
 - At the end: routes added, versions pinned and why, alternatives rejected.
 - Paste real output only. Run every check before writing it down.
+- The last section is "The prompt that builds this chapter": one prompt that would let a Claude
+  session build the whole chapter by itself (from chapter 13 on).
 
 ## Code
 
@@ -98,6 +100,26 @@ after the code, from the code:
 - Counters never go down. At sign-in they are raised to the backend's last number (TAX-14).
 - Number formats come from `@positive/documents`, on both sides.
 - Do not save source files while a run on the device is in progress: the development build reloads.
+
+### Hardware and printing (chapter 13)
+
+- Only `src/hardware.ts` imports the native module. Nothing else in the app knows what device it
+  runs on. A device that lacks something answers "not present"; it does not throw.
+- The native module's face is `src/native/NativeHardware.ts`. Change it there first; the build
+  generates the class the Kotlin must fill in. Complicated values cross as JSON text.
+- A receipt is data: blocks made in `packages/documents/src/receipt.ts`. That function formats
+  and arranges; it never adds, prices or rounds. A new document (refund, shift report) is a new
+  function there returning the same blocks, with tests.
+- The device draws the blocks as a picture and prints the picture. Never send Bangla to a
+  printer as text.
+- A failed print is an answer (`{ ok: false, why }`), never an exception, and never stops a
+  sale. `markPrinted` is called only after the printer said the paper is out.
+- What is printed about a stored sale is read from the stored document, never worked out again.
+- The invoice number is never converted to Bangla numerals.
+- Development builds carry no product name on the device ("Dev build") and test paper names no
+  real shop. Steps of the development screen are started with `posdev://run/<step>`, never by
+  tapping at coordinates.
+- After adding a native module or changing `codegenConfig`: delete `android/app/.cxx` once.
 
 ## Pricing
 

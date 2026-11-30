@@ -1,0 +1,4 @@
+<resources>
+    <!-- A development build carries no product name: it may sit on a borrowed or shared device. -->
+    <string name="app_name">Dev build</string>
+</resources>

@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { formatDhaka, formatMoney, formatQuantity, formatRate, saleReceipt, type Block, type ReceiptOptions, type SaleReceiptData } from '../src/receipt.js';
+import { fiscalYearOf, formatCreditNoteNo, formatInvoiceNo, invoiceNoFits, parseInvoiceNo } from '../src/index.js';
+
+const western = { numerals: 'western', grouping: 'lakh' } as const;
+
+describe('numbers on paper', () => {
+  it('groups by lakh and crore, or by thousands', () => {
+    expect(formatMoney(123456789, western)).toBe('12,34,567.89');
+    expect(formatMoney(123456789, { numerals: 'western', grouping: 'thousands' })).toBe('1,234,567.89');
+    expect(formatMoney(10000000, western)).toBe('1,00,000.00');
+    expect(formatMoney(99999, western)).toBe('999.99');
+    expect(formatMoney(100000, western)).toBe('1,000.00');
+    expect(formatMoney(5, western)).toBe('0.05');
+    expect(formatMoney(0, western)).toBe('0.00');
+    expect(formatMoney(-12345, western)).toBe('-123.45');
+  });
+  it('writes Bangla numerals when the shop asks for them', () => {
+    expect(formatMoney(123456789, { numerals: 'bangla', grouping: 'lakh' })).toBe('১২,৩৪,৫৬৭.৮৯');
+    expect(formatQuantity(1500, { numerals: 'bangla' })).toBe('১.৫');
+  });
+  it('writes quantities and rates without needless zeros', () => {
+    expect(formatQuantity(1000, western)).toBe('1');
+    expect(formatQuantity(1005, western)).toBe('1.005');
+    expect(formatQuantity(250, western)).toBe('0.25');
+    expect(formatRate(1500, western)).toBe('15%');
+    expect(formatRate(750, western)).toBe('7.5%');
+    expect(formatRate(0, western)).toBe('0%');
+  });
+  it('prints the time in Dhaka, whatever zone the machine is in', () => {
+    expect(formatDhaka('2026-11-30T08:15:00.000Z', western)).toBe('30-11-2026 14:15');
+    expect(formatDhaka('2026-06-30T18:30:00.000Z', western)).toBe('01-07-2026 00:30'); // already the next day in Dhaka
+  });
+});
+
+describe('document numbers', () => {
+  it('formats, parses and checks an invoice number', () => {
+    const at = new Date('2026-11-30T08:15:00.000Z');
+    expect(fiscalYearOf(at)).toBe('2627');
+    const no = formatInvoiceNo('DH01', 'T2', '2627', 123);
+    expect(no).toBe('DH01-T2-2627-000123');
+    expect(parseInvoiceNo(no)).toEqual({ shopCode: 'DH01', terminalCode: 'T2', fiscalYear: '2627', serial: 123 });
+    expect(invoiceNoFits(no, 'DH01', 'T2', at)).toBe(true);
+    expect(invoiceNoFits(no, 'DH01', 'T1', at)).toBe(false);
+    expect(formatCreditNoteNo('DH01', 'T1', '2627', 12)).toBe('DH01-T1-2627-CN000012');
+  });
+  it('starts a new fiscal year at midnight in Dhaka on 1 July', () => {
+    expect(fiscalYearOf(new Date('2026-06-30T17:59:59.000Z'))).toBe('2526');
+    expect(fiscalYearOf(new Date('2026-06-30T18:00:00.000Z'))).toBe('2627');
+  });
+});
+
+const sale: SaleReceiptData = {
+  shop: { name: 'Corner shop', nameBn: 'মোড়ের দোকান', address: 'Dhaka', bin: '0012345678901' },
+  invoiceNo: 'DH01-T1-2627-000123', at: '2026-11-30T08:15:00.000Z', cashier: 'Rina', pricesIncludeVat: true,
+  lines: [
+    { name: 'Rice', nameBn: 'চাল', quantity: 2000, unit: 'kg', price: 7500, per: 1000, gross: 15000, discount: 1000, total: 14000 },
+    { name: 'Salt', nameBn: null, quantity: 1000, price: 4200, per: 1000, gross: 4200, discount: 0, total: 4200 },
+  ],
+  totals: { gross: 19200, discount: 1000, base: 15826, sd: 0, vat: 2374, total: 18200 },
+  byVat: [{ rate: 1500, exempt: false, base: 15826, vat: 2374 }],
+  payments: [{ name: 'Cash', nameBn: 'নগদ', amount: 18200, rounding: 0, tendered: 20000, change: 1800 }],
+  qr: 'DH01-T1-2627-000123',
+};
+const options = (o: Partial<ReceiptOptions> = {}): ReceiptOptions => ({ paper: 80, language: 'both', numerals: 'western', grouping: 'lakh', ...o });
+const words = (blocks: Block[]) => blocks.flatMap((b) => (b.t === 'text' ? [b.text] : b.t === 'cols' ? b.cells.map((c) => c.text) : [])).join(' | ');
+
+describe('the sales receipt', () => {
+  it('carries what a VAT invoice must (TAX-01, TAX-03)', () => {
+    const text = words(saleReceipt(sale, options()).blocks);
+    for (const must of ['মোড়ের দোকান\nCorner shop', '0012345678901', 'DH01-T1-2627-000123', '30-11-2026 14:15', 'চাল\nRice', '2 kg', '150.00', '158.26', '23.74', '182.00', '200.00', '18.00']) expect(text).toContain(must);
+  });
+  it('has the same content on 58 mm, with the name on its own line', () => {
+    const narrow = saleReceipt(sale, options({ paper: 58 }));
+    const wide = saleReceipt(sale, options());
+    expect(narrow.paper).toBe(58);
+    expect(narrow.blocks).toContainEqual({ t: 'text', text: 'চাল\nRice' });
+    expect(words(narrow.blocks)).toContain('2 kg x 75.00');
+    expect(wide.blocks.some((b) => b.t === 'cols' && b.cells.length === 4 && b.cells[0]!.text === 'চাল\nRice')).toBe(true);
+    for (const amount of ['150.00', '182.00', '23.74']) expect(words(narrow.blocks)).toContain(amount);
+  });
+  it('follows the language the shop picked (LOC-01)', () => {
+    const en = words(saleReceipt(sale, options({ language: 'en' })).blocks);
+    const bn = words(saleReceipt(sale, options({ language: 'bn' })).blocks);
+    expect(en).toContain('Total');
+    expect(en).not.toMatch(/[ঀ-৿]/); // no Bangla letter anywhere
+    expect(bn).toContain('সর্বমোট');
+    expect(bn).toContain('চাল');
+    expect(bn).toContain('Salt'); // a product with no Bangla name keeps its English one
+  });
+  it('never turns the invoice number into Bangla numerals', () => {
+    const text = words(saleReceipt(sale, options({ numerals: 'bangla' })).blocks);
+    expect(text).toContain('DH01-T1-2627-000123');
+    expect(text).toContain('১৮২.০০');
+  });
+  it('shows a line discount, a reprint mark and the QR code', () => {
+    const r = saleReceipt({ ...sale, reprint: true }, options({ language: 'en' }));
+    expect(words(r.blocks)).toContain('-10.00');
+    expect(words(r.blocks)).toContain('REPRINT');
+    expect(r.blocks).toContainEqual({ t: 'qr', value: 'DH01-T1-2627-000123', px: 180 });
+    expect(words(saleReceipt(sale, options({ language: 'en' })).blocks)).not.toContain('REPRINT');
+  });
+  it('leaves out received and change when the exact amount was paid', () => {
+    const exact = saleReceipt({ ...sale, payments: [{ name: 'Cash', amount: 18200, rounding: 0, tendered: 18200, change: 0 }] }, options({ language: 'en' }));
+    expect(words(exact.blocks)).not.toContain('Change');
+  });
+});

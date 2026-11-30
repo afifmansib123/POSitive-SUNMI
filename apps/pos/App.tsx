@@ -1,14 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StatusBar, StyleSheet, Text } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Linking, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { signIn } from './src/api';
 import { runG1 } from './src/bench';
 import { byBarcode, counts, priceLocally } from './src/catalogue';
 import { meta, migrate, one } from './src/db';
+import { customerClear, customerTest, drawTest, hardware, printLastSale, printTest } from './src/g2';
+import { preview } from './src/hardware';
 import { makeSales, uploadAll } from './src/g3';
 import { runGolden } from './src/golden';
 import { outbox } from './src/outbox';
 import { syncCatalogue, syncSettings, syncStock } from './src/sync';
+import { receiptOf } from './src/receipt';
+import { makeCashSale, openShift, unprinted } from './src/terminal';
 
 // A development screen, not the selling screen (that is chapter 14). It runs the steps a
 // terminal goes through when it starts, shows each result, and writes each to the device log
@@ -49,6 +53,33 @@ export default function App() {
     say('G1', runG1());
   }), [say, step]);
 
+  // Every step of this screen by name, so it can be started by a button or from the computer:
+  //   adb shell am start -a android.intent.action.VIEW -d "posdev://run/print-test"
+  // (development builds only; see android/app/src/debug/AndroidManifest.xml)
+  const steps = useRef<Record<string, () => Promise<void> | void>>({});
+  steps.current = {
+    sync, scan,
+    'g3-make': () => step(() => makeSales(1500, say)),
+    'g3-upload': () => step(() => uploadAll(say)),
+    hardware: () => step(() => hardware(say)),
+    'draw-test': () => step(() => drawTest(say)),
+    'draw-test-58': () => step(() => drawTest(say, 58)),
+    'draw-test-80': () => step(() => drawTest(say, 80)),
+    'draw-test-bn': () => step(() => drawTest(say, undefined, 'bn')),
+    'print-test': () => step(() => printTest(say)),
+    'print-one': () => step(() => printTest(say, 1)),
+    'print-sale': () => step(() => printLastSale(say)),
+    'draw-sale': () => step(async () => { const doc = one<{ id: string }>("select id from documents where kind = 'sale' order by seq desc limit 1"); if (doc) say('RECEIPT_DRAWN', await preview(await receiptOf(doc.id))); }),
+    'one-sale': () => step(async () => { if (!meta('shiftId')) await openShift(50000); const hit = one<{ variantId: string }>("select v.id as variantId from variants v join products p on p.id = v.product_id where v.status = 'on_sale' and p.status = 'on_sale' order by random() limit 1"); say('SALE', await makeCashSale([{ variantId: hit!.variantId, quantity: 2000 }])); }),
+    'customer-show': () => step(() => customerTest(say)),
+    'customer-clear': () => step(() => customerClear(say)),
+  };
+  useEffect(() => {
+    const run = (url: string | null) => { const name = url?.split('://run/')[1]; if (name && steps.current[name]) steps.current[name]!(); else if (name) say('ERROR', `no step called ${name}`); };
+    const sub = Linking.addEventListener('url', (e) => run(e.url));
+    return () => sub.remove();
+  }, [say]);
+
   useEffect(() => {
     const golden = runGolden();
     say('GOLDEN', golden);
@@ -64,6 +95,8 @@ export default function App() {
       if (target) await step(() => makeSales(target, say));
       else await scan();
       say('OUTBOX', outbox());
+      say('UNPRINTED', unprinted()); // sales stored but not printed: what a kill between the two leaves (chapter 12)
+      await step(() => hardware(say));
     })();
   }, [say, scan, sync]);
 
@@ -71,15 +104,16 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
       <SafeAreaView style={styles.screen}>
-        <Text style={styles.title}>POSitive · development</Text>
+        <Text style={styles.title}>Development</Text>
         <ScrollView style={styles.log}>
           {lines.map((line, i) => <Text key={i} style={[styles.line, line.startsWith('ERROR') && styles.bad]}>{line}</Text>)}
           {busy && <Text style={styles.line}>working…</Text>}
         </ScrollView>
-        <Pressable style={styles.button} disabled={busy} onPress={sync}><Text style={styles.buttonText}>Sync with the backend</Text></Pressable>
-        <Pressable style={styles.button} disabled={busy} onPress={scan}><Text style={styles.buttonText}>200 scans (works offline)</Text></Pressable>
-        <Pressable style={styles.button} disabled={busy} onPress={() => step(() => makeSales(1500, say))}><Text style={styles.buttonText}>G3: make 1,500 sales</Text></Pressable>
-        <Pressable style={styles.button} disabled={busy} onPress={() => step(() => uploadAll(say))}><Text style={styles.buttonText}>G3: upload everything</Text></Pressable>
+        <View style={styles.buttons}>
+          {([['Sync', 'sync'], ['200 scans', 'scan'], ['G3: make 1,500', 'g3-make'], ['G3: upload', 'g3-upload'], ['Printer?', 'hardware'], ['G2: print test x3', 'print-test'], ['Make one sale', 'one-sale'], ['Print last sale', 'print-sale'], ['Customer screen', 'customer-show'], ['Clear it', 'customer-clear']] as const).map(([label, name]) => (
+            <Pressable key={name} style={styles.button} disabled={busy} onPress={() => steps.current[name]!()}><Text style={styles.buttonText}>{label}</Text></Pressable>
+          ))}
+        </View>
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -91,6 +125,7 @@ const styles = StyleSheet.create({
   log: { flex: 1 },
   line: { fontSize: 13, color: '#222222', marginVertical: 3, fontFamily: 'monospace' },
   bad: { color: '#b3261e' },
-  button: { backgroundColor: '#1a56db', borderRadius: 8, padding: 10, marginTop: 6, alignItems: 'center' },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3 },
+  button: { backgroundColor: '#1a56db', borderRadius: 8, padding: 10, margin: 3, flexGrow: 1, flexBasis: '45%', alignItems: 'center' },
   buttonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
 });
