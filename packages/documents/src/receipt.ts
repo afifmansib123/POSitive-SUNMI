@@ -180,6 +180,87 @@ export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
   return { paper: o.paper, blocks: b };
 }
 
+// ---------- the credit note ----------
+// Printed when goods come back (section 7.2, TAX-06). It names the invoice it corrects.
+export interface CreditNoteData {
+  shop: SaleReceiptData['shop'];
+  creditNoteNo: string;
+  invoiceNo: string; // the sale the goods were bought on
+  at: string;
+  cashier?: string | null;
+  reason: string;
+  exchange: boolean;
+  lines: { name: string; nameBn?: string | null; quantity: number; unit?: string | null; total: number }[];
+  totals: { base: number; sd: number; vat: number; total: number };
+  credit: number; // taken up by the new sale of an exchange, not paid out
+  cash: number; // paid out in cash, before rounding
+  rounding: number;
+  reprint?: boolean;
+}
+
+const CN_WORDS = {
+  title: ['VAT Credit Note', 'ভ্যাট ক্রেডিট নোট'],
+  number: ['Credit note', 'ক্রেডিট নোট নং'],
+  against: ['For invoice', 'চালান নং'],
+  date: ['Date', 'তারিখ'],
+  cashier: ['Cashier', 'ক্যাশিয়ার'],
+  reason: ['Reason', 'কারণ'],
+  item: ['Returned', 'ফেরত পণ্য'],
+  amount: ['Amount', 'মূল্য'],
+  base: ['Excl. VAT', 'ভ্যাট ছাড়া মূল্য'],
+  sd: ['Supplementary duty', 'সম্পূরক শুল্ক'],
+  vat: ['VAT', 'ভ্যাট'],
+  total: ['Total returned', 'মোট ফেরত'],
+  credit: ['Used for the exchange', 'বদলে ব্যবহৃত'],
+  cash: ['Paid back in cash', 'নগদে ফেরত'],
+  rounding: ['Rounding', 'রাউন্ডিং'],
+  reprint: ['REPRINT', 'পুনর্মুদ্রণ'],
+  signature: ['Customer signature', 'ক্রেতার স্বাক্ষর'],
+} as const;
+
+export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt {
+  const w = (key: keyof typeof CN_WORDS) => (o.language === 'en' ? CN_WORDS[key][0] : o.language === 'bn' ? CN_WORDS[key][1] : `${CN_WORDS[key][1]} / ${CN_WORDS[key][0]}`);
+  const named = (en: string, bn?: string | null) => (o.language === 'en' || !bn ? en : o.language === 'bn' ? bn : `${bn}\n${en}`);
+  const money = (n: number) => formatMoney(n, o);
+  const pair = (left: string, right: string, bold = false, size?: Size): Block => ({ t: 'cols', size, cells: [{ text: left, w: 58, bold }, { text: right, w: 42, align: 'right', bold }] });
+  // A number never breaks in two: a line of its own (as on the 58 mm sales receipt).
+  const numbered = (label: string, no: string): Block[] => [{ t: 'text', text: label, bold: true }, { t: 'text', text: no, bold: true, align: 'right' }];
+  const b: Block[] = [];
+  b.push({ t: 'text', text: named(d.shop.name, d.shop.nameBn), align: 'center', bold: true, size: 'l' });
+  if (d.shop.address) b.push({ t: 'text', text: d.shop.address, align: 'center', size: 's' });
+  if (d.shop.bin) b.push({ t: 'text', text: `BIN: ${d.shop.bin}`, align: 'center' });
+  b.push({ t: 'text', text: w('title'), align: 'center', bold: true });
+  if (d.reprint) b.push({ t: 'text', text: w('reprint'), align: 'center', bold: true });
+  b.push({ t: 'rule' });
+  b.push(...numbered(w('number'), d.creditNoteNo));
+  b.push(...numbered(w('against'), d.invoiceNo));
+  b.push(pair(w('date'), formatDhaka(d.at, o)));
+  if (d.cashier) b.push(pair(w('cashier'), d.cashier));
+  b.push(pair(w('reason'), d.reason));
+  b.push({ t: 'rule' });
+  b.push({ t: 'cols', size: 's', cells: [{ text: w('item'), w: 60, bold: true }, { text: w('amount'), w: 40, align: 'right', bold: true }] });
+  b.push({ t: 'rule', dashed: true });
+  for (const l of d.lines) {
+    b.push({ t: 'text', text: named(l.name, l.nameBn) });
+    b.push(pair(`  ${formatQuantity(l.quantity, o)}${l.unit ? ' ' + l.unit : ''}`, `-${money(l.total)}`));
+  }
+  b.push({ t: 'rule' });
+  b.push(pair(w('base'), `-${money(d.totals.base)}`));
+  if (d.totals.sd) b.push(pair(w('sd'), `-${money(d.totals.sd)}`));
+  b.push(pair(w('vat'), `-${money(d.totals.vat)}`));
+  b.push({ t: 'rule', dashed: true });
+  b.push(pair(w('total'), money(d.totals.total), true, 'l'));
+  b.push({ t: 'rule' });
+  if (d.credit) b.push(pair(w('credit'), money(d.credit)));
+  if (d.cash) {
+    b.push(pair(w('cash'), money(d.cash + d.rounding), true));
+    if (d.rounding) b.push(pair(`  ${w('rounding')}`, `${d.rounding > 0 ? '+' : '-'}${money(Math.abs(d.rounding))}`, false, 's'));
+  }
+  b.push({ t: 'feed', lines: 2 });
+  b.push({ t: 'text', text: `${w('signature')}: ______________` });
+  return { paper: o.paper, blocks: b };
+}
+
 // ---------- the shift report ----------
 // Printed when a shift is closed (section 7.2). A figure the terminal does not have (a shift it
 // did not open itself) is null and its line is left out: a wrong figure would be worse than none.
@@ -192,6 +273,7 @@ export interface ShiftReceiptData {
   float: number | null;
   sales: number | null;
   cashSales: number | null;
+  cashRefunds?: number | null;
   cashIn: number | null;
   cashOut: number | null;
   drawerOpenedByHand: number | null;
@@ -208,6 +290,7 @@ const SHIFT_WORDS = {
   float: ['Opening float', 'শুরুর নগদ'],
   sales: ['Sales', 'বিক্রয় সংখ্যা'],
   cashSales: ['Cash sales', 'নগদ বিক্রয়'],
+  cashRefunds: ['Cash refunds', 'নগদ ফেরত'],
   cashIn: ['Cash in', 'নগদ জমা'],
   cashOut: ['Cash out', 'নগদ উত্তোলন'],
   byHand: ['Drawer opened, no sale', 'বিক্রয় ছাড়া ড্রয়ার খোলা'],
@@ -236,6 +319,7 @@ export function shiftReceipt(d: ShiftReceiptData, o: ReceiptOptions): Receipt {
   if (d.float !== null) b.push(pair(w('float'), money(d.float)));
   if (d.sales !== null) b.push(pair(w('sales'), digits(String(d.sales), o)));
   if (d.cashSales !== null) b.push(pair(w('cashSales'), money(d.cashSales)));
+  if (d.cashRefunds) b.push(pair(w('cashRefunds'), `-${money(d.cashRefunds)}`));
   if (d.cashIn !== null) b.push(pair(w('cashIn'), money(d.cashIn)));
   if (d.cashOut !== null) b.push(pair(w('cashOut'), `-${money(d.cashOut)}`));
   if (d.drawerOpenedByHand !== null) b.push(pair(w('byHand'), digits(String(d.drawerOpenedByHand), o)));

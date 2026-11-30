@@ -107,7 +107,7 @@ export async function endShift(counted: number, approvedBy?: string): Promise<Cl
   const paper = (await printerInfo()).paper ?? 80;
   const printed = await print(shiftReceipt({
     shop: JSON.parse(meta('shop') ?? '{}'), terminal: meta('terminalCode') ?? '', cashier: cashier(), openedAt: opened?.made_at ?? null, closedAt: new Date().toISOString(),
-    float: mine?.float ?? null, sales: mine?.sales ?? null, cashSales: mine?.cashSales ?? null, cashIn: mine?.cashIn ?? null, cashOut: mine?.cashOut ?? null,
+    float: mine?.float ?? null, sales: mine?.sales ?? null, cashSales: mine?.cashSales ?? null, cashRefunds: mine?.cashRefunds ?? null, cashIn: mine?.cashIn ?? null, cashOut: mine?.cashOut ?? null,
     drawerOpenedByHand: mine?.drawerOpenedByHand ?? null, expected: mine?.expected ?? null, counted,
   }, receiptOptions(paper)));
   send();

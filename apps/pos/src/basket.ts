@@ -1,3 +1,4 @@
+import { parseInvoiceNo } from '@positive/documents';
 import { checkDiscountLimits, type Cart, type CartLine, type Discount, type PricingResult } from '@positive/pricing';
 import { byBarcode, priceLocally, type Found } from './catalogue';
 import { one } from './db';
@@ -16,6 +17,7 @@ export interface Line { key: string; found: Found; packBarcodeId?: string; quant
 export type Notice =
   | { kind: 'added'; name: string; nameBn?: string | null; code?: string; ms?: number }
   | { kind: 'not_found'; code: string }
+  | { kind: 'invoice'; invoiceNo: string } // the code on a receipt was scanned: someone is bringing something back
   | { kind: 'off_sale'; name: string; nameBn?: string | null };
 // What a cashier may not do alone, and a manager can allow for this one sale (chapter 5).
 export type Lendable = 'DISCOUNT_OVER_LIMIT' | 'PRICE_CHANGE';
@@ -77,14 +79,22 @@ export function add(found: Found, from?: { code: string; at: number }) {
 // While the cashier is in the middle of something else (taking payment, counting the drawer) a
 // scan must not change the basket under their hands: it is dropped, and the gun's beep is all
 // that happened. The screen says when it is ready again.
+// One exception: while the till is asking "which sale?", the code on a receipt is the answer, so
+// that one kind of scan is let through. It never touches the basket.
 let held = false;
-export const hold = (on: boolean) => { held = on; };
+let receiptsWelcome = false;
+export const hold = (on: boolean, receipts = false) => { held = on; receiptsWelcome = on && receipts; };
 
 // false: the scan was dropped because the till was busy.
 export function scan(s: Scan): boolean {
-  if (held) return false;
+  if (held) {
+    if (!receiptsWelcome || !parseInvoiceNo(s.code.toUpperCase())) return false;
+    set({}, { kind: 'invoice', invoiceNo: s.code.toUpperCase() });
+    return true;
+  }
   const hit = byBarcode(s.code);
-  if (!hit) set({}, { kind: 'not_found', code: s.code });
+  if (!hit && parseInvoiceNo(s.code.toUpperCase())) set({}, { kind: 'invoice', invoiceNo: s.code.toUpperCase() });
+  else if (!hit) set({}, { kind: 'not_found', code: s.code });
   else add(hit, { code: s.code, at: s.at });
   return true;
 }

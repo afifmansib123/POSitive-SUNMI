@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDhaka, formatMoney, formatQuantity, formatRate, saleReceipt, shiftReceipt, type Block, type ReceiptOptions, type SaleReceiptData, type ShiftReceiptData } from '../src/receipt.js';
+import { creditNoteReceipt, formatDhaka, formatMoney, formatQuantity, formatRate, saleReceipt, shiftReceipt, type Block, type CreditNoteData, type ReceiptOptions, type SaleReceiptData, type ShiftReceiptData } from '../src/receipt.js';
 import { fiscalYearOf, formatCreditNoteNo, formatInvoiceNo, invoiceNoFits, parseInvoiceNo } from '../src/index.js';
 
 const western = { numerals: 'western', grouping: 'lakh' } as const;
@@ -130,5 +130,37 @@ describe('the shift report', () => {
     const text = words(adopted.blocks);
     expect(text).toContain('Counted | 123.00');
     for (const absent of ['Opening float', 'Expected', 'Short', 'Over', 'No difference']) expect(text).not.toContain(absent);
+  });
+});
+
+const note: CreditNoteData = {
+  shop: { name: 'Corner shop', nameBn: 'মোড়ের দোকান', bin: '0012345678901' }, creditNoteNo: 'DH01-T1-2627-CN000007', invoiceNo: 'DH01-T1-2627-000123',
+  at: '2026-12-01T05:00:00.000Z', cashier: 'Rina', reason: 'Faulty', exchange: false,
+  lines: [{ name: 'Rice', nameBn: 'চাল', quantity: 1000, unit: 'kg', total: 7000 }],
+  totals: { base: 6087, sd: 0, vat: 913, total: 7000 }, credit: 0, cash: 7000, rounding: 0,
+};
+
+describe('the credit note', () => {
+  it('names the invoice it corrects and gives every figure back', () => {
+    const blocks = creditNoteReceipt(note, options({ language: 'en' })).blocks;
+    const text = words(blocks);
+    for (const must of ['VAT Credit Note', 'DH01-T1-2627-CN000007', 'DH01-T1-2627-000123', '01-12-2026 11:00', 'Rina', 'Faulty', 'Rice', '1 kg', '-70.00', '-60.87', '-9.13', 'Total returned | 70.00', 'Paid back in cash | 70.00']) expect(text).toContain(must);
+    // Both numbers on a line of their own, on either paper: they must not break in two.
+    for (const paper of [58, 80] as const) for (const no of [note.creditNoteNo, note.invoiceNo]) expect(creditNoteReceipt(note, options({ paper })).blocks).toContainEqual({ t: 'text', text: no, bold: true, align: 'right' });
+  });
+  it('shows what an exchange used, what was paid back, and the cash rounding', () => {
+    const text = words(creditNoteReceipt({ ...note, exchange: true, credit: 4000, cash: 3026, rounding: -26, totals: { ...note.totals, total: 7026 } }, options({ language: 'en' })).blocks);
+    expect(text).toContain('Used for the exchange | 40.00');
+    expect(text).toContain('Paid back in cash | 30.00');
+    expect(text).toContain('-0.26');
+    const allCredit = words(creditNoteReceipt({ ...note, exchange: true, credit: 7000, cash: 0 }, options({ language: 'en' })).blocks);
+    expect(allCredit).not.toContain('Paid back in cash');
+  });
+});
+
+describe('the shift report with refunds', () => {
+  it('shows cash refunds when there were some', () => {
+    expect(words(shiftReceipt({ ...shift, cashRefunds: 7000 }, options({ language: 'en' })).blocks)).toContain('Cash refunds | -70.00');
+    expect(words(shiftReceipt(shift, options({ language: 'en' })).blocks)).not.toContain('Cash refunds');
   });
 });

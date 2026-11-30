@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 19 (when the connection is slow or gone), tag `ch19`.
-- **Tests:** backend: 188 end-to-end tests, 18 unit tests, 79 tests in `packages/pricing`, 16 in `packages/documents`. The app's proofs are lines the device printed, pasted into its chapter documents: golden cases 12 of 12; first sync of 83,359 rows in 20 s; 200 offline scans at a median of 12 to 15 ms; gate G3, first reading: 1,500 sales made with no backend through 20 kills, uploaded in 249 s through two cuts, every one at the backend once, no number missing or repeated, none flagged (Sunmi V2s); gate G2, first reading: a 20-line receipt in Bangla and English drawn in under 0.1 s, printing at once, paper out in about 3 s on 80 mm, read as correct and legible from a photograph of the paper (Sunmi D3); gate G1 from a real scanner gun: 5 to 27 ms from the last key to the priced line (Sunmi D3, Newland NS021); a shift with cash in, cash out, no-sale openings and a cash sale, closed on the terminal: the terminal's expected cash and the backend's equal to the poisha, the drawer seen to open by the owner.
-- **Built so far:** the whole backend of the pilot's first shop, and `apps/pos`: a React Native app with a local SQLite copy of the catalogue, sync down by cursor, lookup by barcode and name, pricing from local data, shifts and cash sales made and numbered on the terminal, an upload queue, receipts printed on the built-in printer, a cart on the customer's screen, a scanner gun whose scans become priced lines of a basket that can be paid in cash, a cash drawer with recorded cash movements and shift close, and a selling screen for the counter that puts all of it in a cashier's hands (float, scan, search, cash and change, receipt, drawer, blind count, shift report; English and Bangla). Staff sign in with a PIN that the terminal checks by itself (pick a name, four digits, half a second on a V2s), and a manager's PIN allows what someone may not do alone. Discounts and typed prices within each person's limits, a manager's PIN beyond them; a sale is shown to the backend before payment when it can be, so a changed price is caught at the till. The terminal sends and fetches by itself, says when it has no connection and how much is waiting, and retries a receipt that does not print. Cash only; no refunds at the till yet. No web app.
+- **Last finished:** Chapter 20 (goods come back: refunds and exchanges at the till), tag `ch20`.
+- **Tests:** backend: 188 end-to-end tests, 18 unit tests, 79 tests in `packages/pricing`, 19 in `packages/documents`. The app's proofs are lines the device printed, pasted into its chapter documents: golden cases 12 of 12; first sync of 83,359 rows in 20 s; 200 offline scans at a median of 12 to 15 ms; gate G3, first reading: 1,500 sales made with no backend through 20 kills, uploaded in 249 s through two cuts, every one at the backend once, no number missing or repeated, none flagged (Sunmi V2s); gate G2, first reading: a 20-line receipt in Bangla and English drawn in under 0.1 s, printing at once, paper out in about 3 s on 80 mm, read as correct and legible from a photograph of the paper (Sunmi D3); gate G1 from a real scanner gun: 5 to 27 ms from the last key to the priced line (Sunmi D3, Newland NS021); a shift with cash in, cash out, no-sale openings and a cash sale, closed on the terminal: the terminal's expected cash and the backend's equal to the poisha, the drawer seen to open by the owner.
+- **Built so far:** the whole backend of the pilot's first shop, and `apps/pos`: a React Native app with a local SQLite copy of the catalogue, sync down by cursor, lookup by barcode and name, pricing from local data, shifts and cash sales made and numbered on the terminal, an upload queue, receipts printed on the built-in printer, a cart on the customer's screen, a scanner gun whose scans become priced lines of a basket that can be paid in cash, a cash drawer with recorded cash movements and shift close, and a selling screen for the counter that puts all of it in a cashier's hands (float, scan, search, cash and change, receipt, drawer, blind count, shift report; English and Bangla). Staff sign in with a PIN that the terminal checks by itself (pick a name, four digits, half a second on a V2s), and a manager's PIN allows what someone may not do alone. Discounts and typed prices within each person's limits, a manager's PIN beyond them; a sale is shown to the backend before payment when it can be, so a changed price is caught at the till. The terminal sends and fetches by itself, says when it has no connection and how much is waiting, and retries a receipt that does not print. Cash only; no refunds at the till yet. No web app. Since chapter 20 goods come back at the till: a sale is found by its receipt, its number or from the recent ones, and a refund or an exchange is a credit note made, numbered and printed on the terminal.
 - **From chapter 10 on, the owner's Mac is where the work happens** (it has the Android SDK and the device on USB). The build machine in the cloud holds no newer copy.
 - **On the owner's Mac** a Claude session with a terminal there can pull, install, migrate and test by itself; the owner only pushes.
 
@@ -73,47 +73,47 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 17 | POS app: the cashier signs in (staff and PINs on the terminal, a manager's go-ahead for drawer and shift) | done |
 | 18 | POS app: discounts and price changes within limits, asking the backend before payment, line names on the sale | done |
 | 19 | POS app: the queue that runs by itself, what the cashier is told, a slow backend, a failing printer | done |
-| 20 | Back office web: foundation, products, opening data import | next |
-| 21 | Back office: stock, staff, settings, receipt templates, reports | planned |
-| 22 | Release pipeline: hosting, CI, Sunmi partner portal, monitoring | planned |
-| 23 | Purchasing: suppliers, purchase orders, receiving, supplier returns, reorder suggestions | planned |
-| 24 | Handheld shop floor: receive, count, price check, labels | planned |
-| 25 | Customers and store credit; integrated card if the acquirer SDK exists | planned |
-| 26 | Second shop: owner view, shared catalogue, combined reports | planned |
-| 27 | Between shops: transfers, cross-shop returns and store credit | planned |
-| 28 | Hardening: every acceptance scenario on real devices | planned |
+| 20 | Till: goods come back (refunds and exchanges as credit notes made on the terminal) | done |
+| 21 | Till: held sales (park, bring back on either terminal), buyer details for large invoices, items not in the catalogue, weighed items | next |
+| 22 | Till: payments that need no gateway (record-only, printed QR, card slip, mixed), and the void that comes with them | planned |
+| 23 | Back office (Next.js, `apps/web`): foundation, sign-in, products, prices, barcodes, opening data import | planned |
+| 24 | Back office: stock, staff and roles, settings, receipt templates, reports | planned |
+| 25 | Purchasing: suppliers, purchase orders, receiving, supplier returns, reorder suggestions | planned |
+| 26 | Handheld shop floor: receive, count, price check, labels; the handheld's own till layout | planned |
+| 27 | Customers and store credit | planned |
+| 28 | Second shop: owner view, shared catalogue, combined reports | planned |
+| 29 | Between shops: transfers, cross-shop returns and store credit | planned |
+| 30 | Live push (MQTT) on the terminal; release pipeline: hosting, CI, Sunmi partner portal, monitoring | planned |
+| 31 | Hardening: every acceptance scenario on real devices | planned |
+| 32 | Payment gateway integration: the Bangla QR provider and the card acquirer | planned |
 
 On 2026-11-30 the app's foundation was split from one chapter into four (10 to 13), and every later chapter moved up by three. Chapter documents 1 to 9 name later chapters by their old numbers: add three to any number above 10 you read there. With chapter 13 the hardware chapter was split in two (printing and the second screen; then the drawer and the scanner), so every chapter after 13 moved up by one more: in chapter documents 10 to 12, and in `CLAUDE.md` where it names a chapter above 13, add one. With chapter 14 the owner split the scanner from the drawer, one commit each, so everything after 14 moved up once more: chapter 13's document names the selling screen as 15 and the back office as 18; they are 16 and 19. With chapter 16 the selling screen was built ahead of staff sign-in, because the terminal, drawer and scanner were on loan; sign-in became chapter 17 and everything after it moved up by one. Chapter documents 14 and 15 say 16 for staff sign-in and 18 for the back office: they are 17 and 19. Chapter 17 kept to sign-in alone; limits and the check before payment became chapter 18 and everything after moved up once more (chapter 16's document says 18 for the offline queue and 19 for the back office: they are 19 and 20).
 
-## Next: chapter 20, the back office begins
+On 2026-12-01 the owner set the order of chapters 20 to 32 above: the rest of the till first, then the back office, the payment gateways last because the Bangladeshi providers are not yet known. Chapter documents 1 to 19 name chapters after 19 by older numbers; go by the titles in this table.
 
-The app can run a counter. What it cannot do is be set up: products, prices, staff and settings exist only through the API and the seed. Read the Product Requirements, section 6.5 (the web back office: WS-...), and chapters 2 and 3 of `docs/chapters/` for the API it stands on. Needs no device.
+## Next: chapter 21, the rest of an ordinary sale
+
+Wait for the owner's go, and a device on USB. Read the Product Requirements for POS-059 (holding a sale), TAX-04 (buyer details above the threshold), and what they say of items not in the catalogue and of weighed items; chapter 5 of `docs/chapters/` for the sale at the backend and chapters 16 and 18 for the basket.
 
 Scope:
 
-- **A web app in the workspace** (`apps/web`): choose the stack and say why (the repository is TypeScript throughout; the shared packages must be usable in it); sign-in with the account of chapter 2; the shop picker; English and Bangla.
-- **Products**: list, search, create, edit; variants, barcodes, prices, VAT item, unit, category; on sale and off sale. Every screen against the API that exists; where the API lacks something a screen needs, add it with tests.
-- **Opening data import** (WS-030): one guided import of products, barcodes and prices from a spreadsheet, rehearsed on the 20,000-product seed.
-- A check in a real browser for every outcome a manager can reach, as the till was checked on a device.
+- **Holding a sale** (POS-059): park the basket, bring it back, on this terminal or the other one. It needs a place at the backend (a held sale is not a sale: no number, no stock, no VAT), with tests, and a way for the second terminal to see it.
+- **Buyer details** when an invoice is above the threshold (TAX-04): asked at payment, carried in the sale, printed on the receipt.
+- **An item not in the catalogue**: a named line with a typed price and a VAT item, within what the cashier may do.
+- **Weighed items**: a quantity typed in thousandths, a label-scale barcode read into product and weight; and the returns sheet of chapter 20 stepping a weighed line by what was sold, not by one.
+- Every outcome on the device through the screen's own controls, as before.
 
-Before starting, ask the owner the two questions below that shape it.
+## Still to build in the app
 
-## Still to build in the app, not yet in a chapter
-
-- **Holding a sale** (POS-059): park, bring back, on either terminal; needs a place at the backend.
-- **Refunds, voids and exchanges at the till** (the backend is chapter 7; the app has none).
-- **Payments other than cash**: record-only, printed QR, card fallback, mixed (the backend is chapter 6).
-- **Buyer details** above the threshold (TAX-04); **items not in the catalogue**; **weighed items**.
-- **Push** over MQTT; **the handheld's own layout** (chapter 24).
-These are several chapters. Where they go in the plan is the owner's call: before the back office, or after it.
+All of it now has a chapter: held sales, buyer details, uncatalogued and weighed items (21); payments other than cash and the void (22); the handheld's own layout (26); push (30); provider payments (32). From chapter 20: a credit note that did not print should join the list of unprinted receipts.
 
 ## Open questions for the owner
 
-- **What comes next: the back office, or the rest of the till?** The till sells for cash. It has no refunds, no other payments, no held sales (listed above). The plan says back office next; the pilot's stage 1 needs both.
-- **The web stack.** Unless the owner prefers otherwise: React with Vite in `apps/web`, the same TypeScript and shared packages.
-
+- **A receipt scanned by hand** (chapter 20). Print a sale, scan the code on its receipt with the handheld's scanner or a gun: Returns should open on that sale. So far the scan was sent from the computer.
+- **A credit note on paper** (chapter 20): read one on 58 mm and one on 80 mm, and the refund line of a shift report.
+- **The Bangla wording of the till** (`apps/pos/src/ui/words.ts`), now including the returns screens, and of the credit note (`CN_WORDS` in `packages/documents/src/receipt.ts`).
 - **The Bangla wording of the receipt** (`WORDS` in `packages/documents/src/receipt.ts`) is not a native speaker's: correct it. (That the printing itself is right and legible was settled by the owner's photograph in chapter 14.)
-- **Hardware still to meet** (none of it blocks chapter 18): a handheld's built-in scanner (the V2s has one; nobody has pulled its trigger with the app running); a generic ESC/POS printer; a label-scale barcode. For chapter 27 the terminal, drawer and scanner are needed together again.
+- **Hardware still to meet** (none of it blocks chapter 18): a handheld's built-in scanner (the V2s has one; nobody has pulled its trigger with the app running); a generic ESC/POS printer; a label-scale barcode. For chapter 31 the terminal, drawer and scanner are needed together again.
 - **A printer that is not ready.** Open the D3's printer cover, press "Print last sale": the screen should say `cover open` and the sale must stay unprinted.
 - **The 58 mm paper.** The V2s printed two receipts, a reprint and a shift report in chapter 17. Is the compact layout right and readable?
 - **A shift and its cashiers.** Anyone who signs in sells into the open shift. May a second cashier, or must each open their own?
@@ -124,6 +124,10 @@ These are several chapters. Where they go in the plan is the owner's call: befor
 
 | Decision | Why |
 | --- | --- |
+| The web back office is Next.js in this monorepo (`apps/web`) | The owner's decision, 2026-12-01 |
+| Payment gateways are integrated last (chapter 32); until then the till takes cash and, from chapter 22, payments that need no gateway | The Bangladeshi providers are not yet named. The owner's decision, 2026-12-01 |
+| A refund or an exchange is a credit note the terminal makes, numbers and stores like a sale, then sends; amounts come from what the sale recorded, through the pricing package's `refundLine`. A sale is looked for on the terminal first and at the backend when it answers, and what came back already is the larger of the two | One way of making a document, with or without a connection. See `docs/chapters/chapter-20-returns.md` |
+| No void at a cash-only till | A cash sale gets its number in the step that records it as paid, so there is never a numbered unpaid sale. The void comes with the payments that can be started and not finished (chapter 22) |
 | One TypeScript monorepo (pnpm, Turborepo) | The requirements need the same pricing engine on the terminal and the backend |
 | NestJS 12, Postgres 16, Drizzle | See `docs/chapters/`, "Alternatives rejected" in each chapter |
 | Android app in React Native with SQLite and a native Sunmi module | So the shared packages run on the terminal. To be proven by prototype gate G3 before the app is built |
@@ -186,3 +190,4 @@ These are several chapters. Where they go in the plan is the owner's call: befor
 | 2026-12-01 | ch17 | Staff on the terminal. The backend stores an offline proof of each PIN beside its keyed hash and gives a bound terminal its staff with permissions, limits and proofs (`GET /pin/staff`); the drawer and closing a shift can be allowed by a manager (online the answer for lacking the permission is now `APPROVAL_REQUIRED`). The app checks a PIN natively, signs a person in, locks after five wrong tries, and asks for a manager's PIN where needed. Proven on a Sunmi V2s with and without a connection. Found: the proof's 120,000 rounds took 2.9 s on the device (now 20,000, 0.49 s); the handheld's printer fails a job that asks for a cut (chapter 13's guess that it would ignore it was never run), so only 80 mm printers are asked; the portrait layout of chapter 16 ran off the screen in three places and was fixed. PINs set before this chapter have no proof until they are set again: the seeded ones were re-set in the development database. |
 | 2026-12-01 | ch18 | Discounts, typed prices and the check before payment. The basket holds line and order discounts and typed prices and asks the backend's own question about limits early; a manager's PIN allows what is beyond them and travels in the sale. With a connection a sale is first shown to the backend as unpaid: stored, refused (nothing written, no number used) or no answer (sold as before); an answer lost after storing is settled by the upload queue. A sale carries its lines' names and the backend stores them. Proven on a Sunmi V2s: invoices 003011 to 003016, none flagged, none missing, a price changed at the backend caught and corrected before payment. Found: on the handheld the basket was hidden behind the totals; the invoice number broke in two on 58 mm. Not shown: a slow backend making the timeout fire. |
 | 2026-12-01 | ch19 | The connection. A clock in the app sends what waits and fetches what changed, by itself; the till shows connected or not, how long, how much waits, how old the prices are, and warns at payment when they are too old; a receipt that fails is tried three times and then waits in a list. At the backend a sale's fingerprint no longer includes `offline`, so a sale stored when asked and uploaded later gets the first result (chapter 18's workaround in the app is gone). Proven on a Sunmi V2s with a proxy that answers late (`apps/backend/scripts/slow-proxy.cjs`): the timeout fired, the receipt started 5.4 s after Confirm against a limit of 7, the sale was at the backend once; a cut connection was noticed and recovered from without a touch in 48 s; print failures were staged in the app. The USB link dropped by itself three times during the runs and the till carried on each time. Not built: push, holding a sale. |
+| 2026-12-01 | ch20 | Goods come back. The terminal finds a sale (receipt code, number, recent sales; its own documents first, the backend when it answers), and makes a credit note for a refund or an exchange: numbered from its own counter, stored before the drawer opens, printed, sent by the queue. An exchange is the credit note and a new sale naming each other; only the difference is paid. Expected cash counts cash refunds. No backend change, and no void (a cash-only till has nothing to void). On a Sunmi V2s: a part refund allowed by a manager, the rest written off, both directions of exchange, a sale from another device by number, and a shift closed with no difference on the terminal and 0 at the backend. Found on the handheld's screen and fixed: buttons under the keyboard, a first tap that only closed it, a scanned receipt's number lost at the manager's PIN. The owner set the order of chapters 21 to 32. |

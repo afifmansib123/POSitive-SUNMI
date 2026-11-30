@@ -12,10 +12,11 @@ import { makeSales, uploadAll } from '../g3';
 import { runGolden } from '../golden';
 import { outbox, upload } from '../outbox';
 import Native from '../native/NativeHardware';
+import { creditNoteOf } from '../returns';
 import * as sender from '../sender';
 import * as staff from '../staff';
 import { receiptOf } from '../receipt';
-import { makeCashSale, openShift, unprinted } from '../terminal';
+import { expectedCash, makeCashSale, openShift, unprinted } from '../terminal';
 
 // A development screen, not the selling screen (that is chapter 14). It runs the steps a
 // terminal goes through when it starts, shows each result, and writes each to the device log
@@ -106,6 +107,8 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
     'fail-prints': () => { devFailPrints(3); say('PRINTS', 'the next 3 will fail'); },
     'fail-print': () => { devFailPrints(1); say('PRINTS', 'the next 1 will fail'); },
     status: () => say('STATUS', sender.get()),
+    'draw-credit': () => step(async () => { const doc = one<{ id: string }>("select id from documents where kind = 'refund' order by seq desc limit 1"); if (doc) say('CREDIT_NOTE_DRAWN', await preview(await creditNoteOf(doc.id))); }),
+    expected: () => say('EXPECTED', expectedCash()),
     // As if this terminal had last fetched prices two days ago (OFF-15).
     'old-prices': () => { db.executeSync('insert or replace into meta (key, value) values (?, ?)', ['syncedAt', new Date(Date.now() - 48 * 3600000).toISOString()]); sender.refresh(); say('STATUS', { pricesOld: sender.get().pricesOld, syncedAt: sender.get().syncedAt }); },
     'basket-clear': () => { basket.clear(); say('BASKET', 'cleared'); },

@@ -1,5 +1,5 @@
-import { fiscalYearOf, formatInvoiceNo } from '@positive/documents';
-import { cashRounding, verifyResult, type Cart, type CartLine } from '@positive/pricing';
+import { fiscalYearOf, formatCreditNoteNo, formatInvoiceNo } from '@positive/documents';
+import { cashRounding, refundLine, refundTotals, verifyResult, type Cart, type CartLine, type RecordedLine } from '@positive/pricing';
 import { api, ApiError } from './api';
 import { priceLocally } from './catalogue';
 import { db, meta, one, rows } from './db';
@@ -57,7 +57,8 @@ export async function cashMovement(type: MovementType, amount: number, reason: s
 }
 
 // What should be in the drawer now, from this terminal's own documents: the float, plus what
-// cash sales put in (their amounts as cash rounding changed them), plus cash in, minus cash out.
+// cash sales put in (their amounts as cash rounding changed them), minus what cash refunds took
+// out, plus cash in, minus cash out.
 // The backend works out the same figure from what was uploaded (chapter 5); the two must agree.
 // null when the shift was not opened on this terminal (adopted after a reinstall): its float
 // and its earlier sales are not here.
@@ -67,13 +68,15 @@ export function expectedCash(shiftId = meta('shiftId')) {
   if (!opened) return null;
   const float = (JSON.parse(opened.body) as { openingFloat: number }).openingFloat;
   const cashIds = new Set(rows<{ id: string }>("select id from payment_methods where type = 'cash'").map((m) => m.id));
-  let cashSales = 0, sales = 0, cashIn = 0, cashOut = 0, opens = 0;
-  for (const d of rows<{ kind: string; body: string; path: string }>("select kind, body, path from documents where kind in ('sale', 'cash_movement') order by seq")) {
+  let cashSales = 0, sales = 0, cashIn = 0, cashOut = 0, opens = 0, cashRefunds = 0, refunds = 0;
+  for (const d of rows<{ kind: string; body: string; path: string }>("select kind, body, path from documents where kind in ('sale', 'cash_movement', 'refund') order by seq")) {
     const body = JSON.parse(d.body);
     if (d.kind === 'sale' && body.shiftId === shiftId) { sales++; for (const p of body.payments as { methodId: string; amount: number; rounding?: number }[]) if (cashIds.has(p.methodId)) cashSales += p.amount + (p.rounding ?? 0); }
+    // A refund belongs to the shift it was made in, whichever shift its sale was in.
+    if (d.kind === 'refund' && body.shiftId === shiftId) { refunds++; for (const p of body.payments as { methodId?: string; amount: number; rounding?: number }[]) if (p.methodId && cashIds.has(p.methodId)) cashRefunds += p.amount + (p.rounding ?? 0); }
     if (d.kind === 'cash_movement' && d.path.startsWith(`/shifts/${shiftId}/`)) { if (body.type === 'in') cashIn += body.amount; else if (body.type === 'out') cashOut += body.amount; else opens++; }
   }
-  return { float, sales, cashSales, cashIn, cashOut, drawerOpenedByHand: opens, expected: float + cashSales + cashIn - cashOut };
+  return { float, sales, cashSales, refunds, cashRefunds, cashIn, cashOut, drawerOpenedByHand: opens, expected: float + cashSales - cashRefunds + cashIn - cashOut };
 }
 
 // What the backend said no to while the customer was still at the till. Nothing was stored and
@@ -88,6 +91,10 @@ export interface SaleExtras {
   names?: Record<string, { name: string; nameBn?: string | null }>; // what each line is called on the receipt
   // Ask the backend first, when it can be asked: see below.
   ask?: { timeoutMs: number };
+  // The second half of an exchange (chapter 20): the id this sale must have, because the credit
+  // note was made out to it, and how much of the total that credit pays.
+  id?: string;
+  exchange?: { refundId: string; amount: number };
 }
 
 // A cash sale, from basket to stored document.
@@ -113,8 +120,11 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
   const total = result.totals.total;
   const cash = one<{ id: string }>("select id from payment_methods where type = 'cash'")!.id;
   const unit = JSON.parse(one<{ value: string }>("select value from settings where key = 'payment.cash_rounding_unit'")!.value) as number;
-  const rounding = cashRounding(total, unit);
-  const due = total + rounding; // what the drawer must receive
+  const credit = extras.exchange?.amount ?? 0; // paid by what was brought back
+  if (credit > total) throw new Error('the exchange credit is more than the sale');
+  const inCash = total - credit;
+  const rounding = cashRounding(inCash, unit);
+  const due = inCash + rounding; // what the drawer must receive
   const given = extras.tendered ?? Math.ceil(due / 10000) * 10000;
   if (!Number.isSafeInteger(given) || given < due) throw new Error(`received ${given} is less than the ${due} to pay`);
 
@@ -125,10 +135,13 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
   const fy = fiscalYearOf(at);
   const serial = (one<{ value: number }>("select value from counters where kind = 'invoice' and fiscal_year = ?", [fy])?.value ?? 0) + 1;
   const invoiceNo = formatInvoiceNo(need('shopCode'), need('terminalCode'), fy, serial);
-  const id = uuid();
+  const id = extras.id ?? uuid();
   const body = (offline: boolean) => ({
     shiftId: need('shiftId'), employeeId: need('employeeId'), offline, invoiceNo, priceRev: Number(need('rev')), cart, result,
-    payments: total ? [{ methodId: cash, amount: total, rounding, tendered: given, change: given - due }] : [],
+    payments: [
+      ...(credit ? [{ exchangeRefundId: extras.exchange!.refundId, amount: credit }] : []),
+      ...(inCash ? [{ methodId: cash, amount: inCash, rounding, tendered: given, change: given - due }] : []),
+    ],
     ...(extras.approvals?.length ? { approvals: extras.approvals } : {}),
     ...(extras.names ? { names: extras.names } : {}),
   });
@@ -147,6 +160,67 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
   }
   if (asked !== 'stored') await store('sale', id, `/sales/${id}`, body(true), invoiceNo, [counter]);
   return { id, invoiceNo, total, rounding, due, tendered: given, change: given - due, asked };
+}
+
+// ---------- a refund ----------
+// What the terminal knows of a sale it is taking goods back for: its own stored sale, or one the
+// backend sent. Each line carries what the sale RECORDED and how much of it has come back already.
+export interface KnownLine extends RecordedLine { lineId: string; name: string; nameBn?: string | null; unit?: string | null; returned: number }
+export interface KnownSale { id: string; invoiceNo: string; at: string; pricesIncludeVat: boolean; total: number; lines: KnownLine[]; local: boolean }
+export interface RefundPick { lineId: string; quantity: number }
+export interface RefundInput {
+  sale: KnownSale;
+  picks: RefundPick[];
+  stock: 'restock' | 'write_off'; // back on the shelf, or not fit to sell
+  reason: string;
+  approvedBy?: string; // the manager who allowed it, when the person at the till may not refund
+  // An exchange: this much of the refund is not paid out but is a credit towards that new sale.
+  exchange?: { saleId: string; credit: number };
+}
+
+// The amounts of a refund, from what the sale recorded (never priced again: requirements 6.4).
+// The same function the backend checks them with: refundLine of packages/pricing.
+export function refundAmounts(sale: KnownSale, picks: RefundPick[]) {
+  const lines = picks.filter((p) => p.quantity > 0).map((p) => {
+    const line = sale.lines.find((l) => l.lineId === p.lineId)!;
+    return { lineId: p.lineId, quantity: p.quantity, name: line.name, nameBn: line.nameBn, unit: line.unit, amounts: refundLine(line, line.returned, p.quantity, sale.pricesIncludeVat) };
+  });
+  return { lines, totals: refundTotals(lines.map((l) => l.amounts)) };
+}
+
+// A credit note, from picked lines to stored document. Like a sale: its number is taken from
+// this terminal's own sequence in the transaction that stores it, and it is sent later, after
+// the sale it belongs to (the queue is in order of making).
+export async function makeRefund(input: RefundInput) {
+  const at = new Date();
+  const { lines, totals } = refundAmounts(input.sale, input.picks);
+  if (!lines.length) throw new Error('nothing was picked to return');
+  if (!input.reason.trim()) throw new Error('say why');
+  const cash = one<{ id: string }>("select id from payment_methods where type = 'cash'")!.id;
+  const unit = JSON.parse(one<{ value: string }>("select value from settings where key = 'payment.cash_rounding_unit'")!.value) as number;
+  const credit = input.exchange?.credit ?? 0;
+  if (credit > totals.total) throw new Error('the exchange credit is more than the refund');
+  const inCash = totals.total - credit; // what leaves the drawer
+  const rounding = cashRounding(inCash, unit);
+
+  const fy = fiscalYearOf(at);
+  const serial = (one<{ value: number }>("select value from counters where kind = 'credit_note' and fiscal_year = ?", [fy])?.value ?? 0) + 1;
+  const creditNoteNo = formatCreditNoteNo(need('shopCode'), need('terminalCode'), fy, serial);
+  const id = uuid();
+  await store('refund', id, `/refunds/${id}`, {
+    saleId: input.sale.id, shiftId: need('shiftId'), employeeId: need('employeeId'), offline: true,
+    kind: input.exchange ? 'exchange' : 'refund', creditNoteNo, refundedAt: at.toISOString(), reason: input.reason.trim(),
+    lines: lines.map((l) => ({ lineId: l.lineId, quantity: l.quantity, stock: input.stock, amounts: l.amounts })),
+    totals: { amount: totals.amount, base: totals.base, sd: totals.sd, vat: totals.vat, total: totals.total },
+    payments: [
+      ...(credit ? [{ exchangeSaleId: input.exchange!.saleId, amount: credit }] : []),
+      ...(inCash ? [{ methodId: cash, amount: inCash, rounding }] : []),
+    ],
+    ...(input.approvedBy ? { approvals: [{ permission: 'REFUND', approvedBy: input.approvedBy }] } : {}),
+    // For this terminal's own use (the printed credit note); the backend does not read them.
+    invoiceNo: input.sale.invoiceNo, names: Object.fromEntries(lines.map((l) => [l.lineId, { name: l.name, nameBn: l.nameBn ?? null, unit: l.unit ?? null }])),
+  }, creditNoteNo, [["insert or replace into counters (kind, fiscal_year, value) values ('credit_note', ?, ?)", [fy, serial]]]);
+  return { id, creditNoteNo, total: totals.total, credit, cashBack: inCash + rounding, rounding };
 }
 
 // The receipt. Printing comes in chapter 13; what matters already is the ORDER: the sale is

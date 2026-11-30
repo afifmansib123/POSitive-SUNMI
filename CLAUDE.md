@@ -195,6 +195,24 @@ after the code, from the code:
   itself, and then the till is right to say there is no connection.
 - Something staged (a failing printer, a slow backend) is called staged in the chapter document.
 
+### Goods coming back (chapter 20)
+
+- A refund is a document the terminal makes (`makeRefund` in `terminal.ts`), exactly like a sale:
+  number from its own counter in the storing transaction, `offline: true`, sent by the queue.
+- Refund amounts come from `refundAmounts` (the pricing package's `refundLine` on what the sale
+  recorded). Never price a returned item, and never work out a refund in a screen.
+- The order of a return is in `returns.ts`: recorded, then the drawer, then the paper. A screen
+  calls `refund()` or `exchange()` and nothing else.
+- An exchange makes the credit note first, made out to the new sale's id; then the sale with
+  that id. Do not change the order: the queue sends in the order of making.
+- What has come back already is the larger of this terminal's count and the backend's.
+- While a sheet is open scans are dropped. The one exception is a receipt's code while the till
+  asks "which sale?" (`basket.hold(on, receipts)`); it never changes the basket.
+- A button a cashier needs while typing sits above where the keyboard comes up. Look at every
+  new sheet on the handheld with the keyboard open.
+- Sending key events to the device can open React Native's developer menu; a tap after that can
+  switch Fast Refresh off. If a check fails oddly, restart the app before believing it.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

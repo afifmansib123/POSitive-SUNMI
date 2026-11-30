@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { StatusBar, StyleSheet, View } from 'react-native';
+import { LogBox, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { migrate } from './src/db';
 
@@ -7,6 +7,10 @@ import { migrate } from './src/db';
 // 15 were proven on; it stays mounted underneath, because it is also what syncs on start,
 // listens to the scanner and takes the steps sent from the computer (posdev://run/<step>).
 migrate(); // before the screens are loaded: they read the database as they start
+
+// A development build shows its warnings as a toast over the bottom of the screen, where the
+// till has its buttons. They are read from the device's log instead.
+LogBox.ignoreAllLogs();
 
 const { Dev } = require('./src/ui/Dev') as typeof import('./src/ui/Dev');
 const { Till } = require('./src/ui/Till') as typeof import('./src/ui/Till');
