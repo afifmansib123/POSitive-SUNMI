@@ -7,7 +7,8 @@ import { ERRORS, errorMessage, type ErrorKey } from '@positive/error-codes';
 import type { Discount } from '@positive/pricing';
 import type { MovementType } from '../terminal';
 import { Refused, unprinted } from '../terminal';
-import { cashDue, cashier, endShift, lastSale, mirror, money, moveCash, payCash, printSale, quantity, shiftOpen, shopName, startShift, type Closed, type Paid } from '../till';
+import { cashDue, cashier, endShift, lastSale, mirror, money, moveCash, notPrinted, payCash, printSale, quantity, shiftOpen, shopName, startShift, type Closed, type Paid } from '../till';
+import * as sender from '../sender';
 import * as staff from '../staff';
 import { Keypad, parse, useNarrow } from './Keypad';
 import { PinEntry } from './SignIn';
@@ -18,12 +19,14 @@ import { setLang, useWords, type Word } from './words';
 // `approvedBy`: the manager who allowed it, when the person at the till may not do it alone.
 type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE' } | { kind: 'lend'; permission: basket.Lendable; undo: () => void }
   | { kind: 'edit'; key: string | null } // a discount or a new price, on one line or (key null) on the whole sale
+  | { kind: 'status' } | { kind: 'unprinted' }
   | { kind: 'pay' } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
 
 export function Till({ onDev, onStale }: { onDev: () => void; synced: number; onStale: () => Promise<void> }) {
   const { t, name, lang } = useWords();
   const b = useSyncExternalStore(basket.subscribe, basket.get);
   const me = useSyncExternalStore(staff.subscribe, staff.session);
+  const link = useSyncExternalStore(sender.subscribe, sender.get);
   const { width, height } = useWindowDimensions();
   const wide = width > height;
   const [query, setQuery] = useState('');
@@ -62,6 +65,9 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
         <Text style={s.barTitle}>{shopName()}</Text>
         <Text style={s.barText} testID="till-cashier">{me.name}</Text>
         <View style={s.grow} />
+        <Pressable testID="till-status" style={[s.chip, link.online === false ? s.chipOff : link.waiting || link.refused.length ? s.chipBusy : s.chipOn]} onPress={() => setModal({ kind: 'status' })}>
+          <Text style={s.chipText} testID="till-status-text">{link.online === false ? `${t('offline')}${link.offlineSince ? ` ${ago(link.offlineSince)}` : ''}` : t('online')}{link.waiting ? ` · ${link.waiting}` : ''}{link.refused.length ? ` · ! ${link.refused.length}` : ''}</Text>
+        </Pressable>
         <Button id="till-lang" small label={lang === 'en' ? 'বাংলা' : 'English'} onPress={() => setLang(lang === 'en' ? 'bn' : 'en')} />
         <Button id="till-drawer" small label={t('drawer')} onPress={() => setModal(staff.can('OPEN_DRAWER') ? { kind: 'drawer' } : { kind: 'approve', permission: 'OPEN_DRAWER' })} />
         <Button id="till-close-shift" small label={t('closeShift')} onPress={() => (b.lines.length ? setError(t('basketNotEmpty')) : setModal(staff.can('SHIFT_CLOSE') ? { kind: 'close' } : { kind: 'approve', permission: 'SHIFT_CLOSE' }))} />
@@ -125,11 +131,13 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
             <Button id="till-empty" small quiet label={t('emptyBasket')} disabled={!b.lines.length} onPress={() => basket.clear()} />
             <Button id="till-reprint" small quiet label={t('reprint')} disabled={!lastSale()} onPress={() => guard(async () => { const last = lastSale(); if (last) { const r = await printSale(last.id); if (!r.ok) throw new Error(`${t('receiptFailed')}: ${r.why}`); } })} />
           </View>
-          {waiting ? <Text style={[s.notice, s.bad]} testID="till-unprinted">{t('unprinted')}: {waiting}</Text> : null}
+          {waiting ? <Pressable testID="till-unprinted" onPress={() => setModal({ kind: 'unprinted' })}><Text style={[s.notice, s.bad]}>{t('unprinted')}: {waiting}</Text></Pressable> : null}
         </View>
       </View>
 
-      {modal?.kind === 'pay' ? <Pay due={due} onCancel={() => setModal(null)} onPay={(tendered) => guard(async () => {
+      {modal?.kind === 'status' ? <StatusSheet link={link} onClose={() => setModal(null)} /> : null}
+      {modal?.kind === 'unprinted' ? <Unprinted onClose={() => { setModal(null); refresh(); }} /> : null}
+      {modal?.kind === 'pay' ? <Pay due={due} old={link.pricesOld} onCancel={() => setModal(null)} onPay={(tendered) => guard(async () => {
         try { setModal({ kind: 'paid', paid: await payCash(tendered) }); } catch (e) {
           // The backend said no while the customer is still here. Nothing was sold; say why.
           setModal(null);
@@ -169,7 +177,7 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
 
 // ---------- the pieces ----------
 
-function Pay({ due, onPay, onCancel }: { due: number; onPay: (tendered: number) => void; onCancel: () => void }) {
+function Pay({ due, old, onPay, onCancel }: { due: number; old: boolean; onPay: (tendered: number) => void; onCancel: () => void }) {
   const { t } = useWords();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -180,6 +188,8 @@ function Pay({ due, onPay, onCancel }: { due: number; onPay: (tendered: number) 
   const quick = [...new Set([10000, 50000, 100000].map((note) => Math.ceil(due / note) * note))].filter((v) => v > due).slice(0, 3);
   return (
     <Sheet>
+      {/* OFF-15: past the shop's limit, say so at every sale. It does not stop the sale. */}
+      {old ? <Text style={[s.notice, s.bad]} testID="pay-old-prices">{t('pricesMayBeOld')}</Text> : null}
       <Sides>
         <Side>
           {narrow ? (
@@ -317,6 +327,49 @@ function ClosedView({ closed, onDone }: { closed: Closed; onDone: () => void }) 
   );
 }
 
+// "3 min", "2 h": how long ago, short enough for the bar.
+const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m} min` : `${Math.round(m / 60)} h`; };
+const clock = (iso: string) => { const d = new Date(new Date(iso).getTime() + 6 * 3600000); const two = (n: number) => String(n).padStart(2, '0'); return `${two(d.getUTCDate())}-${two(d.getUTCMonth() + 1)} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
+
+// What is waiting, what was not accepted, how old the prices are (OFF-09, OFF-15).
+function StatusSheet({ link, onClose }: { link: sender.Status; onClose: () => void }) {
+  const { t } = useWords();
+  return (
+    <Sheet>
+      <Text style={s.barTitle} testID="status-title">{link.online === false ? `${t('offline')}${link.offlineSince ? ` · ${t('since')} ${clock(link.offlineSince)}` : ''}` : t('online')}</Text>
+      <Text style={s.label} testID="status-waiting">{link.waiting ? `${link.waiting} ${t('waiting')}${link.waitingSince ? ` · ${t('since')} ${clock(link.waitingSince)}` : ''}` : t('allSent')}</Text>
+      <Text style={[s.label, link.pricesOld && s.badText]} testID="status-prices">{t('pricesFrom')}: {link.syncedAt ? clock(link.syncedAt) : t('never')}</Text>
+      {link.refused.length ? <Text style={[s.label, s.badText]}>{t('refusedDocs')}: {link.refused.length}</Text> : null}
+      {link.refused.slice(0, 6).map((r, i) => <Text key={i} style={s.lineSub} testID={`status-refused-${i}`}>{r.number ?? r.kind} · {r.why}</Text>)}
+      <View style={s.rowButtons}>
+        <Button id="status-send" quiet label={t('sendNow')} disabled={link.busy} onPress={() => { sender.round(true, true).catch(() => {}); }} />
+        <Button id="status-close" big grow label={t('close')} onPress={onClose} />
+      </View>
+    </Sheet>
+  );
+}
+
+// The receipts that did not print, each with its own button (AC-12).
+function Unprinted({ onClose }: { onClose: () => void }) {
+  const { t } = useWords();
+  const [, again] = useState(0);
+  const [message, setMessage] = useState<string | null>(null);
+  const list = notPrinted();
+  return (
+    <Sheet>
+      <Text style={s.barTitle}>{t('unprinted')}: {list.length}</Text>
+      {message ? <Text style={[s.notice, s.bad]} testID="unprinted-message">{message}</Text> : null}
+      {list.slice(0, 8).map((d, i) => (
+        <View key={d.id} style={s.row}>
+          <Text style={s.rowLabel}>{d.number} · {clock(d.made_at)}</Text>
+          <Button id={`unprinted-print-${i}`} small label={t('print')} onPress={() => { printSale(d.id).then((r) => { setMessage(r.ok ? null : `${t('receiptFailed')}: ${r.why}`); again((n) => n + 1); }); }} />
+        </View>
+      ))}
+      <Button id="unprinted-close" big label={t('close')} onPress={onClose} />
+    </Sheet>
+  );
+}
+
 // A discount (percent or amount) on a line or on the whole sale, or a new price for a line.
 type Change = { discount: Discount | null } | { price: number | null };
 function Edit({ line, order, onSet, onCancel }: { line: basket.Line | null; order?: Discount; onSet: (what: Change) => void; onCancel: () => void }) {
@@ -412,6 +465,11 @@ const s = StyleSheet.create({
   roundQuiet: { backgroundColor: 'transparent' },
   roundText: { fontSize: 24, color: '#111', lineHeight: 28 },
   pressed: { opacity: 0.6 },
+  chip: { borderRadius: 14, paddingVertical: 6, paddingHorizontal: 12, margin: 4 },
+  chipOn: { backgroundColor: '#e3f4e6' },
+  chipBusy: { backgroundColor: '#fdf1d6' },
+  chipOff: { backgroundColor: '#fde8e6' },
+  chipText: { fontSize: 14, fontWeight: '600', color: '#1b2430' },
   notice: { fontSize: 16, padding: 10, borderRadius: 8, marginBottom: 8, overflow: 'hidden' },
   good: { backgroundColor: '#e3f4e6', color: '#14652a' },
   bad: { backgroundColor: '#fde8e6', color: '#9a1f14' },

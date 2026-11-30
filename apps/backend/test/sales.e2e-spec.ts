@@ -494,6 +494,22 @@ describe('a sale made offline is stored as sold', () => {
   });
 });
 
+describe('a sale asked about online, then uploaded as an offline sale (OFF-16)', () => {
+  it('is the same sale: the upload gets the first result and nothing is recorded twice', async () => {
+    const before = await countSales();
+    const s = till.sale(cashier, [{ variantId: v(rice), quantity: 1000 }]);
+    const first = await till.submit(cashier, s); // the terminal never saw this answer
+    expect(first.status).toBe(200);
+    const later = await call('put', `/sales/${s.id}`, till.who, { ...s.body, offline: true }); // uploaded hours later, nobody signed in
+    expect(later.status).toBe(200);
+    expect(later.body.data).toMatchObject({ id: s.id, invoiceNo: s.body.invoiceNo, offline: false, flagged: false });
+    expect(await countSales()).toBe(before + 1);
+    // Anything else different under the same id is still a different sale.
+    const other = await call('put', `/sales/${s.id}`, till.who, { ...s.body, offline: true, note: 'changed' });
+    expect(other.body.error).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+});
+
 describe('the names on the lines', () => {
   it('are the ones the terminal printed, when it says them; otherwise the catalogue\'s', async () => {
     const lines = [{ variantId: v(rice), quantity: 1000 }];

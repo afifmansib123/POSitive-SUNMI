@@ -1,20 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { signIn } from '../api';
 import { runG1 } from '../bench';
 import { byBarcode, counts, priceLocally } from '../catalogue';
 import { db, meta, one } from '../db';
 import { customerClear, customerTest, drawTest, hardware, printLastSale, printTest } from '../g2';
 import { endShift, moveCash, startShift } from '../drawer';
 import { cashDue, payCash } from '../till';
-import { drawerInfo, onScan, preview, type Scan } from '../hardware';
+import { devFailPrints, drawerInfo, onScan, preview, type Scan } from '../hardware';
 import * as basket from '../basket';
 import { makeSales, uploadAll } from '../g3';
 import { runGolden } from '../golden';
 import { outbox, upload } from '../outbox';
 import Native from '../native/NativeHardware';
+import * as sender from '../sender';
 import * as staff from '../staff';
-import { syncCatalogue, syncSettings, syncStock } from '../sync';
 import { receiptOf } from '../receipt';
 import { makeCashSale, openShift, unprinted } from '../terminal';
 
@@ -39,13 +38,12 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
   }, [say]);
 
   const sync = useCallback(() => step(async () => {
-    const shop = await signIn();
-    say('SIGNED_IN', shop.code);
-    say('SYNC', await syncCatalogue());
-    say('SETTINGS', await syncSettings());
-    say('STOCK', await syncStock());
-    say('STAFF', await staff.syncStaff());
-    onSynced();
+    const r = await sender.syncAll();
+    say('SIGNED_IN', r.shop);
+    say('SYNC', r.catalogue);
+    say('SETTINGS', r.settings);
+    say('STOCK', r.stock);
+    say('STAFF', r.staff);
     say('LOCAL', { ...counts(), rev: Number(meta('rev')) });
   }), [say, step]);
   resync.current = sync;
@@ -104,6 +102,12 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
       db.executeSync("update documents set state = 'pending', answer = null, sent_at = null, body = ? where id = ?", [JSON.stringify({ ...JSON.parse(row.body), offline: true }), sale.id]);
       say('LOST_ANSWER', { invoiceNo: sale.invoiceNo, before: outbox(), upload: await upload(), after: outbox() });
     }),
+    // The next n prints fail, as with no paper: posdev://run/fail-prints (three of them).
+    'fail-prints': () => { devFailPrints(3); say('PRINTS', 'the next 3 will fail'); },
+    'fail-print': () => { devFailPrints(1); say('PRINTS', 'the next 1 will fail'); },
+    status: () => say('STATUS', sender.get()),
+    // As if this terminal had last fetched prices two days ago (OFF-15).
+    'old-prices': () => { db.executeSync('insert or replace into meta (key, value) values (?, ?)', ['syncedAt', new Date(Date.now() - 48 * 3600000).toISOString()]); sender.refresh(); say('STATUS', { pricesOld: sender.get().pricesOld, syncedAt: sender.get().syncedAt }); },
     'basket-clear': () => { basket.clear(); say('BASKET', 'cleared'); },
     till: () => onTill(),
     'drawer-info': () => step(async () => say('DRAWER', await drawerInfo())),
@@ -137,8 +141,11 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
     // sync fails at once, says so, and the terminal carries on with what it has.
     // (A first version only synced when no cursor was stored. A first load that was killed
     // half-way has a cursor, so it was never finished.)
+    sender.listen(onSynced);
     (async () => {
       await sync();
+      // From here on the clock keeps the terminal in step by itself (sender.ts).
+      sender.start();
       // A G3 run that was killed carries on by itself: its target is in the database.
       const target = Number(meta('g3Target') ?? 0);
       if (target) await step(() => makeSales(target, say));

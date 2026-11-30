@@ -19,7 +19,13 @@ export interface PrintResult { ok: boolean; why?: string; width?: number; height
 // Prints a receipt on the built-in printer. Resolves when the paper is out, or with the reason
 // it is not. It never throws for a printer's sake: "a sale never waits for the printer"
 // (section 7.3), so a failed print is an answer, not an error.
+// For development only: make the next n prints fail, as a printer out of paper does. A printer
+// cannot be made to run out from the computer, and the retry has to be seen working.
+let failing = 0;
+export const devFailPrints = (n: number) => { failing = n; };
+
 export async function print(receipt: Receipt, cut = true): Promise<PrintResult> {
+  if (failing > 0) { failing--; return { ok: false, why: 'out of paper (staged)' }; }
   try {
     const r = JSON.parse(await Native.printReceipt(JSON.stringify(receipt), PAPER_DOTS[receipt.paper], cut));
     return r.ok ? r : { ...r, ok: false, why: STATES[r.code] ?? r.message ?? `code ${r.code}` };

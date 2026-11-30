@@ -14,6 +14,9 @@ export interface UploadReport { sent: number; refused: number; left: number; sto
 //   SHIFT_ALREADY_OPEN                the backend still has an older shift open on this terminal.
 //                                     Everything after a shift depends on it, so it must not be
 //                                     set aside: someone closes the old shift and the queue moves.
+// A document that gets no answer in this time is tried again later. Long, because nobody is
+// waiting for it; not for ever, because a hung request must not hold the whole queue.
+const SEND_TIMEOUT_MS = 20_000;
 const WAIT = ['SHIFT_NOT_FOUND', 'SALE_NOT_FOUND', 'SHIFT_ALREADY_OPEN'];
 
 export async function upload(max = 5000): Promise<UploadReport> {
@@ -23,15 +26,11 @@ export async function upload(max = 5000): Promise<UploadReport> {
   const pending = rows<{ seq: number; path: string; body: string }>("select seq, path, body from documents where state = 'pending' order by seq limit ?", [max]);
   for (const doc of pending) {
     try {
-      const answer = await api<{ flags?: { code: string }[] }>(doc.path, { method: 'PUT', body: JSON.parse(doc.body) });
+      const answer = await api<{ flags?: { code: string }[] }>(doc.path, { method: 'PUT', body: JSON.parse(doc.body), timeoutMs: SEND_TIMEOUT_MS });
       // Stored. If the backend flagged it, the flags are kept with it; the document is as it was.
       db.executeSync("update documents set state = 'sent', sent_at = ?, answer = ? where seq = ?", [new Date().toISOString(), JSON.stringify(answer.flags ?? []), doc.seq]);
       report.sent++;
     } catch (e) {
-      // "A different document already has this id": for a sale that was first shown to the
-      // backend while the customer waited (terminal.ts) this means the backend did store it then,
-      // and only its answer was lost. The id is ours, so what is there under it is our sale.
-      if (e instanceof ApiError && e.error === 'IDEMPOTENCY_KEY_REUSED' && (await api<{ flags?: unknown[] }>(doc.path).then((there) => { db.executeSync("update documents set state = 'sent', sent_at = ?, answer = ? where seq = ?", [new Date().toISOString(), JSON.stringify(there.flags ?? []), doc.seq]); return true; }).catch(() => false))) { report.sent++; continue; }
       if (e instanceof ApiError && !WAIT.includes(e.error)) {
         // The backend understood and said no. Sending it again would get the same no, so it is
         // set aside - kept, with the reason, for a person to look at - and the queue moves on.

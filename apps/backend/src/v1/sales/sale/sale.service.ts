@@ -58,7 +58,12 @@ export class SaleService {
   async submit(ctx: RequestContext, id: string, dto: SaleDto) {
     const terminal = await this.actor.terminal(ctx);
     const shopId = ctx.shopId!;
-    const requestHash = createHash('sha256').update(JSON.stringify(dto)).digest('hex');
+    // The fingerprint of the sale, by which a repeat is told from a different sale under the same
+    // id. `offline` is left out of it (OFF-16): a terminal that asked while the customer waited and
+    // got no answer in time sells the sale as an offline one and uploads it later. If the first
+    // attempt did arrive, that upload is the same sale, and must get the first result.
+    const { offline: _mode, ...fingerprint } = dto;
+    const requestHash = createHash('sha256').update(JSON.stringify(fingerprint)).digest('hex');
 
     // 1. Sent before? The id is the terminal's own, so a repeat finds the first one.
     const repeat = await this.repeatOf(shopId, id, requestHash);

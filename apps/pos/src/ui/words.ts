@@ -77,6 +77,18 @@ const WORDS = {
   managerPrice: ['A manager must allow a changed price', 'দর পরিবর্তনের জন্য ম্যানেজারের অনুমতি প্রয়োজন'],
   tooMuch: ['More than the line is worth', 'লাইনের মূল্যের চেয়ে বেশি'],
   pricesSynced: ['The prices on this terminal were out of date and have been fetched again. Check the sale.', 'এই টার্মিনালের দাম পুরনো ছিল, আবার আনা হয়েছে। বিক্রয়টি দেখে নিন।'],
+  online: ['Connected', 'সংযুক্ত'],
+  offline: ['No connection', 'সংযোগ নেই'],
+  waiting: ['waiting to be sent', 'পাঠানোর অপেক্ষায়'],
+  since: ['since', 'থেকে'],
+  refusedDocs: ['Not accepted by the back office', 'ব্যাক অফিস গ্রহণ করেনি'],
+  pricesFrom: ['Prices last fetched', 'দাম সর্বশেষ আনা হয়েছে'],
+  never: ['never', 'কখনো না'],
+  pricesMayBeOld: ['Prices on this terminal may be out of date', 'এই টার্মিনালের দাম পুরনো হতে পারে'],
+  sendNow: ['Send and fetch now', 'এখনই পাঠান ও আনুন'],
+  close: ['Close', 'বন্ধ করুন'],
+  print: ['Print', 'ছাপুন'],
+  allSent: ['Everything has been sent', 'সবকিছু পাঠানো হয়েছে'],
   notSetUp: ['This terminal has not synced yet. It needs a connection once.', 'এই টার্মিনাল এখনো সিঙ্ক হয়নি। একবার সংযোগ প্রয়োজন।'],
 } as const;
 export type Word = keyof typeof WORDS;

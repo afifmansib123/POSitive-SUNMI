@@ -181,6 +181,20 @@ after the code, from the code:
 - Rebuilding a package (`pnpm -w build:packages`) reloads the app on the device, like saving one
   of its own files.
 
+### The connection (chapter 19)
+
+- Only `sender.ts` decides WHEN to send or fetch. After making a document call `sender.kick()`;
+  never call `upload()` from a screen or from `till.ts`.
+- Never two rounds at once. Anything that sends goes through `round()`.
+- How much is waiting, what was refused, how old the prices are: read from the database
+  (`sender.get()`), never counted in memory.
+- "Connected" means the backend answered, not that the device has Wi-Fi.
+- A print at a sale is tried `PRINT_TRIES` times and then listed; nothing about a printer may
+  delay or undo a sale.
+- When a check on a device looks wrong, run `adb reverse --list` first: the forwarding drops by
+  itself, and then the till is right to say there is no connection.
+- Something staged (a failing printer, a slow backend) is called staged in the chapter document.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

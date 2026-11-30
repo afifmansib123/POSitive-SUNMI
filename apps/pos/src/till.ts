@@ -2,9 +2,9 @@ import { cashRounding } from '@positive/pricing';
 import { formatMoney, formatQuantity, shiftReceipt, type ReceiptOptions } from '@positive/documents';
 import { api, hasEmployeeToken } from './api';
 import * as basket from './basket';
-import { meta, one } from './db';
+import { meta, one, rows } from './db';
 import { clearCustomer, openDrawer, print, printerInfo, showCustomer, type PrintResult } from './hardware';
-import { upload } from './outbox';
+import * as sender from './sender';
 import { receiptOf, receiptOptions } from './receipt';
 import { cashMovement, closeShift, expectedCash, makeCashSale, markPrinted, openShift, type MovementType } from './terminal';
 
@@ -17,7 +17,7 @@ import { cashMovement, closeShift, expectedCash, makeCashSale, markPrinted, open
 const options = (): Pick<ReceiptOptions, 'numerals' | 'grouping'> => { const o = receiptOptions(80); return { numerals: o.numerals, grouping: o.grouping }; };
 export const money = (poisha: number) => formatMoney(poisha, options());
 export const quantity = (thousandths: number) => formatQuantity(thousandths, options());
-const send = () => { upload().catch(() => {}); };
+const send = sender.kick;
 
 const requestTimeoutMs = () => JSON.parse(one<{ value: string }>("select value from settings where key = 'selling.request_timeout_seconds'")?.value ?? '5') * 1000;
 
@@ -44,6 +44,7 @@ export async function mirror(b = basket.get()) {
 // ---------- a sale ----------
 export interface Paid { id: string; invoiceNo: string; total: number; due: number; tendered: number; change: number; drawer: boolean; printed: boolean; why?: string; asked: 'stored' | 'no answer' | 'not asked' }
 export async function payCash(tendered: number): Promise<Paid> {
+  const t0 = Date.now();
   if (!basket.get().lines.length) throw new Error('the basket is empty');
   // Stored and numbered: from here on the sale exists. When the backend can be asked first, it
   // is; a no from it comes out of here as Refused, with the basket untouched.
@@ -55,19 +56,33 @@ export async function payCash(tendered: number): Promise<Paid> {
   basket.clear();
   const drawer = await openDrawer(); // at once: the customer is holding out cash
   showCustomer({ title: 'ধন্যবাদ · Thank you', rows: [{ left: 'গৃহীত · Received', right: money(sale.tendered) }], totalLabel: 'ফেরত · Change', total: `৳ ${money(sale.change)}` }).catch(() => {});
-  const printed = await printSale(sale.id);
+  const printed = await printSale(sale.id, PRINT_TRIES);
   send();
+  // One line for the record: how long the customer waited for the answer and for the paper (OFF-16).
+  console.log(`POSITIVE_PAID ${JSON.stringify({ invoiceNo: sale.invoiceNo, asked: sale.asked, receiptStartedMs: printed.startedAt ? printed.startedAt - t0 : null, printed: printed.ok, tries: printed.tries })}`);
   return { id: sale.id, invoiceNo: sale.invoiceNo, total: sale.total, due: sale.due, tendered: sale.tendered, change: sale.change, drawer: drawer.ok, printed: printed.ok, why: printed.why, asked: sale.asked };
 }
 
 // Print a stored sale. Marked printed only when the printer said the paper is out; printed
 // before, it carries the reprint mark.
-export async function printSale(id: string): Promise<PrintResult> {
+// `tries`: at a sale the print is tried again by itself (section 7.3: "a failed job is retried
+// twice"), because a cover not quite shut or a printer still warming up needs no person. After
+// that the receipt waits in the list of receipts not printed, and the sale is long complete.
+const PRINT_TRIES = 3;
+export async function printSale(id: string, tries = 1): Promise<PrintResult & { tries: number; startedAt?: number }> {
   const already = one<{ printed: number }>('select printed from documents where id = ?', [id])?.printed === 1;
-  const r = await print(await receiptOf(id, already));
-  if (r.ok) markPrinted(id);
-  return r;
+  const receipt = await receiptOf(id, already);
+  let r: PrintResult = { ok: false };
+  for (let n = 1; n <= tries; n++) {
+    const asked = Date.now();
+    r = await print(receipt);
+    if (r.ok) { markPrinted(id); return { ...r, tries: n, startedAt: asked + (r.sentMs ?? 0) }; } // when the printer had the picture: printing starts
+    if (n < tries) await new Promise<void>((ok) => setTimeout(ok, 1200));
+  }
+  return { ...r, tries };
 }
+// The receipts still to print (AC-12: the printer ran out during a sale; the receipt prints after paper is loaded).
+export const notPrinted = () => rows<{ id: string; number: string; made_at: string }>("select id, number, made_at from documents where kind = 'sale' and printed = 0 order by seq");
 export const lastSale = () => one<{ id: string; number: string; printed: number }>("select id, number, printed from documents where kind = 'sale' order by seq desc limit 1");
 
 // ---------- the drawer without a sale ----------
