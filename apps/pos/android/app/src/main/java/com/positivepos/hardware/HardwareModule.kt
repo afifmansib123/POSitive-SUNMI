@@ -1,6 +1,11 @@
 package com.positivepos.hardware
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -13,7 +18,7 @@ import java.util.concurrent.Executors
 // The one door between the app's TypeScript and the device's hardware. Its face is
 // src/native/NativeHardware.ts; React Native generates NativeHardwareSpec from that file when
 // the app is built, and this class fills it in. Everything goes in and out as JSON text, so the
-// face stays six plain functions.
+// face stays small.
 class HardwareModule(private val context: ReactApplicationContext) : NativeHardwareSpec(context) {
   private val printer = SunmiPrinter(context.applicationContext)
   private val work = Executors.newSingleThreadExecutor() // one job at a time, off the screen's thread
@@ -21,6 +26,29 @@ class HardwareModule(private val context: ReactApplicationContext) : NativeHardw
   private var customer: CustomerScreen? = null
 
   override fun getName() = NAME
+
+  // ---------- scanners ----------
+  // Two kinds of scanner end in the same event. A gun types like a keyboard (ScanInput). The
+  // scanner built into a Sunmi handheld is announced by the system as a broadcast.
+  private val builtIn = object : BroadcastReceiver() {
+    override fun onReceive(c: Context?, intent: Intent?) {
+      val code = intent?.getStringExtra("data")?.trim().orEmpty()
+      if (code.isNotEmpty()) emitOnScan(JSONObject().put("code", code).put("source", "built-in scanner").put("at", System.currentTimeMillis()).toString())
+    }
+  }
+
+  override fun initialize() {
+    super.initialize()
+    ScanInput.listener = { scan -> emitOnScan(scan) }
+    val filter = IntentFilter("com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED")
+    if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(builtIn, filter, Context.RECEIVER_EXPORTED) else context.registerReceiver(builtIn, filter)
+  }
+
+  override fun invalidate() {
+    ScanInput.listener = null
+    runCatching { context.unregisterReceiver(builtIn) }
+    super.invalidate()
+  }
 
   override fun printerInfo(promise: Promise) {
     printer.connect { s ->

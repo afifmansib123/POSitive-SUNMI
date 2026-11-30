@@ -1,4 +1,4 @@
-import type { TurboModule } from 'react-native';
+import type { CodegenTypes, TurboModule } from 'react-native';
 import { TurboModuleRegistry } from 'react-native';
 
 // The face of the native module (android/app/src/main/java/com/positivepos/hardware).
@@ -12,6 +12,8 @@ export interface Spec extends TurboModule {
   customerDisplay(): Promise<string>;
   showCustomer(content: string): Promise<boolean>;
   clearCustomer(): Promise<boolean>;
+  // Not a function to call but an event to listen to: one scan, as JSON, whichever scanner read it.
+  readonly onScan: CodegenTypes.EventEmitter<string>;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('Hardware');

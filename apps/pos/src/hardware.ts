@@ -38,3 +38,9 @@ export interface CustomerContent { title: string; rows: { left: string; right: s
 export const customerDisplay = async (): Promise<{ present: boolean; width?: number; height?: number; name?: string }> => JSON.parse(await Native.customerDisplay());
 export const showCustomer = (content: CustomerContent) => Native.showCustomer(JSON.stringify(content));
 export const clearCustomer = () => Native.clearCustomer();
+
+// One scan, whichever scanner read it: a gun on USB or Bluetooth, or the one built into a handheld.
+// `at` is the device's clock at the moment the scan was complete; `typedMs` how long a gun took
+// to type it.
+export interface Scan { code: string; source: string; at: number; keys?: number; typedMs?: number }
+export const onScan = (listener: (scan: Scan) => void) => Native.onScan((json) => listener(JSON.parse(json) as Scan));

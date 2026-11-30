@@ -6,7 +6,8 @@ import { runG1 } from './src/bench';
 import { byBarcode, counts, priceLocally } from './src/catalogue';
 import { meta, migrate, one } from './src/db';
 import { customerClear, customerTest, drawTest, hardware, printLastSale, printTest } from './src/g2';
-import { preview } from './src/hardware';
+import { onScan, preview } from './src/hardware';
+import { clearBasket, payBasket, scanned } from './src/scanning';
 import { makeSales, uploadAll } from './src/g3';
 import { runGolden } from './src/golden';
 import { outbox } from './src/outbox';
@@ -23,6 +24,7 @@ migrate();
 export default function App() {
   const [lines, setLines] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null); // the newest line stays in view
   const say = useCallback((tag: string, value: unknown) => {
     console.log(`POSITIVE_${tag} ${JSON.stringify(value)}`);
     setLines((l) => [...l, `${tag}  ${typeof value === 'string' ? value : JSON.stringify(value)}`]);
@@ -73,10 +75,18 @@ export default function App() {
     'one-sale': () => step(async () => { if (!meta('shiftId')) await openShift(50000); const hit = one<{ variantId: string }>("select v.id as variantId from variants v join products p on p.id = v.product_id where v.status = 'on_sale' and p.status = 'on_sale' order by random() limit 1"); say('SALE', await makeCashSale([{ variantId: hit!.variantId, quantity: 2000 }])); }),
     'customer-show': () => step(() => customerTest(say)),
     'customer-clear': () => step(() => customerClear(say)),
+    'basket-clear': () => step(() => clearBasket(say)),
+    pay: () => step(() => payBasket(say)),
   };
   useEffect(() => {
     const run = (url: string | null) => { const name = url?.split('://run/')[1]; if (name && steps.current[name]) steps.current[name]!(); else if (name) say('ERROR', `no step called ${name}`); };
     const sub = Linking.addEventListener('url', (e) => run(e.url));
+    return () => sub.remove();
+  }, [say]);
+
+  // Every scan, from whichever scanner, becomes a line of the basket.
+  useEffect(() => {
+    const sub = onScan((scan) => { scanned(scan, say).catch((e) => say('ERROR', (e as Error).message)); });
     return () => sub.remove();
   }, [say]);
 
@@ -105,12 +115,12 @@ export default function App() {
       <StatusBar barStyle="dark-content" />
       <SafeAreaView style={styles.screen}>
         <Text style={styles.title}>Development</Text>
-        <ScrollView style={styles.log}>
+        <ScrollView style={styles.log} ref={scroller} onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
           {lines.map((line, i) => <Text key={i} style={[styles.line, line.startsWith('ERROR') && styles.bad]}>{line}</Text>)}
           {busy && <Text style={styles.line}>working…</Text>}
         </ScrollView>
         <View style={styles.buttons}>
-          {([['Sync', 'sync'], ['200 scans', 'scan'], ['G3: make 1,500', 'g3-make'], ['G3: upload', 'g3-upload'], ['Printer?', 'hardware'], ['G2: print test x3', 'print-test'], ['Make one sale', 'one-sale'], ['Print last sale', 'print-sale'], ['Customer screen', 'customer-show'], ['Clear it', 'customer-clear']] as const).map(([label, name]) => (
+          {([['Sync', 'sync'], ['200 scans', 'scan'], ['G3: make 1,500', 'g3-make'], ['G3: upload', 'g3-upload'], ['Printer?', 'hardware'], ['G2: print test x3', 'print-test'], ['Make one sale', 'one-sale'], ['Print last sale', 'print-sale'], ['Customer screen', 'customer-show'], ['Clear it', 'customer-clear'], ['Pay basket (cash) + print', 'pay'], ['Empty basket', 'basket-clear']] as const).map(([label, name]) => (
             <Pressable key={name} style={styles.button} disabled={busy} onPress={() => steps.current[name]!()}><Text style={styles.buttonText}>{label}</Text></Pressable>
           ))}
         </View>

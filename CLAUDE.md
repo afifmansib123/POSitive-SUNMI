@@ -120,6 +120,12 @@ after the code, from the code:
   real shop. Steps of the development screen are started with `posdev://run/<step>`, never by
   tapping at coordinates.
 - After adding a native module or changing `codegenConfig`: delete `android/app/.cxx` once.
+- A scan reaches the app only as the `onScan` event of `src/hardware.ts`, whatever read it. Never
+  read a barcode from a text field. Keys of an external keyboard are taken in
+  `MainActivity.dispatchKeyEvent` (`ScanInput`); the on-screen keyboard is never touched.
+- The basket is priced whole at every change, with `priceLocally`. Never price one line alone.
+- You cannot pull a trigger or see paper: for a check that needs a hand or an eye, prepare it
+  (a page of barcodes, a named button), ask the owner, then read the device's log.
 
 ## Pricing
 
