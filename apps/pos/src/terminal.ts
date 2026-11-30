@@ -1,5 +1,6 @@
 import { fiscalYearOf, formatInvoiceNo } from '@positive/documents';
-import { cashRounding, verifyResult, type CartLine } from '@positive/pricing';
+import { cashRounding, verifyResult, type Cart, type CartLine } from '@positive/pricing';
+import { api, ApiError } from './api';
 import { priceLocally } from './catalogue';
 import { db, meta, one, rows } from './db';
 
@@ -14,10 +15,14 @@ const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) =
 });
 const need = (key: string) => { const v = meta(key); if (!v) throw new Error(`not set up: ${key}. Sync once with a connection first.`); return v; };
 
-function store(kind: string, id: string, path: string, body: object, number: string | null, extra: [string, (string | number)[]][] = []) {
+// `sentAnswer`: the document is at the backend already (it was asked first, and stored it).
+function store(kind: string, id: string, path: string, body: object, number: string | null, extra: [string, (string | number)[]][] = [], sentAnswer?: string) {
   // One transaction: the document and whatever must change with it (its number's counter).
   // After this returns, the document survives a kill, a reboot and a flat battery (OFF-04).
-  return db.executeBatch([...extra, ['insert into documents (id, kind, path, body, number, made_at) values (?, ?, ?, ?, ?, ?)', [id, kind, path, JSON.stringify(body), number, new Date().toISOString()]]]);
+  const now = new Date().toISOString();
+  return db.executeBatch([...extra, sentAnswer === undefined
+    ? ['insert into documents (id, kind, path, body, number, made_at) values (?, ?, ?, ?, ?, ?)', [id, kind, path, JSON.stringify(body), number, now]]
+    : ["insert into documents (id, kind, path, body, number, made_at, state, answer, sent_at) values (?, ?, ?, ?, ?, ?, 'sent', ?, ?)", [id, kind, path, JSON.stringify(body), number, now, sentAnswer, now]]]);
 }
 
 export async function openShift(openingFloat: number) {
@@ -71,11 +76,34 @@ export function expectedCash(shiftId = meta('shiftId')) {
   return { float, sales, cashSales, cashIn, cashOut, drawerOpenedByHand: opens, expected: float + cashSales + cashIn - cashOut };
 }
 
-// A cash sale, from basket to stored document. Returns its invoice number.
-// `tendered` is what the customer handed over; left out, the next whole hundred taka is assumed.
-export async function makeCashSale(lines: Omit<CartLine, 'id'>[], tendered?: number) {
+// What the backend said no to while the customer was still at the till. Nothing was stored and
+// no number was used: the cashier puts it right and pays again.
+export class Refused extends Error {
+  constructor(readonly error: string, message: string) { super(message); }
+}
+
+export interface SaleExtras {
+  tendered?: number; // what the customer handed over; left out, the next whole hundred taka
+  approvals?: { permission: string; approvedBy: string }[]; // a manager's go-ahead, checked on this terminal
+  names?: Record<string, { name: string; nameBn?: string | null }>; // what each line is called on the receipt
+  // Ask the backend first, when it can be asked: see below.
+  ask?: { timeoutMs: number };
+}
+
+// A cash sale, from basket to stored document.
+//
+// With `ask`, the sale is first SHOWN to the backend as not yet paid (offline: false). The
+// backend then refuses what it would only have flagged later: a price that changed since this
+// terminal last synced, stock the shop's policy will not let go below zero. Three things can
+// come back:
+//   stored        the sale is at the backend already; it is written here as sent.
+//   refused       nothing happened, here or there. Refused is thrown; the number stays free.
+//   no answer     no connection, or not within the time a customer should wait. The sale is
+//                 made as it always was: stored here as sold (offline: true), sent later.
+// Whichever it is, the sale exists on this terminal before the drawer opens or anything prints.
+export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras: SaleExtras = {}) {
   const at = new Date();
-  const cart = { at: at.toISOString(), lines: lines.map((l, i) => ({ id: `L${i + 1}`, ...l })) };
+  const cart: Cart = Array.isArray(lines) ? { at: at.toISOString(), lines: lines.map((l, i) => ({ id: `L${i + 1}`, ...l })) } : { ...lines, at: at.toISOString() };
   // 1. Price it, with the shared engine on the local catalogue ...
   const result = priceLocally(cart);
   // 2. ... and check our own work with the check the backend will apply (chapter 5, step 5.1).
@@ -87,7 +115,7 @@ export async function makeCashSale(lines: Omit<CartLine, 'id'>[], tendered?: num
   const unit = JSON.parse(one<{ value: string }>("select value from settings where key = 'payment.cash_rounding_unit'")!.value) as number;
   const rounding = cashRounding(total, unit);
   const due = total + rounding; // what the drawer must receive
-  const given = tendered ?? Math.ceil(due / 10000) * 10000;
+  const given = extras.tendered ?? Math.ceil(due / 10000) * 10000;
   if (!Number.isSafeInteger(given) || given < due) throw new Error(`received ${given} is less than the ${due} to pay`);
 
   // 3. Take the next invoice number. The counter is raised in the SAME transaction that stores
@@ -98,11 +126,27 @@ export async function makeCashSale(lines: Omit<CartLine, 'id'>[], tendered?: num
   const serial = (one<{ value: number }>("select value from counters where kind = 'invoice' and fiscal_year = ?", [fy])?.value ?? 0) + 1;
   const invoiceNo = formatInvoiceNo(need('shopCode'), need('terminalCode'), fy, serial);
   const id = uuid();
-  await store('sale', id, `/sales/${id}`, {
-    shiftId: need('shiftId'), employeeId: need('employeeId'), offline: true, invoiceNo, priceRev: Number(need('rev')), cart, result,
+  const body = (offline: boolean) => ({
+    shiftId: need('shiftId'), employeeId: need('employeeId'), offline, invoiceNo, priceRev: Number(need('rev')), cart, result,
     payments: total ? [{ methodId: cash, amount: total, rounding, tendered: given, change: given - due }] : [],
-  }, invoiceNo, [["insert or replace into counters (kind, fiscal_year, value) values ('invoice', ?, ?)", [fy, serial]]]);
-  return { id, invoiceNo, total, rounding, due, tendered: given, change: given - due };
+    ...(extras.approvals?.length ? { approvals: extras.approvals } : {}),
+    ...(extras.names ? { names: extras.names } : {}),
+  });
+  const counter: [string, (string | number)[]] = ["insert or replace into counters (kind, fiscal_year, value) values ('invoice', ?, ?)", [fy, serial]];
+
+  let asked: 'stored' | 'no answer' | 'not asked' = 'not asked';
+  if (extras.ask) {
+    try {
+      const answer = await api<{ flags?: unknown[] }>(`/sales/${id}`, { method: 'PUT', body: body(false), timeoutMs: extras.ask.timeoutMs });
+      await store('sale', id, `/sales/${id}`, body(false), invoiceNo, [counter], JSON.stringify(answer.flags ?? []));
+      asked = 'stored';
+    } catch (e) {
+      if (e instanceof ApiError) throw new Refused(e.error, e.message);
+      asked = 'no answer'; // and it may yet have arrived: outbox.ts knows what to do when it did
+    }
+  }
+  if (asked !== 'stored') await store('sale', id, `/sales/${id}`, body(true), invoiceNo, [counter]);
+  return { id, invoiceNo, total, rounding, due, tendered: given, change: given - due, asked };
 }
 
 // The receipt. Printing comes in chapter 13; what matters already is the ORDER: the sale is

@@ -494,6 +494,23 @@ describe('a sale made offline is stored as sold', () => {
   });
 });
 
+describe('the names on the lines', () => {
+  it('are the ones the terminal printed, when it says them; otherwise the catalogue\'s', async () => {
+    const lines = [{ variantId: v(rice), quantity: 1000 }];
+    const asPrinted = await till.submit(null, till.sale(cashier, lines, { at: ago(2), offline: true, names: { L1: { name: 'Rice, as it was called last week', nameBn: 'চাল' } } }));
+    expect(asPrinted.status).toBe(200);
+    expect(asPrinted.body.data.lines[0]).toMatchObject({ name: 'Rice, as it was called last week', nameBn: 'চাল' });
+    const plain = await till.submit(null, till.sale(cashier, lines, { at: ago(1), offline: true }));
+    expect(plain.body.data.lines[0].name).toBe(rice.name);
+    // Online too: the receipt is the terminal's either way.
+    const online = await till.submit(cashier, till.sale(cashier, lines, { names: { L1: { name: 'Rice (promo pack)' } } }));
+    expect(online.body.data.lines[0]).toMatchObject({ name: 'Rice (promo pack)', nameBn: null });
+    // A name for a line that is not in the sale does nothing, and an empty name is refused.
+    expect((await till.submit(cashier, till.sale(cashier, lines, { names: { L9: { name: 'Nothing' } } }))).status).toBe(200);
+    expect((await till.submit(cashier, till.sale(cashier, lines, { names: { L1: { name: ' ' } } }))).status).toBe(400);
+  });
+});
+
 describe('a whole shift that happened offline', () => {
   it('is uploaded in order: shift, movements, sales, close', async () => {
     // the handheld's shift from earlier is closed first, online

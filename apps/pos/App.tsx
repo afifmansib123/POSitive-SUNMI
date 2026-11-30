@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { migrate } from './src/db';
@@ -16,12 +16,15 @@ export default function App() {
   // Raised when a sync has finished: the till reads the database as it draws, and must draw again
   // once there is something new to read (the shop, the staff).
   const [synced, setSynced] = useState(0);
+  // The till can ask for a sync (when the backend says its prices are old); the development
+  // screen is what knows how to do one, and leaves the function here.
+  const resync = useRef<() => Promise<void>>(async () => {});
   return (
     <SafeAreaProvider>
       <StatusBar hidden />
       <SafeAreaView style={styles.fill}>
-        <View style={screen === 'dev' ? styles.fill : styles.hidden}><Dev onTill={() => setScreen('till')} onSynced={() => setSynced((n) => n + 1)} /></View>
-        {screen === 'till' ? <View style={styles.fill}><Till onDev={() => setScreen('dev')} synced={synced} /></View> : null}
+        <View style={screen === 'dev' ? styles.fill : styles.hidden}><Dev onTill={() => setScreen('till')} onSynced={() => setSynced((n) => n + 1)} resync={resync} /></View>
+        {screen === 'till' ? <View style={styles.fill}><Till onDev={() => setScreen('dev')} synced={synced} onStale={() => resync.current()} /></View> : null}
       </SafeAreaView>
     </SafeAreaProvider>
   );

@@ -131,7 +131,9 @@ export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
 
   // The invoice number is never put into Bangla numerals: it is a code, matched character by
   // character with the VAT report (TAX-05).
-  b.push(pair(w('invoice'), d.invoiceNo, true, undefined, 36)); // the number gets the room: it must not break in two
+  // The number must not break in two: on 80 mm it gets most of the line, on 58 mm a line of its own.
+  if (wide) b.push(pair(w('invoice'), d.invoiceNo, true, undefined, 36));
+  else { b.push({ t: 'text', text: w('invoice'), bold: true }); b.push({ t: 'text', text: d.invoiceNo, bold: true, align: 'right' }); }
   b.push(pair(w('date'), formatDhaka(d.at, o), false, undefined, 36));
   if (d.cashier) b.push(pair(w('cashier'), d.cashier, false, undefined, 36));
   if (d.buyer) b.push(pair(w('buyer'), d.buyer.bin ? `${d.buyer.name}\n${w('bin')}: ${d.buyer.bin}` : d.buyer.name, false, undefined, 36));

@@ -3,8 +3,10 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindow
 import * as basket from '../basket';
 import { search, type Found } from '../catalogue';
 import { meta } from '../db';
+import { ERRORS, errorMessage, type ErrorKey } from '@positive/error-codes';
+import type { Discount } from '@positive/pricing';
 import type { MovementType } from '../terminal';
-import { unprinted } from '../terminal';
+import { Refused, unprinted } from '../terminal';
 import { cashDue, cashier, endShift, lastSale, mirror, money, moveCash, payCash, printSale, quantity, shiftOpen, shopName, startShift, type Closed, type Paid } from '../till';
 import * as staff from '../staff';
 import { Keypad, parse, useNarrow } from './Keypad';
@@ -14,9 +16,11 @@ import { setLang, useWords, type Word } from './words';
 // The selling screen of a counter. It holds no rule of its own: what a scan does is basket.ts,
 // what paying does is till.ts. This file arranges, shows and asks.
 // `approvedBy`: the manager who allowed it, when the person at the till may not do it alone.
-type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE' } | { kind: 'pay' } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
+type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE' } | { kind: 'lend'; permission: basket.Lendable; undo: () => void }
+  | { kind: 'edit'; key: string | null } // a discount or a new price, on one line or (key null) on the whole sale
+  | { kind: 'pay' } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
 
-export function Till({ onDev }: { onDev: () => void; synced: number }) {
+export function Till({ onDev, onStale }: { onDev: () => void; synced: number; onStale: () => Promise<void> }) {
   const { t, name, lang } = useWords();
   const b = useSyncExternalStore(basket.subscribe, basket.get);
   const me = useSyncExternalStore(staff.subscribe, staff.session);
@@ -45,7 +49,10 @@ export function Till({ onDev }: { onDev: () => void; synced: number }) {
   if (!staff.can('SELL')) return <Centered><Text style={s.big}>{me.name}: {t('mayNotSell')}</Text><Button id="till-lock" label={t('lock')} onPress={staff.signOut} /></Centered>;
   if (!open && modal?.kind !== 'closed') return <OpenShift onOpen={(float) => guard(async () => { await startShift(float); })} onDev={onDev} error={error} />;
 
+  // After a discount or a new price: may this person do that alone? If not, a manager's PIN, or it is undone.
+  const changed = (undo: () => void) => { const need = basket.needs()[0]; setModal(need ? { kind: 'lend', permission: need, undo } : null); };
   const total = b.result?.totals.total ?? 0;
+  const discounts = b.result ? b.result.totals.manualDiscount + b.result.totals.orderManualDiscount + b.result.totals.promotionDiscount + b.result.totals.orderPromotionDiscount : 0;
   const due = cashDue(total);
   const pick = (found: Found) => { basket.add(found); setQuery(''); };
 
@@ -78,7 +85,7 @@ export function Till({ onDev }: { onDev: () => void; synced: number }) {
               renderItem={({ item, index }) => (
                 <View style={[s.line, !wide && s.lineNarrow]} testID={`line-${index}`}>
                   <View style={wide ? s.grow : s.lineHead}>
-                    <Text style={s.lineName}>{name(item.found.name, item.found.nameBn)}</Text>
+                    <Text style={[s.lineName, !wide && s.flat]}>{name(item.found.name, item.found.nameBn)}</Text>
                     <Text style={s.lineSub}>{money(item.found.packPrice ?? item.found.price)} / {item.packBarcodeId ? quantity(item.found.quantity) + ' ' : ''}{item.found.unit}</Text>
                   </View>
                   <Round id={`line-${index}-minus`} label="−" onPress={() => basket.setQuantity(item.key, item.quantity - 1000)} />
@@ -86,7 +93,10 @@ export function Till({ onDev }: { onDev: () => void; synced: number }) {
                     <Text style={s.qtyText}>{quantity(item.quantity)}</Text>
                   </Pressable>
                   <Round id={`line-${index}-plus`} label="+" onPress={() => basket.setQuantity(item.key, item.quantity + 1000)} />
-                  <Text style={s.lineTotal} testID={`line-${index}-total`}>{money(b.result?.lines[index]?.total ?? 0)}</Text>
+                  <Pressable testID={`line-${index}-edit`} onPress={() => setModal({ kind: 'edit', key: item.key })}>
+                    <Text style={s.lineTotal} testID={`line-${index}-total`}>{money(b.result?.lines[index]?.total ?? 0)}</Text>
+                    {item.discount || item.manualPrice !== undefined ? <Text style={s.lineChanged} testID={`line-${index}-changed`}>{item.manualPrice !== undefined ? `${t('newPrice')} ${money(item.manualPrice)}` : ''}{item.discount ? ` −${item.discount.type === 'percent' ? `${item.discount.value}%` : money(item.discount.value)}` : ''}</Text> : null}
+                  </Pressable>
                   <Round id={`line-${index}-remove`} label="×" quiet onPress={() => basket.remove(item.key)} />
                 </View>
               )} />
@@ -100,16 +110,18 @@ export function Till({ onDev }: { onDev: () => void; synced: number }) {
               {b.notice.kind === 'added' ? `${t('added')}: ${name(b.notice.name, b.notice.nameBn)}` : b.notice.kind === 'not_found' ? `${t('notFound')}: ${b.notice.code}` : `${t('offSale')}: ${name(b.notice.name, b.notice.nameBn)}`}
             </Text>
           ) : null}
-          <View style={s.grow} />
-          <Row label={t('items')} value={String(b.lines.length)} />
-          <Row label={b.result?.pricesIncludeVat === false ? t('vatAdded') : t('vat')} value={money(b.result?.totals.vat ?? 0)} />
-          <Row label={t('total')} value={money(total)} />
-          <View style={s.totalBox}>
+          {wide ? <View style={s.grow} /> : null}
+          {wide ? <Row label={t('items')} value={String(b.lines.length)} /> : null}
+          {wide ? <Row label={b.result?.pricesIncludeVat === false ? t('vatAdded') : t('vat')} value={money(b.result?.totals.vat ?? 0)} /> : null}
+          {discounts ? <Row label={t('discount')} value={`−${money(discounts)}`} id="till-discount" /> : null}
+          {wide ? <Row label={t('total')} value={money(total)} /> : null}
+          <View style={wide ? s.totalBox : s.totalBoxNarrow}>
             <Text style={s.totalLabel}>{t('toPay')}</Text>
-            <Text style={s.total} testID="till-due">৳ {money(due)}</Text>
+            <Text style={wide ? s.total : s.totalNarrow} testID="till-due">৳ {money(due)}</Text>
           </View>
           <Button id="till-pay" big label={t('cash')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'pay' })} />
           <View style={s.rowButtons}>
+            <Button id="till-order-discount" small quiet label={t('discount')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'edit', key: null })} />
             <Button id="till-empty" small quiet label={t('emptyBasket')} disabled={!b.lines.length} onPress={() => basket.clear()} />
             <Button id="till-reprint" small quiet label={t('reprint')} disabled={!lastSale()} onPress={() => guard(async () => { const last = lastSale(); if (last) { const r = await printSale(last.id); if (!r.ok) throw new Error(`${t('receiptFailed')}: ${r.why}`); } })} />
           </View>
@@ -117,7 +129,28 @@ export function Till({ onDev }: { onDev: () => void; synced: number }) {
         </View>
       </View>
 
-      {modal?.kind === 'pay' ? <Pay due={due} onCancel={() => setModal(null)} onPay={(tendered) => guard(async () => { setModal({ kind: 'paid', paid: await payCash(tendered) }); })} /> : null}
+      {modal?.kind === 'pay' ? <Pay due={due} onCancel={() => setModal(null)} onPay={(tendered) => guard(async () => {
+        try { setModal({ kind: 'paid', paid: await payCash(tendered) }); } catch (e) {
+          // The backend said no while the customer is still here. Nothing was sold; say why.
+          setModal(null);
+          if (!(e instanceof Refused)) throw e;
+          if (e.error === 'SALE_PRICES_CHANGED') { await onStale(); basket.reprice(); throw new Error(t('pricesSynced')); }
+          throw new Error(e.error in ERRORS ? errorMessage(e.error as ErrorKey, lang) : e.message);
+        }
+      })} /> : null}
+      {modal?.kind === 'edit' ? <Edit line={modal.key ? b.lines.find((l) => l.key === modal.key) ?? null : null} order={b.discount} onCancel={() => setModal(null)} onSet={(what) => {
+        const key = modal.key; const line = key ? b.lines.find((l) => l.key === key) : undefined; const before = { discount: line?.discount ?? null, price: line?.manualPrice ?? null, order: b.discount ?? null };
+        if (!key) { basket.setOrderDiscount('discount' in what ? what.discount : null); return changed(() => basket.setOrderDiscount(before.order)); }
+        if ('price' in what) { basket.setLinePrice(key, what.price ?? null); return changed(() => basket.setLinePrice(key, before.price)); }
+        basket.setLineDiscount(key, what.discount); changed(() => basket.setLineDiscount(key, before.discount));
+      }} /> : null}
+      {modal?.kind === 'lend' ? (
+        <View style={s.veil}>
+          <PinEntry id="approve" title={t(modal.permission === 'PRICE_CHANGE' ? 'managerPrice' : 'managerDiscount')} people={staff.whoHolds(modal.permission)}
+            check={(id, pin) => staff.approve(id, pin, modal.permission)} onCancel={() => { modal.undo(); setModal(null); }}
+            onDone={(manager) => { basket.allow(modal.permission, manager.id); changed(modal.undo); }} />
+        </View>
+      ) : null}
       {modal?.kind === 'paid' ? <PaidView paid={modal.paid} onAgain={() => guard(async () => { const r = await printSale(modal.paid.id); setModal({ kind: 'paid', paid: { ...modal.paid, printed: r.ok, why: r.why } }); })} onDone={() => { setModal(null); mirror().catch(() => {}); }} /> : null}
       {modal?.kind === 'approve' ? (
         <View style={s.veil}>
@@ -284,6 +317,34 @@ function ClosedView({ closed, onDone }: { closed: Closed; onDone: () => void }) 
   );
 }
 
+// A discount (percent or amount) on a line or on the whole sale, or a new price for a line.
+type Change = { discount: Discount | null } | { price: number | null };
+function Edit({ line, order, onSet, onCancel }: { line: basket.Line | null; order?: Discount; onSet: (what: Change) => void; onCancel: () => void }) {
+  const { t, name } = useWords();
+  const [mode, setMode] = useState<'percent' | 'amount' | 'price'>('percent');
+  const [text, setText] = useState('');
+  const has = line ? Boolean(line.discount || line.manualPrice !== undefined) : Boolean(order);
+  const value = mode === 'percent' ? Number(text.split('.')[0] || 0) : text ? parse(text, 2) : 0;
+  const ready = text !== '' && (mode === 'price' || value > 0) && (mode !== 'percent' || value <= 100);
+  return (
+    <Sheet>
+      <Text style={s.barTitle}>{line ? name(line.found.name, line.found.nameBn) : t('orderDiscount')}</Text>
+      <View style={s.rowButtons}>
+        <Button id="edit-mode-percent" small quiet={mode !== 'percent'} label={`${t('discount')} %`} onPress={() => { setMode('percent'); setText(''); }} />
+        <Button id="edit-mode-amount" small quiet={mode !== 'amount'} label={`${t('discount')} ৳`} onPress={() => { setMode('amount'); setText(''); }} />
+        {line ? <Button id="edit-mode-price" small quiet={mode !== 'price'} label={t('newPrice')} onPress={() => { setMode('price'); setText(''); }} /> : null}
+      </View>
+      <Text style={s.huge} testID="edit-value">{mode === 'percent' ? `${text || '0'} %` : `৳ ${text || '0'}`}</Text>
+      <Keypad id="edit" value={text} onChange={setText} decimals={mode === 'percent' ? 0 : 2} />
+      <View style={s.rowButtons}>
+        <Button id="edit-cancel" quiet label={t('cancel')} onPress={onCancel} />
+        {has ? <Button id="edit-off" quiet label={t('takeOff')} onPress={() => onSet(line && line.manualPrice !== undefined && !line.discount ? { price: null } : { discount: null })} /> : null}
+        <Button id="edit-confirm" big grow label={t('ok')} disabled={!ready} onPress={() => onSet(mode === 'price' ? { price: value } : { discount: { type: mode, value } })} />
+      </View>
+    </Sheet>
+  );
+}
+
 function Quantity({ decimals, now, onSet, onCancel }: { decimals: 0 | 3; now: number; onSet: (thousandths: number) => void; onCancel: () => void }) {
   const { t } = useWords();
   const [text, setText] = useState('');
@@ -332,13 +393,15 @@ const s = StyleSheet.create({
   column: { flexDirection: 'column' },
   left: { flex: 3, padding: 12 },
   right: { flex: 2, padding: 16, backgroundColor: '#ffffff', borderLeftWidth: 1, borderColor: '#e1e5ea' },
-  rightNarrow: { flex: 0, borderLeftWidth: 0, borderTopWidth: 1 },
+  rightNarrow: { flex: 0, borderLeftWidth: 0, borderTopWidth: 1, paddingVertical: 8 },
   search: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#cfd6e0', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, fontSize: 18, color: '#111', marginBottom: 8 },
   hint: { textAlign: 'center', color: '#8a93a0', fontSize: 18, marginTop: 48 },
   result: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, padding: 14, marginBottom: 6 },
   line: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginBottom: 6 },
   lineNarrow: { flexWrap: 'wrap', justifyContent: 'flex-end' },
   lineHead: { width: '100%', marginBottom: 4 },
+  flat: { flex: 0 },
+  lineChanged: { textAlign: 'right', fontSize: 13, color: '#9a1f14', marginHorizontal: 12 },
   lineName: { flex: 1, fontSize: 18, color: '#111' },
   lineSub: { fontSize: 14, color: '#6b7684', marginTop: 2 },
   linePrice: { fontSize: 18, color: '#111', fontWeight: '600' },
@@ -358,6 +421,8 @@ const s = StyleSheet.create({
   rowLabel: { fontSize: 17, color: '#4a5562' },
   rowValue: { fontSize: 17, color: '#111', fontWeight: '600' },
   totalBox: { marginVertical: 12, paddingVertical: 12, borderTopWidth: 1, borderColor: '#e1e5ea' },
+  totalBoxNarrow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  totalNarrow: { fontSize: 30, fontWeight: '800', color: '#111' },
   totalLabel: { fontSize: 16, color: '#4a5562' },
   total: { fontSize: 44, fontWeight: '800', color: '#111' },
   rowButtons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 8 },

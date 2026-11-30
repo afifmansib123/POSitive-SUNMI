@@ -166,6 +166,21 @@ after the code, from the code:
 - A long run of taps on a device goes to a log in the background and is read from there; never
   start a second run while one may still be going.
 
+### Prices at the till (chapter 18)
+
+- Whether something needs a manager is asked on the terminal with the backend's own function
+  (`checkDiscountLimits`, and "was a price typed"), in `basket.needs()`. Never a second rule.
+- A sale is made by `makeCashSale` only. With `ask` it is shown to the backend first: stored
+  (written here as sent), `Refused` (nothing written, no number used), or no answer (written
+  as sold). The sale's id is made before asking. Never raise the counter outside the transaction
+  that stores a sale.
+- A sale that is stored locally says `offline: true`. Never store a body that says
+  `offline: false` unless the backend has already stored it.
+- A sale carries `names`: what its lines were called. Receipts read them from the sale.
+- A message for the cashier about a refusal comes from `packages/error-codes`, in their language.
+- Rebuilding a package (`pnpm -w build:packages`) reloads the app on the device, like saving one
+  of its own files.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

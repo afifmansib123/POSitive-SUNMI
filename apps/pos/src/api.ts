@@ -8,16 +8,27 @@ export class ApiError extends Error {
   constructor(readonly error: string, message: string) { super(message); }
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
+// The PIN token of whoever is signed in at the till, when the backend could be asked for one
+// (staff.ts). With it a request says "this person, now"; without it only documents made offline can be sent.
+let employeeToken: string | null = null;
+export const setEmployeeToken = (t: string | null) => { employeeToken = t; };
+export const hasEmployeeToken = () => employeeToken !== null;
+
+export async function api<T>(path: string, init: { method?: string; body?: unknown; token?: string | null; timeoutMs?: number } = {}): Promise<T> {
   const token = init.token === undefined ? meta('token') : init.token;
+  // A request that must not keep a customer waiting is given up after timeoutMs: fetch then
+  // throws, which is "no answer" to the caller, exactly as with no connection at all.
+  const abort = init.timeoutMs ? new AbortController() : null;
+  const timer = abort ? setTimeout(() => abort.abort(), init.timeoutMs) : null;
   const res = await fetch(DEV.api + path, {
+    ...(abort ? { signal: abort.signal } : {}),
     method: init.method ?? 'GET',
     headers: {
       'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}`, 'x-shop-id': meta('shopId') ?? '', 'x-device-type': 'counter', 'x-terminal-serial': DEV.terminalSerial } : {}),
+      ...(token ? { authorization: `Bearer ${token}`, 'x-shop-id': meta('shopId') ?? '', 'x-device-type': 'counter', 'x-terminal-serial': DEV.terminalSerial, ...(employeeToken ? { 'x-employee-token': employeeToken } : {}) } : {}),
     },
     ...(init.body ? { body: JSON.stringify(init.body) } : {}),
-  });
+  }).finally(() => { if (timer) clearTimeout(timer); });
   const json = (await res.json()) as { ok: boolean; data: T; error: string; message: string };
   if (!json.ok) throw new ApiError(json.error, json.message);
   return json.data;

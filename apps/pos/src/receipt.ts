@@ -7,8 +7,7 @@ import { printerInfo } from './hardware';
 //
 // Everything on the receipt is read from the stored document, never worked out again: the
 // amounts are the ones the sale was made with (TAX-09: an invoice can be reproduced at any time,
-// unaltered). Only the NAMES come from the catalogue, because a sale stores which variant was
-// sold, not what it was called.
+// unaltered). That includes the names since chapter 18: a sale carries what each line was called.
 const setting = <T>(key: string, fallback: T): T => { const r = one<{ value: string }>('select value from settings where key = ?', [key]); return r ? (JSON.parse(r.value) as T) : fallback; };
 
 export const receiptOptions = (paper: 58 | 80): ReceiptOptions => ({
@@ -18,7 +17,7 @@ export const receiptOptions = (paper: 58 | 80): ReceiptOptions => ({
   grouping: setting('format.grouping', 'lakh'),
 });
 
-interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; payments: { methodId: string; amount: number; rounding?: number; tendered?: number; change?: number }[] }
+interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }>; payments: { methodId: string; amount: number; rounding?: number; tendered?: number; change?: number }[] }
 
 export function saleData(documentId: string, reprint = false): SaleReceiptData {
   const doc = one<{ body: string }>("select body from documents where id = ? and kind = 'sale'", [documentId]);
@@ -38,9 +37,10 @@ export function saleData(documentId: string, reprint = false): SaleReceiptData {
     pricesIncludeVat: sale.result.pricesIncludeVat,
     lines: sale.result.lines.map((l) => {
       const n = l.variantId ? names.get(l.variantId) : undefined;
+      const printed = sale.names?.[l.id]; // the name the sale was made under (chapter 18); older sales have none
       const open = sale.cart.lines.find((c) => c.id === l.id)?.open;
       return {
-        name: n?.name ?? open?.name ?? '?', nameBn: n?.nameBn, unit: n?.unit, quantity: l.quantity, price: l.price, per: l.per, gross: l.gross,
+        name: printed?.name ?? n?.name ?? open?.name ?? '?', nameBn: printed ? printed.nameBn : n?.nameBn, unit: n?.unit, quantity: l.quantity, price: l.price, per: l.per, gross: l.gross,
         discount: l.promotionDiscount + l.manualDiscount, total: l.total,
       };
     }),

@@ -200,9 +200,10 @@ export class SaleService {
           result.lines.map((l, i) => {
             const line = cart.lines.find((c) => c.id === l.id);
             const name = names.get(l.variantId ?? '');
+            const printed = dto.names?.[l.id]; // as the terminal's receipt said it
             return {
               shopId, saleId: id, lineNo: i + 1, lineId: l.id, variantId: l.variantId, productId: name?.productId ?? null,
-              name: line?.open?.name ?? name?.name ?? '(unknown item)', nameBn: name?.nameBn ?? null, variantName: name?.variantName ?? '',
+              name: line?.open?.name ?? printed?.name ?? name?.name ?? '(unknown item)', nameBn: printed ? printed.nameBn ?? null : name?.nameBn ?? null, variantName: name?.variantName ?? '',
               open: Boolean(line?.open), packBarcodeId: line?.packBarcodeId ?? null, discountGiven: line?.discount ?? null,
               quantity: l.quantity, price: l.price, per: l.per, priceChanged: l.priceChanged, gross: l.gross,
               promotionId: l.promotionId, promotionDiscount: l.promotionDiscount, manualDiscount: l.manualDiscount, orderDiscount: l.orderDiscount, amount: l.amount,

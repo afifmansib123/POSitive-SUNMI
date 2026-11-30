@@ -28,6 +28,10 @@ export async function upload(max = 5000): Promise<UploadReport> {
       db.executeSync("update documents set state = 'sent', sent_at = ?, answer = ? where seq = ?", [new Date().toISOString(), JSON.stringify(answer.flags ?? []), doc.seq]);
       report.sent++;
     } catch (e) {
+      // "A different document already has this id": for a sale that was first shown to the
+      // backend while the customer waited (terminal.ts) this means the backend did store it then,
+      // and only its answer was lost. The id is ours, so what is there under it is our sale.
+      if (e instanceof ApiError && e.error === 'IDEMPOTENCY_KEY_REUSED' && (await api<{ flags?: unknown[] }>(doc.path).then((there) => { db.executeSync("update documents set state = 'sent', sent_at = ?, answer = ? where seq = ?", [new Date().toISOString(), JSON.stringify(there.flags ?? []), doc.seq]); return true; }).catch(() => false))) { report.sent++; continue; }
       if (e instanceof ApiError && !WAIT.includes(e.error)) {
         // The backend understood and said no. Sending it again would get the same no, so it is
         // set aside - kept, with the reason, for a person to look at - and the queue moves on.

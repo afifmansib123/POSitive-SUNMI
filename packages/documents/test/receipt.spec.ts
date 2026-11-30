@@ -79,6 +79,11 @@ describe('the sales receipt', () => {
     expect(wide.blocks.some((b) => b.t === 'cols' && b.cells.length === 4 && b.cells[0]!.text === 'চাল\nRice')).toBe(true);
     for (const amount of ['150.00', '182.00', '23.74']) expect(words(narrow.blocks)).toContain(amount);
   });
+  it('gives the invoice number a line of its own on 58 mm, so it cannot break in two', () => {
+    const narrow = saleReceipt(sale, options({ paper: 58 })).blocks;
+    expect(narrow).toContainEqual({ t: 'text', text: 'DH01-T1-2627-000123', bold: true, align: 'right' });
+    expect(narrow.some((b) => b.t === 'cols' && b.cells.some((c) => c.text === 'DH01-T1-2627-000123'))).toBe(false);
+  });
   it('follows the language the shop picked (LOC-01)', () => {
     const en = words(saleReceipt(sale, options({ language: 'en' })).blocks);
     const bn = words(saleReceipt(sale, options({ language: 'bn' })).blocks);

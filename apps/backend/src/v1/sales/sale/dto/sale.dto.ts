@@ -60,6 +60,11 @@ export const saleDto = z.object({
     permission: z.enum(['DISCOUNT_OVER_LIMIT', 'PRICE_CHANGE', 'OVERSELL']), authorisationId: z.uuid().optional(), approvedBy: z.uuid().optional(),
   })).max(4).default([]),
   note: z.string().trim().max(200).optional(),
+  // What each line was called on the receipt the terminal printed, by the cart line's id.
+  // A sale made offline may arrive after a product was renamed; the invoice in the customer's
+  // hand says the old name, and so must the stored one (TAX-09). Left out, the lines get the
+  // names the catalogue has when the sale arrives.
+  names: z.record(id, z.object({ name: z.string().trim().min(1).max(160), nameBn: z.string().trim().max(160).nullable().optional() })).optional(),
 });
 export type SaleDto = z.infer<typeof saleDto>;
 

@@ -3,7 +3,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import { signIn } from '../api';
 import { runG1 } from '../bench';
 import { byBarcode, counts, priceLocally } from '../catalogue';
-import { meta, one } from '../db';
+import { db, meta, one } from '../db';
 import { customerClear, customerTest, drawTest, hardware, printLastSale, printTest } from '../g2';
 import { endShift, moveCash, startShift } from '../drawer';
 import { cashDue, payCash } from '../till';
@@ -11,7 +11,7 @@ import { drawerInfo, onScan, preview, type Scan } from '../hardware';
 import * as basket from '../basket';
 import { makeSales, uploadAll } from '../g3';
 import { runGolden } from '../golden';
-import { outbox } from '../outbox';
+import { outbox, upload } from '../outbox';
 import Native from '../native/NativeHardware';
 import * as staff from '../staff';
 import { syncCatalogue, syncSettings, syncStock } from '../sync';
@@ -23,7 +23,7 @@ import { makeCashSale, openShift, unprinted } from '../terminal';
 // as one line starting with POSITIVE_, so a result can be read from the computer:
 //   adb logcat -d -s ReactNativeJS:V | grep POSITIVE_
 
-export function Dev({ onTill, onSynced }: { onTill: () => void; onSynced: () => void }) {
+export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced: () => void; resync: React.MutableRefObject<() => Promise<void>> }) {
   const [lines, setLines] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null); // the newest line stays in view
@@ -48,6 +48,7 @@ export function Dev({ onTill, onSynced }: { onTill: () => void; onSynced: () => 
     onSynced();
     say('LOCAL', { ...counts(), rev: Number(meta('rev')) });
   }), [say, step]);
+  resync.current = sync;
 
   // No connection is used from here on: everything below reads the local database only.
   const scan = useCallback(() => step(() => {
@@ -92,6 +93,17 @@ export function Dev({ onTill, onSynced }: { onTill: () => void; onSynced: () => 
     'customer-clear': () => step(() => customerClear(say)),
     // How long the device takes to prove one PIN (the slow hash of chapter 17), five times.
     'pin-time': () => step(async () => { const rounds = staff.rounds() ?? 20000; const ms: number[] = []; for (let i = 0; i < 5; i++) { const t0 = Date.now(); await Native.pinProof('0000', '00112233445566778899aabbccddeeff', rounds); ms.push(Date.now() - t0); } say('PIN_PROOF_MS', { rounds, ms }); }),
+    // The case nobody can stage by hand: the backend stored a sale it was shown, and its answer
+    // was lost. The terminal then holds the same sale as "made offline, not yet sent". Staged
+    // here by making an asked sale and turning its row back; the upload must settle it as sent.
+    'lost-answer': () => step(async () => {
+      const hit = one<{ variantId: string }>("select v.id as variantId from variants v join products p on p.id = v.product_id where v.status = 'on_sale' and p.status = 'on_sale' order by random() limit 1");
+      const sale = await makeCashSale([{ variantId: hit!.variantId, quantity: 1000 }], { ask: { timeoutMs: 5000 } });
+      if (sale.asked !== 'stored') return say('LOST_ANSWER', { asked: sale.asked, why: 'needs a connection and someone signed in at the till with one' });
+      const row = one<{ body: string }>('select body from documents where id = ?', [sale.id])!;
+      db.executeSync("update documents set state = 'pending', answer = null, sent_at = null, body = ? where id = ?", [JSON.stringify({ ...JSON.parse(row.body), offline: true }), sale.id]);
+      say('LOST_ANSWER', { invoiceNo: sale.invoiceNo, before: outbox(), upload: await upload(), after: outbox() });
+    }),
     'basket-clear': () => { basket.clear(); say('BASKET', 'cleared'); },
     till: () => onTill(),
     'drawer-info': () => step(async () => say('DRAWER', await drawerInfo())),

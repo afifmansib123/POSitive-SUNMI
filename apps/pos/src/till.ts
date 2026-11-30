@@ -1,6 +1,6 @@
 import { cashRounding } from '@positive/pricing';
 import { formatMoney, formatQuantity, shiftReceipt, type ReceiptOptions } from '@positive/documents';
-import { api } from './api';
+import { api, hasEmployeeToken } from './api';
 import * as basket from './basket';
 import { meta, one } from './db';
 import { clearCustomer, openDrawer, print, printerInfo, showCustomer, type PrintResult } from './hardware';
@@ -18,6 +18,8 @@ const options = (): Pick<ReceiptOptions, 'numerals' | 'grouping'> => { const o =
 export const money = (poisha: number) => formatMoney(poisha, options());
 export const quantity = (thousandths: number) => formatQuantity(thousandths, options());
 const send = () => { upload().catch(() => {}); };
+
+const requestTimeoutMs = () => JSON.parse(one<{ value: string }>("select value from settings where key = 'selling.request_timeout_seconds'")?.value ?? '5') * 1000;
 
 export const shiftOpen = () => Boolean(meta('shiftId'));
 export const cashier = () => meta('employeeName') ?? '';
@@ -40,16 +42,22 @@ export async function mirror(b = basket.get()) {
 }
 
 // ---------- a sale ----------
-export interface Paid { id: string; invoiceNo: string; total: number; due: number; tendered: number; change: number; drawer: boolean; printed: boolean; why?: string }
+export interface Paid { id: string; invoiceNo: string; total: number; due: number; tendered: number; change: number; drawer: boolean; printed: boolean; why?: string; asked: 'stored' | 'no answer' | 'not asked' }
 export async function payCash(tendered: number): Promise<Paid> {
   if (!basket.get().lines.length) throw new Error('the basket is empty');
-  const sale = await makeCashSale(basket.cartLines(), tendered); // stored, numbered: from here on the sale exists
+  // Stored and numbered: from here on the sale exists. When the backend can be asked first, it
+  // is; a no from it comes out of here as Refused, with the basket untouched.
+  // A sale that carries a manager's go-ahead is not asked about: online the backend wants a
+  // one-time authorisation made at that moment, and the go-ahead was given at this terminal.
+  const b = basket.get();
+  const ask = hasEmployeeToken() && !basket.approvals(b).length ? { timeoutMs: requestTimeoutMs() } : undefined;
+  const sale = await makeCashSale(basket.cart(b), { tendered, approvals: basket.approvals(b), names: basket.names(b), ask });
   basket.clear();
   const drawer = await openDrawer(); // at once: the customer is holding out cash
   showCustomer({ title: 'ধন্যবাদ · Thank you', rows: [{ left: 'গৃহীত · Received', right: money(sale.tendered) }], totalLabel: 'ফেরত · Change', total: `৳ ${money(sale.change)}` }).catch(() => {});
   const printed = await printSale(sale.id);
   send();
-  return { id: sale.id, invoiceNo: sale.invoiceNo, total: sale.total, due: sale.due, tendered: sale.tendered, change: sale.change, drawer: drawer.ok, printed: printed.ok, why: printed.why };
+  return { id: sale.id, invoiceNo: sale.invoiceNo, total: sale.total, due: sale.due, tendered: sale.tendered, change: sale.change, drawer: drawer.ok, printed: printed.ok, why: printed.why, asked: sale.asked };
 }
 
 // Print a stored sale. Marked printed only when the printer said the paper is out; printed

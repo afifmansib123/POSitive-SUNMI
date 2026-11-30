@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, setEmployeeToken } from './api';
 import { db, meta, one, rows } from './db';
 import Native from './native/NativeHardware';
 
@@ -79,10 +79,14 @@ export async function signIn(employeeId: string, pin: string): Promise<PinAnswer
       ['insert or replace into meta (key, value) values (?, ?)', ['employeeName', answer.staff.name]],
     ]);
     set(answer.staff);
+    // With a connection the backend is asked for this person's PIN token too. It is what lets a
+    // sale be shown to the backend before payment; without it the till sells as it does offline.
+    setEmployeeToken(null);
+    api<{ employeeToken: string }>('/pin/check', { method: 'POST', body: { pin }, timeoutMs: 4000 }).then((r) => { if (current?.id === answer.staff.id) setEmployeeToken(r.employeeToken); }).catch(() => {});
   }
   return answer;
 }
-export const signOut = () => set(null);
+export const signOut = () => { setEmployeeToken(null); set(null); };
 export const can = (permission: string) => holds(current, permission);
 
 // A manager types their PIN to allow one thing the person at the till may not do alone.

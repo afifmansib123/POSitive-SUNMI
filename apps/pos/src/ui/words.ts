@@ -67,6 +67,16 @@ const WORDS = {
   mayNotSell: ['You may not sell at this terminal', 'আপনি এই টার্মিনালে বিক্রয় করতে পারবেন না'],
   managerDrawer: ['A manager must allow opening the drawer', 'ড্রয়ার খুলতে ম্যানেজারের অনুমতি প্রয়োজন'],
   managerClose: ['A manager must allow closing the shift', 'শিফট শেষ করতে ম্যানেজারের অনুমতি প্রয়োজন'],
+  discount: ['Discount', 'ছাড়'],
+  orderDiscount: ['Discount on the whole sale', 'সম্পূর্ণ বিক্রয়ে ছাড়'],
+  percent: ['Percent', 'শতাংশ'],
+  taka: ['Amount', 'অঙ্ক'],
+  newPrice: ['New price', 'নতুন দর'],
+  takeOff: ['Take it off', 'তুলে দিন'],
+  managerDiscount: ['A manager must allow this discount', 'এই ছাড়ের জন্য ম্যানেজারের অনুমতি প্রয়োজন'],
+  managerPrice: ['A manager must allow a changed price', 'দর পরিবর্তনের জন্য ম্যানেজারের অনুমতি প্রয়োজন'],
+  tooMuch: ['More than the line is worth', 'লাইনের মূল্যের চেয়ে বেশি'],
+  pricesSynced: ['The prices on this terminal were out of date and have been fetched again. Check the sale.', 'এই টার্মিনালের দাম পুরনো ছিল, আবার আনা হয়েছে। বিক্রয়টি দেখে নিন।'],
   notSetUp: ['This terminal has not synced yet. It needs a connection once.', 'এই টার্মিনাল এখনো সিঙ্ক হয়নি। একবার সংযোগ প্রয়োজন।'],
 } as const;
 export type Word = keyof typeof WORDS;
