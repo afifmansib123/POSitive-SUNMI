@@ -109,6 +109,24 @@ input[type='date'], input[type='datetime-local'] { width: 100%; padding: 8px 10p
 tfoot td { font-weight: 600; background: var(--ground); border-top: 2px solid var(--line); border-bottom: 0; }
 .filters input[type='date'] { flex: 1 1 150px; width: auto; }
 
+/* the A4 invoice: a sheet on the screen, the whole page on paper */
+.sheet { background: var(--paper); border: 1px solid var(--line); max-width: 210mm; margin: 0 auto; padding: 14mm; font-size: 0.9rem; }
+.sheet header { display: flex; justify-content: space-between; gap: var(--step); border-bottom: 2px solid var(--ink); padding-bottom: var(--step); margin-bottom: var(--step); }
+.sheet header p, .sheet section p { margin: 2px 0; }
+.sheet .right { text-align: right; }
+.sheet section { margin: var(--step) 0; }
+.sheet table { margin: var(--step) 0; }
+.sheet th { background: none; border-bottom: 1px solid var(--ink); }
+.sheet footer { margin-top: 10mm; font-size: 0.8rem; color: var(--muted); }
+@media (max-width: 640px) { .sheet { padding: 12px; overflow-x: auto; } .sheet header { flex-direction: column; } .sheet .right { text-align: left; } }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  html { background: #fff; font-size: 11pt; }
+  .frame, .no-print { display: none !important; }
+  main { max-width: none; padding: 0; }
+  .sheet { border: 0; padding: 0; max-width: none; }
+}
+
 /* tables */
 .scroll { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
 table { border-collapse: collapse; width: 100%; }

@@ -11,7 +11,8 @@ import { products, variants } from '../../catalogue/product/schemas/product.sche
 import { permissionCode } from '../../identity/permission/permissions.js';
 import { PinService } from '../../identity/pin/pin.service.js';
 import { shops } from '../../organization/shop/schemas/shop.schema.js';
-import type { Terminal } from '../../organization/terminal/schemas/terminal.schema.js';
+import { employees } from '../../organization/employee/schemas/employee.schema.js';
+import { type Terminal, terminals } from '../../organization/terminal/schemas/terminal.schema.js';
 import { ProviderPaymentService } from '../../payments/provider/provider-payment.service.js';
 import { SalePaymentService } from '../../payments/sale-payment.service.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
@@ -19,7 +20,7 @@ import { SettingsService } from '../../platform/settings/settings.service.js';
 import { PricingService } from '../../pricing/check/pricing.service.js';
 import { costOf, StockService } from '../../stock/stock.service.js';
 import { ActorService } from '../actor.js';
-import { refundLines, voids } from '../refund/schemas/refund.schema.js';
+import { refundLines, refunds, voids } from '../refund/schemas/refund.schema.js';
 import { sequenceReport } from '../sequence.js';
 import { shifts } from '../shift/schemas/shift.schema.js';
 import type { SaleDto } from './dto/sale.dto.js';
@@ -252,7 +253,7 @@ export class SaleService {
       if (!dto.offline) throw new AppError('INVOICE_NUMBER_TAKEN', { invoiceNo: dto.invoiceNo });
       await store(true);
     }
-    return this.get(shopId, id);
+    return this.stored(shopId, id);
   }
 
   // The stored sale, if this exact request was stored before. Another body under the same id is refused.
@@ -260,7 +261,7 @@ export class SaleService {
     const [existing] = await this.db.select({ shopId: sales.shopId, requestHash: sales.requestHash }).from(sales).where(eq(sales.id, id));
     if (!existing) return null;
     if (existing.shopId !== shopId || existing.requestHash !== requestHash) throw new AppError('IDEMPOTENCY_KEY_REUSED');
-    return this.get(shopId, id);
+    return this.stored(shopId, id);
   }
 
   // A discount above the cashier's limits needs DISCOUNT_OVER_LIMIT, a typed price PRICE_CHANGE:
@@ -318,17 +319,38 @@ export class SaleService {
     };
   }
 
-  async get(shopId: string, id: string) {
+  // A sale for a person to read (the back office, chapter 28): with the terminal it was made on,
+  // who sold it, and the credit notes written against it. A terminal that hands a sale over is
+  // answered with `view` alone; these are names for a page, looked up when a page asks.
+  private async forReading(sale: typeof sales.$inferSelect) {
+    const [terminal] = await this.db.select({ code: terminals.code, name: terminals.name }).from(terminals).where(eq(terminals.id, sale.terminalId));
+    const [employee] = sale.employeeId ? await this.db.select({ name: employees.name, staffNo: employees.staffNo }).from(employees).where(eq(employees.id, sale.employeeId)) : [];
+    const creditNotes = await this.db
+      .select({ id: refunds.id, creditNoteNo: refunds.creditNoteNo, refundedAt: refunds.refundedAt, total: refunds.total, reason: refunds.reason })
+      .from(refunds).where(eq(refunds.saleId, sale.id)).orderBy(refunds.refundedAt);
+    // an offline sale may name an employee the backend does not know: then there is no name
+    return { ...(await this.view(sale)), terminalCode: terminal?.code ?? null, terminalName: terminal?.name ?? null, employeeName: employee?.name ?? null, staffNo: employee?.staffNo ?? null, creditNotes };
+  }
+
+  // What a terminal is answered when it hands a sale over: the sale as stored, and no more.
+  // Handing over must stay as cheap as it was; the names above cost three more queries.
+  private async stored(shopId: string, id: string) {
     const [sale] = await this.db.select().from(sales).where(and(eq(sales.id, id), eq(sales.shopId, shopId)));
     if (!sale) throw new AppError('NOT_FOUND');
     return this.view(sale);
+  }
+
+  async get(shopId: string, id: string) {
+    const [sale] = await this.db.select().from(sales).where(and(eq(sales.id, id), eq(sales.shopId, shopId)));
+    if (!sale) throw new AppError('NOT_FOUND');
+    return this.forReading(sale);
   }
 
   async byInvoiceNo(shopId: string, invoiceNo: string) {
     // The original first; a flagged repeat of the number comes after it.
     const found = await this.db.select().from(sales).where(and(eq(sales.shopId, shopId), eq(sales.invoiceNo, invoiceNo))).orderBy(sales.invoiceRepeat, sales.receivedAt);
     if (!found.length) throw new AppError('NOT_FOUND');
-    return this.view(found[0]!);
+    return this.forReading(found[0]!);
   }
 
   async list(shopId: string, q: { shiftId?: string; terminalId?: string; flagged?: 'open' | 'reviewed' | 'all'; offline?: 'true' | 'false'; from?: string; to?: string; page: number; pageSize: number }) {
@@ -348,8 +370,10 @@ export class SaleService {
         id: sales.id, invoiceNo: sales.invoiceNo, soldAt: sales.soldAt, receivedAt: sales.receivedAt, terminalId: sales.terminalId, shiftId: sales.shiftId,
         employeeId: sales.employeeId, total: sales.total, vat: sales.vat, offline: sales.offline, status: sales.status,
         flagged: sales.flagged, flags: sales.flags, reviewedAt: sales.reviewedAt,
+        // for the invoice list of the back office: names beside the ids
+        terminalCode: terminals.code, employeeName: employees.name, buyerName: sales.buyerName,
       })
-      .from(sales).where(where).orderBy(desc(sales.soldAt), desc(sales.serial)).limit(q.pageSize).offset((q.page - 1) * q.pageSize);
+      .from(sales).leftJoin(terminals, eq(terminals.id, sales.terminalId)).leftJoin(employees, eq(employees.id, sales.employeeId)).where(where).orderBy(desc(sales.soldAt), desc(sales.serial)).limit(q.pageSize).offset((q.page - 1) * q.pageSize);
     return { items, total, page: q.page, pageSize: q.pageSize };
   }
 

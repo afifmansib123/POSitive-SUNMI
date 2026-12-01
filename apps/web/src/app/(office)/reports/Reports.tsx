@@ -93,6 +93,7 @@ export function PaymentsReport({ data: d }: { data: Payments }) {
 }
 
 const SHOWN = 200; // documents listed on the page; all of them are in the files
+const LIMIT = 5000; // what the VAT report of chapter 9 answers at most (report.service.ts, vat)
 
 export function VatReport({ data: d }: { data: Vat }) {
   const { t, rate } = useWords();
@@ -104,7 +105,7 @@ export function VatReport({ data: d }: { data: Vat }) {
   };
   const documents = (shown: number): Table => ({
     id: 'invoices', title: t('rInvoices'), head: [t('rNumber'), t('rWhen'), t('rBuyer'), t('rBin'), t('rValue'), t('rSd'), t('rVatCol'), t('rTotal'), t('rNote')],
-    rows: d.invoices.slice(0, shown).map((x) => [x.number, { when: x.at }, x.buyer_name, x.buyer_bin, M(x.base), M(x.sd), M(x.vat), M(x.total), x.type === 'void' ? `${t('rVoid')}: ${x.note ?? ''}` : null]),
+    rows: d.invoices.slice(0, shown).map((x) => [x.type === 'void' ? x.number : { text: x.number, href: `/sales?number=${encodeURIComponent(x.number)}` }, { when: x.at }, x.buyer_name, x.buyer_bin, M(x.base), M(x.sd), M(x.vat), M(x.total), x.type === 'void' ? `${t('rVoid')}: ${x.note ?? ''}` : null]),
   });
   const credits = (shown: number): Table => ({
     id: 'credit-notes', title: t('rCreditNotes'), head: [t('rNumber'), t('rWhen'), t('rAgainst'), t('rValue'), t('rSd'), t('rVatCol'), t('rTotal'), t('rNote')],
@@ -127,6 +128,8 @@ export function VatReport({ data: d }: { data: Vat }) {
         <ExportButton fileName={file('vat', d)} tables={[byRate, documents(Infinity), credits(Infinity)]} />
       </div>
       <ReportTable table={byRate} empty={t('rNothing')} />
+      {/* the backend's report stops at 5,000 documents: say so instead of handing out a short file in silence */}
+      {d.invoices.length >= LIMIT || d.creditNotes.length >= LIMIT ? <Notice id="invoices-cut" bad>{t('sInvoicesCut', { n: LIMIT })}</Notice> : null}
       <ReportTable table={documents(SHOWN)} empty={t('rNothing')} />
       {d.invoices.length > SHOWN ? <p className="muted" data-testid="invoices-more">{t('rMoreInFile', { n: d.invoices.length - SHOWN })}</p> : null}
       <ReportTable table={credits(SHOWN)} empty={t('rNothing')} />

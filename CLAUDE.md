@@ -392,6 +392,17 @@ after the code, from the code:
 - Checks of reports use the day in `e2e/trading.ts`; expected figures are worked out by hand
   before the check runs.
 
+### Sales, invoices and reconciliation on the web (chapter 28)
+
+- A sale and a return are read, never changed, by the back office. A page for one has no button
+  that alters it.
+- Names for a page (terminal, employee, lines of a return) are added in `get`/`list`. What a
+  terminal is answered when it hands a document over is `stored`: do not add to it.
+- The A4 invoice is a page with print styles (`.sheet`, `@media print` in `globals.css`). A new
+  printed document is a new page with the same styles, not a PDF library.
+- The reconciliation page sends the provider's file as text. Only `statement.ts` reads amounts.
+- A browser check that clicked a link waits to see the page it leads to before reading it.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

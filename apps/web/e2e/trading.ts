@@ -54,7 +54,7 @@ export async function tradingDay(world: World) {
   const byCash = (t: number) => [{ methodId: cash, amount: t, tendered: t, change: 0 }];
 
   const S1 = await sell([{ variantId: soap, quantity: 2000 }, { variantId: book, quantity: 1000 }], byCash);
-  await sell([{ variantId: soap, quantity: 5000 }], (t) => [{ methodId: card, amount: t, approvalCode: 'OK1234', last4: '4242' }]);
+  const S2 = await sell([{ variantId: soap, quantity: 5000 }], (t) => [{ methodId: card, amount: t, approvalCode: 'OK1234', last4: '4242' }]);
   const S3 = await sell([{ variantId: soap, quantity: 1000 }], byCash, { offline: true, at: new Date(Date.now() - 86_400_000).toISOString(), employeeId: randomUUID() });
   const amounts = refundLine(S1.lines[0], 0, 1000, true), t = refundTotals([amounts]);
   const fy = fiscalYearOf(new Date());
@@ -65,7 +65,7 @@ export async function tradingDay(world: World) {
   const voided = formatInvoiceNo(world.shopCode, terminal.code, fy, ++serial);
   await world.call('PUT', `/voids/${randomUUID()}`, { employeeId: manager.id, invoiceNo: voided, voidedAt: new Date().toISOString(), reason: 'Card declined' }, undefined, manager.as);
   const S4 = await sell([{ variantId: soap, quantity: 1000, discount: { type: 'percent', value: 10 } }], byCash);
-  return { S1, S3, S4, R1, voided, soap, book, terminalCode: terminal.code };
+  return { S1, S2, S3, S4, R1, voided, soap, book, terminalCode: terminal.code };
 }
 
 // The shop's day (Dhaka) some days from today.

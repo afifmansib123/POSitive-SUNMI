@@ -8,7 +8,8 @@ import type { RequestContext } from '../../../common/request-context.js';
 import { type Db, InjectDb } from '../../../db/db.module.js';
 import { uniqueViolation } from '../../catalogue/catalogue-writer.js';
 import { shops } from '../../organization/shop/schemas/shop.schema.js';
-import type { Terminal } from '../../organization/terminal/schemas/terminal.schema.js';
+import { employees } from '../../organization/employee/schemas/employee.schema.js';
+import { type Terminal, terminals } from '../../organization/terminal/schemas/terminal.schema.js';
 import { paymentMethods, PROVIDER_TYPES } from '../../payments/method/schemas/payment-method.schema.js';
 import { ProviderPaymentService } from '../../payments/provider/provider-payment.service.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
@@ -179,14 +180,14 @@ export class RefundService {
     // 6. The credit note exists. Now send what goes back through the provider. If the provider
     //    does not answer, the refund stands and that payment stays 'pending' until it is retried.
     await this.sendPending(shopId, id);
-    return this.get(shopId, id);
+    return this.stored(shopId, id);
   }
 
   private async repeatOf(shopId: string, id: string, requestHash: string) {
     const [existing] = await this.db.select({ shopId: refunds.shopId, requestHash: refunds.requestHash }).from(refunds).where(eq(refunds.id, id));
     if (!existing) return null;
     if (existing.shopId !== shopId || existing.requestHash !== requestHash) throw new AppError('IDEMPOTENCY_KEY_REUSED');
-    return this.get(shopId, id);
+    return this.stored(shopId, id);
   }
 
   // Check each route the money takes back, and turn it into the row to store.
@@ -256,7 +257,8 @@ export class RefundService {
 
   // ----- reading -----
 
-  async get(shopId: string, id: string) {
+  // What a terminal is answered when it hands a refund over: the refund as stored, and no more.
+  private async stored(shopId: string, id: string) {
     const [refund] = await this.db.select().from(refunds).where(and(eq(refunds.id, id), eq(refunds.shopId, shopId)));
     if (!refund) throw new AppError('NOT_FOUND');
     const { requestHash: _, ...rest } = refund;
@@ -264,6 +266,26 @@ export class RefundService {
     const payments = await this.db.select().from(refundPayments).where(eq(refundPayments.refundId, id));
     const [sale] = await this.db.select({ invoiceNo: sales.invoiceNo }).from(sales).where(eq(sales.id, refund.saleId));
     return { ...rest, invoiceNo: sale!.invoiceNo, lines, payments };
+  }
+
+  // The same for a person to read (the back office, chapter 28).
+  async get(shopId: string, id: string) {
+    const [refund] = await this.db.select().from(refunds).where(and(eq(refunds.id, id), eq(refunds.shopId, shopId)));
+    if (!refund) throw new AppError('NOT_FOUND');
+    const { requestHash: _, ...rest } = refund;
+    // Each line with what the sale called the thing that came back (chapter 28): a credit note
+    // has no names of its own, it points at lines of the sale.
+    const lines = await this.db
+      .select({ line: refundLines, name: saleLines.name, nameBn: saleLines.nameBn, variantName: saleLines.variantName })
+      .from(refundLines).leftJoin(saleLines, eq(saleLines.id, refundLines.saleLineId)).where(eq(refundLines.refundId, id)).orderBy(refundLines.lineNo);
+    const payments = await this.db.select().from(refundPayments).where(eq(refundPayments.refundId, id));
+    const [sale] = await this.db.select({ invoiceNo: sales.invoiceNo }).from(sales).where(eq(sales.id, refund.saleId));
+    const [terminal] = await this.db.select({ code: terminals.code, name: terminals.name }).from(terminals).where(eq(terminals.id, refund.terminalId));
+    const [employee] = refund.employeeId ? await this.db.select({ name: employees.name }).from(employees).where(eq(employees.id, refund.employeeId)) : [];
+    return {
+      ...rest, invoiceNo: sale!.invoiceNo, terminalCode: terminal?.code ?? null, terminalName: terminal?.name ?? null, employeeName: employee?.name ?? null,
+      lines: lines.map((l) => ({ ...l.line, name: l.name, nameBn: l.nameBn, variantName: l.variantName })), payments,
+    };
   }
 
   async list(shopId: string, q: { saleId?: string; shiftId?: string; flagged?: 'open' | 'reviewed' | 'all'; pending?: 'true'; page: number; pageSize: number }) {
@@ -277,8 +299,8 @@ export class RefundService {
     );
     const [{ total }] = (await this.db.select({ total: count() }).from(refunds).where(where)) as [{ total: number }];
     const items = await this.db
-      .select({ id: refunds.id, creditNoteNo: refunds.creditNoteNo, saleId: refunds.saleId, kind: refunds.kind, refundedAt: refunds.refundedAt, total: refunds.total, vat: refunds.vat, reason: refunds.reason, offline: refunds.offline, flagged: refunds.flagged, flags: refunds.flags, reviewedAt: refunds.reviewedAt })
-      .from(refunds).where(where).orderBy(desc(refunds.refundedAt), desc(refunds.serial)).limit(q.pageSize).offset((q.page - 1) * q.pageSize);
+      .select({ id: refunds.id, creditNoteNo: refunds.creditNoteNo, saleId: refunds.saleId, kind: refunds.kind, refundedAt: refunds.refundedAt, total: refunds.total, vat: refunds.vat, reason: refunds.reason, offline: refunds.offline, flagged: refunds.flagged, flags: refunds.flags, reviewedAt: refunds.reviewedAt, invoiceNo: sales.invoiceNo, terminalCode: terminals.code })
+      .from(refunds).leftJoin(sales, eq(sales.id, refunds.saleId)).leftJoin(terminals, eq(terminals.id, refunds.terminalId)).where(where).orderBy(desc(refunds.refundedAt), desc(refunds.serial)).limit(q.pageSize).offset((q.page - 1) * q.pageSize);
     return { items, total, page: q.page, pageSize: q.pageSize };
   }
 

@@ -7,8 +7,8 @@ import { ExportButton } from '@/ui/Report';
 import { useWords } from '@/ui/Words';
 
 const KIND: Record<MovementType, Word> = { sale: 'mSale', refund: 'mRefund', stock_in: 'mStockIn', stock_out: 'mStockOut', loss: 'mLoss', stocktake: 'mStocktake' };
-// A sale's or a return's document is not a page of the back office yet (the reports chapter).
-const HAS_PAGE: MovementType[] = ['stock_in', 'stock_out', 'loss', 'stocktake'];
+// Where the document behind a movement can be read: a stock document, a sale, a return (chapter 28).
+const PAGE: Record<MovementType, string> = { stock_in: '/stock/documents/', stock_out: '/stock/documents/', loss: '/stock/documents/', stocktake: '/stock/documents/', sale: '/sales/', refund: '/sales/returns/' };
 
 // Only reads: every figure here was stored by StockService.move (chapter 8). The newest first.
 export function Ledger({ row, movements, batches }: { row: StockRow; movements: Movement[]; batches: Batch[] }) {
@@ -42,7 +42,7 @@ export function Ledger({ row, movements, batches }: { row: StockRow; movements: 
                 {movements.map((m) => (
                   <tr key={m.id} data-testid="movement">
                     <td>{when(m.at)}</td>
-                    <td>{t(KIND[m.type])}{HAS_PAGE.includes(m.type) ? <> · <Link href={`/stock/documents/${m.documentId}`} data-testid="movement-document">{t('seeDocument')}</Link></> : null}</td>
+                    <td>{t(KIND[m.type])}{PAGE[m.type] ? <> · <Link href={`${PAGE[m.type]}${m.documentId}`} data-testid="movement-document">{t('seeDocument')}</Link></> : null}</td>
                     <td className={`num ${m.quantity < 0 ? 'bad' : ''}`}>{m.quantity > 0 ? '+' : ''}{quantity(m.quantity)}</td>
                     <td className="num">{quantity(m.balanceAfter)}</td>
                     <td className="num">{money(m.unitCost)}</td>

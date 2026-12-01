@@ -39,7 +39,9 @@ export function Frame({ access, shops }: { access: Access; shops: number }) {
     { href: '/stock', word: 'stock' as const, show: true },
     { href: '/import', word: 'importList' as const, show: can('PRODUCTS_EDIT') },
     { href: '/promotions', word: 'promotions' as const, show: true },
+    { href: '/sales', word: 'sales' as const, show: true },
     { href: '/reports', word: 'reports' as const, show: can('REPORTS_VIEW') },
+    { href: '/reconcile', word: 'reconcile' as const, show: can('RECONCILE') },
     { href: '/staff', word: 'staff' as const, show: can('STAFF_EDIT') || can('ROLES_EDIT') },
     { href: '/shop', word: 'shop' as const, show: true },
   ].filter((m) => m.show);

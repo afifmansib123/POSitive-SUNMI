@@ -27,12 +27,12 @@ export function fileCell(cell: Cell): FileCell {
   return cell.text;
 }
 
-// Every row of a paged list of the backend, 200 at a time: a file holds the whole list, not the
+// Every row of a paged list of the backend, 200 at a time (or as many as that list allows): a file holds the whole list, not the
 // page of it that is on the screen.
-export async function allPages<T>(get: (path: string) => Promise<{ items: T[]; total: number; pageSize: number }>, path: string): Promise<T[]> {
+export async function allPages<T>(get: (path: string) => Promise<{ items: T[]; total: number; pageSize: number }>, path: string, size = 200): Promise<T[]> {
   const all: T[] = [];
   for (let page = 1; ; page++) {
-    const got = await get(`${path}${path.includes('?') ? '&' : '?'}pageSize=200&page=${page}`);
+    const got = await get(`${path}${path.includes('?') ? '&' : '?'}pageSize=${size}&page=${page}`);
     all.push(...got.items);
     if (page * got.pageSize >= got.total || got.items.length === 0) return all;
   }

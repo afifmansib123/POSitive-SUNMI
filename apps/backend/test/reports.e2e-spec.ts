@@ -271,3 +271,50 @@ describe('stock', () => {
     expect((await report('stock', WIDE, other)).now).toEqual({ variants: 0, value: 0, negative: 0 });
   });
 });
+
+// Chapter 28: the back office reads one sale and one return, and lists them, with the names a
+// person needs beside the ids. The terminal's own answer to handing a sale over is unchanged.
+describe('a sale and a return for a person to read', () => {
+  it('a sale comes with its terminal, who sold it, and the credit notes against it', async () => {
+    const sale = (await call('get', `/sales/${S1.id}`, owner)).body.data;
+    expect(sale).toMatchObject({ invoiceNo: S1.invoiceNo, terminalCode, terminalName: 'Counter', employeeName: 'Cashier', staffNo: '00002', total: 38000, refunded: 4000 });
+    expect(sale.creditNotes).toEqual([{ id: R1.id, creditNoteNo: R1.creditNoteNo, refundedAt: R1.refundedAt, total: 4000, reason: 'Wrong scent' }]);
+    expect(sale.lines.map((l: any) => [l.name, l.quantity, l.returned])).toEqual([['Soap', 2000, 1000], ['Book', 1000, 0]]);
+    // found by its number, the same
+    expect((await call('get', `/sales/by-invoice/${S1.invoiceNo}`, owner)).body.data).toMatchObject({ id: S1.id, employeeName: 'Cashier', creditNotes: [expect.objectContaining({ id: R1.id })] });
+  });
+
+  it('a sale by an employee the backend does not know has no name, and is still read', async () => {
+    const sale = (await call('get', `/sales/${S3.id}`, owner)).body.data;
+    expect(sale).toMatchObject({ offline: true, terminalCode, employeeName: null, staffNo: null, creditNotes: [] });
+  });
+
+  it('what a terminal is answered when it hands a sale over again carries none of this', async () => {
+    expect(S1.creditNotes).toBeUndefined();
+    expect(S1.employeeName).toBeUndefined();
+    expect(S1.terminalName).toBeUndefined();
+    expect(R1.employeeName).toBeUndefined();
+    expect(R1.lines[0].name).toBeUndefined();
+  });
+
+  it('the list of sales names the terminal and the cashier of each', async () => {
+    const list = (await call('get', '/sales?pageSize=100', owner)).body.data;
+    expect(list.total).toBeGreaterThanOrEqual(4); // the four of the day, and what the tests above sold since
+    expect(list.items.find((s: any) => s.id === S1.id)).toMatchObject({ terminalCode, employeeName: 'Cashier', buyerName: null });
+    expect(list.items.find((s: any) => s.id === S3.id)).toMatchObject({ terminalCode, employeeName: null });
+  });
+
+  it('a return names what came back as the sale called it, its terminal and who took it back', async () => {
+    const refund = (await call('get', `/refunds/${R1.id}`, owner)).body.data;
+    expect(refund).toMatchObject({ creditNoteNo: R1.creditNoteNo, invoiceNo: S1.invoiceNo, terminalCode, terminalName: 'Counter', employeeName: 'Manager', reason: 'Wrong scent', total: 4000 });
+    expect(refund.lines.map((l: any) => [l.name, l.variantName, l.quantity, l.total])).toEqual([['Soap', '', 1000, 4000]]);
+    const list = (await call('get', '/refunds', owner)).body.data;
+    expect(list.items).toEqual([expect.objectContaining({ id: R1.id, invoiceNo: S1.invoiceNo, terminalCode })]);
+  });
+
+  it('none of it for another shop', async () => {
+    expect((await call('get', `/sales/${S1.id}`, other)).body.error).toBe('NOT_FOUND');
+    expect((await call('get', `/refunds/${R1.id}`, other)).body.error).toBe('NOT_FOUND');
+    expect((await call('get', '/sales', other)).body.data.total).toBe(0);
+  });
+});
