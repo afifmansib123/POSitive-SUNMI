@@ -334,7 +334,8 @@ export function shiftReceipt(d: ShiftReceiptData, o: ReceiptOptions): Receipt {
   if (d.cashSales !== null) b.push(pair(w('cashSales'), money(d.cashSales)));
   if (d.cashRefunds) b.push(pair(w('cashRefunds'), `-${money(d.cashRefunds)}`));
   if (d.cashIn !== null) b.push(pair(w('cashIn'), money(d.cashIn)));
-  if (d.cashOut !== null) b.push(pair(w('cashOut'), `-${money(d.cashOut)}`));
+  // Nothing taken out is 0.00, not -0.00.
+  if (d.cashOut !== null) b.push(pair(w('cashOut'), d.cashOut ? `-${money(d.cashOut)}` : money(0)));
   if (d.drawerOpenedByHand !== null) b.push(pair(w('byHand'), digits(String(d.drawerOpenedByHand), o)));
   b.push({ t: 'rule', dashed: true });
   if (d.expected !== null) b.push(pair(w('expected'), money(d.expected), true));
@@ -346,7 +347,12 @@ export function shiftReceipt(d: ShiftReceiptData, o: ReceiptOptions): Receipt {
   if (d.others?.length) {
     b.push({ t: 'rule' });
     b.push({ t: 'text', text: w('others'), bold: true });
-    for (const m of d.others) b.push(pair(`${o.language === 'en' || !m.nameBn ? m.name : o.language === 'bn' ? m.nameBn : `${m.nameBn} / ${m.name}`} x ${digits(String(m.payments), o)}`, money(m.amount)));
+    for (const m of d.others) {
+      // The method on a line of its own, as on the credit note: its two names, the count and the
+      // amount in one row wrap over four lines on 58 mm.
+      b.push({ t: 'text', text: o.language === 'en' || !m.nameBn ? m.name : o.language === 'bn' ? m.nameBn : `${m.nameBn} / ${m.name}` });
+      b.push(pair(`  x ${digits(String(m.payments), o)}`, money(m.amount)));
+    }
   }
   b.push({ t: 'rule' });
   b.push({ t: 'feed', lines: 2 });

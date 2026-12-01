@@ -187,7 +187,24 @@ describe('payments that are not cash (chapter 22)', () => {
     const r = shiftReceipt({ ...shift, others: [{ name: 'City Bank card', payments: 2, amount: 150000 }, { name: 'Bank transfer', nameBn: 'ব্যাংক ট্রান্সফার', payments: 1, amount: 12000 }] }, options({ language: 'en' }));
     const text = words(r.blocks);
     expect(text).toContain('Not in the drawer');
-    expect(text).toContain('City Bank card x 2 | 1,500.00');
-    expect(text).toContain('Bank transfer x 1 | 120.00');
+    expect(text).toContain('x 2 | 1,500.00');
+    expect(text).toContain('x 1 | 120.00');
+  });
+
+  it('gives a method a line of its own on the shift report, the count and amount under it (58 mm)', () => {
+    const r = shiftReceipt({ ...shift, others: [{ name: 'Bank transfer', nameBn: 'ব্যাংক ট্রান্সফার', payments: 1, amount: 12000 }] }, options({ paper: 58, language: 'both' }));
+    const at = r.blocks.findIndex((b) => b.t === 'text' && b.text === 'ব্যাংক ট্রান্সফার / Bank transfer');
+    expect(at).toBeGreaterThan(-1);
+    const under = r.blocks[at + 1]!;
+    expect(under.t === 'cols' && under.cells.map((c) => c.text)).toEqual(['  x 1', '120.00']);
+    // No row holds a name beside an amount.
+    expect(r.blocks.some((b) => b.t === 'cols' && b.cells[0]!.text.includes('Bank transfer'))).toBe(false);
+  });
+
+  it('prints 0.00, not -0.00, when no cash was taken out', () => {
+    const none = words(shiftReceipt({ ...shift, cashOut: 0, cashRefunds: 0 }, options({ language: 'en' })).blocks);
+    expect(none).toContain('Cash out | 0.00');
+    expect(none).not.toContain('-0.00');
+    expect(words(shiftReceipt(shift, options({ language: 'en' })).blocks)).toContain('Cash out | -500.00');
   });
 });
