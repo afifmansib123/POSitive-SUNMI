@@ -105,8 +105,13 @@ describe('GET /pin/staff, what a terminal holds about its staff', () => {
   });
 
   it('never carries the PIN, or the keyed hash the backend finds employees by', async () => {
-    const text = JSON.stringify((await call('get', '/pin/staff', till)).body.data);
-    expect(text).not.toMatch(/pinHmac|pin_hmac|pinSalt|pinVerifier|4711|4722|4733/);
+    const staff = (await call('get', '/pin/staff', till)).body.data as any[];
+    const text = JSON.stringify(staff);
+    expect(text).not.toMatch(/pinHmac|pin_hmac|pinSalt|pinVerifier/);
+    // The PINs themselves are looked for in everything except the random hex (ids, salts,
+    // verifiers): among some 400 random hex digits "4711" or "4722" turns up by chance about
+    // once in fifty runs, and it did, in chapter 25's last run. That was this test failing, not a PIN leaking.
+    expect(JSON.stringify(staff, (key, value) => (['id', 'salt', 'verifier'].includes(key) ? undefined : value))).not.toMatch(/4711|4722|4733/);
     const stored = (await db.query('select pin_hmac from employees where id = $1', [cashier.id])).rows[0].pin_hmac as string;
     expect(text).not.toContain(stored);
   });
