@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { AppError } from '../../common/app-error.js';
 import type { RequestContext } from '../../common/request-context.js';
 import { type Db, InjectDb } from '../../db/db.module.js';
+import type { Tx } from '../catalogue/catalogue-writer.js';
 import { products, variants } from '../catalogue/product/schemas/product.schema.js';
 import { units } from '../catalogue/unit/schemas/unit.schema.js';
 import { AuditService } from '../platform/audit/audit.service.js';
@@ -27,7 +28,11 @@ export class StockDocumentService {
   //   stocktake  somebody counted; the books are corrected to the count
   // A document changes stock exactly once. Sent again it answers with what is stored. Only a
   // stocktake that is still held may be sent again with other lines.
-  async put(ctx: RequestContext, id: string, dto: StockDocumentDto) {
+  //
+  // `also`: what must be stored with the document or not at all (chapter 30: an order learning what
+  // arrived against it). It runs inside the document's transaction, once, when the document is
+  // stored; a document sent again is answered from what is stored and `also` does not run.
+  async put(ctx: RequestContext, id: string, dto: StockDocumentDto, also?: (tx: Tx) => Promise<void>) {
     const shopId = ctx.shopId!;
     const requestHash = createHash('sha256').update(JSON.stringify(dto)).digest('hex');
     const [existing] = await this.db.select().from(stockDocuments).where(eq(stockDocuments.id, id));
@@ -77,6 +82,7 @@ export class StockDocumentService {
       }
       await tx.insert(stockDocumentLines).values(lines);
       await tx.update(stockDocuments).set({ value }).where(eq(stockDocuments.id, id));
+      if (also) await also(tx);
       await this.audit.record(ctx, { action: `stock.${dto.type}${dto.hold ? '.hold' : ''}`, entity: 'stock_document', entityId: id, after: { lines: lines.length, value, reason: dto.reason } }, tx);
       return dto.hold ? [] : ids;
     });

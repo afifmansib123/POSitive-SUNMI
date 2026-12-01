@@ -92,6 +92,9 @@ export const ERRORS = {
   REFUND_PAYMENT_NOT_PENDING: { code: '190007', http: 409, en: 'This refund payment is not waiting to be sent.', bn: 'এই রিফান্ড পেমেন্টটি পাঠানোর অপেক্ষায় নেই।' },
   EXCHANGE_CREDIT_INVALID: { code: '190008', http: 409, en: 'The exchange credit does not belong to this sale or was already used.', bn: 'এক্সচেঞ্জ ক্রেডিটটি এই বিক্রয়ের নয় বা ইতিমধ্যে ব্যবহৃত।' },
   // 20xxxx stock
+  SUPPLIER_NAME_TAKEN: { code: '200101', http: 409, en: 'A supplier with this name already exists.', bn: 'এই নামে একজন সরবরাহকারী ইতিমধ্যে আছেন।' },
+  SUPPLIER_IN_USE: { code: '200102', http: 409, en: 'This supplier has an order that is still open.', bn: 'এই সরবরাহকারীর একটি অর্ডার এখনও খোলা আছে।' },
+  PURCHASE_ORDER_STATE: { code: '200103', http: 409, en: 'The order is not in a state that allows this.', bn: 'অর্ডারটি এখন যে অবস্থায় আছে তাতে এটি করা যায় না।' },
   STOCK_INSUFFICIENT: { code: '200001', http: 409, en: 'Not enough stock for this sale.', bn: 'এই বিক্রয়ের জন্য যথেষ্ট স্টক নেই।' },
   STOCK_DOCUMENT_SUBMITTED: { code: '200002', http: 409, en: 'This stock document was already submitted and cannot be changed.', bn: 'এই স্টক ডকুমেন্টটি ইতিমধ্যে জমা হয়েছে, পরিবর্তন করা যাবে না।' },
 } as const satisfies Record<string, ErrorDef>;

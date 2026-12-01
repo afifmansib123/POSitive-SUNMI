@@ -50,6 +50,8 @@ import { SalePaymentService } from './payments/sale-payment.service.js';
 import { RefundService } from './sales/refund/refund.service.js';
 import { RefundsController } from './sales/refund/refunds.controller.js';
 import { VoidService } from './sales/refund/void.service.js';
+import { PurchasingController } from './purchasing/purchasing.controller.js';
+import { PurchasingService } from './purchasing/purchasing.service.js';
 import { StockDocumentService } from './stock/stock-document.service.js';
 import { StockQueryService } from './stock/stock-query.service.js';
 import { StockController } from './stock/stock.controller.js';
@@ -61,7 +63,7 @@ import { ReportsController } from './reports/reports.controller.js';
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
     HealthController, AuthController, ShopController, TerminalController,
-    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController, StockController, ReportsController,
+    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController, StockController, PurchasingController, ReportsController,
   ],
   providers: [
     AuthService, ShopRepository, ShopService, TerminalService, RoleService,
@@ -69,7 +71,7 @@ import { ReportsController } from './reports/reports.controller.js';
     CatalogueWriter, UnitService, CategoryService, ProductService, ImportService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,
     ActorService, ShiftService, SaleService, HeldSaleService, RefundService, VoidService,
-    StockService, StockDocumentService, StockQueryService, ReportService,
+    StockService, StockDocumentService, StockQueryService, ReportService, PurchasingService,
     PaymentMethodService, ProviderPaymentService, SalePaymentService, ReconciliationService,
     // The one place that decides which provider the backend talks to. A real provider is one more line here.
     { provide: PAYMENT_PROVIDER, useFactory: () => (env.PAYMENT_PROVIDER === 'test' ? new TestProvider() : null) },

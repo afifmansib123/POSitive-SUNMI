@@ -38,7 +38,7 @@ after the code, from the code:
 
 - ES modules: imports of our own files end in `.js`.
 - Backend layout: `apps/backend/src/v1/<domain>/<module>/` with `schemas/`, `dto/`, a service and a
-  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales, payments, stock, reports.
+  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales, payments, stock, reports, purchasing.
 - Tables are Drizzle schemas exported from `src/db/schema.ts`. Column names are not written in
   quotes; `casing: 'snake_case'` names them. Every schema change gets a generated migration
   (`pnpm db:generate --name <what>`); never edit an applied migration. When rows that already
@@ -402,6 +402,20 @@ after the code, from the code:
   printed document is a new page with the same styles, not a PDF library.
 - The reconciliation page sends the provider's file as text. Only `statement.ts` reads amounts.
 - A browser check that clicked a link waits to see the page it leads to before reading it.
+
+### Purchasing (chapter 30)
+
+- Goods come into the shop one way: a stock-in document. Receiving against an order writes one
+  (`PurchasingService.receive` calls `StockDocumentService.put`); never a second way.
+- What must be stored with a stock document or not at all goes into `put`'s fourth argument
+  (`also`), which runs once inside the document's transaction. Never a second transaction.
+- A receipt is sent under an id the page made (`PUT /purchase-orders/:id/receipts/:receiptId`).
+  The same id again changes nothing.
+- Only a draft order is changed. A state changes by one conditional UPDATE that names the
+  states it may leave. An order of which anything arrived is never cancelled.
+- The order's cost is what was expected; the stock is valued at what arrived.
+- An order's number is the shop's next, found without locking the shop: the unique constraint
+  refuses a second and the loop takes the next.
 
 ## Pricing
 

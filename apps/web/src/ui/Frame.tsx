@@ -37,6 +37,7 @@ export function Frame({ access, shops }: { access: Access; shops: number }) {
     { href: '/products', word: 'products' as const, show: true },
     { href: '/categories', word: 'categoriesAndUnits' as const, show: true },
     { href: '/stock', word: 'stock' as const, show: true },
+    { href: '/purchasing', word: 'purchasing' as const, show: true },
     { href: '/import', word: 'importList' as const, show: can('PRODUCTS_EDIT') },
     { href: '/promotions', word: 'promotions' as const, show: true },
     { href: '/sales', word: 'sales' as const, show: true },
