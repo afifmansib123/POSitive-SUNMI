@@ -231,6 +231,33 @@ after the code, from the code:
 - A jsonb column read through Drizzle gives text that looks like JSON back parsed. Where a value
   must stay text, give it back as its schema means it (`asStored` in the settings service).
 
+### Payments at the till (chapter 22)
+
+- What a payment by a method must carry is `entryFor` in `payment.ts`, by the method's TYPE.
+  A screen shows its answer and never decides whether a payment is complete.
+- Only cash is rounded and only cash gives change. Cash for less than what is left is whole
+  coins. A payment that is not cash is never more than what is left.
+- A sale's payments add up to its total to the poisha. Rounding lives on the cash payment.
+- The invoice number is taken when the finished sale is stored, never when payment starts.
+  So there is no void on this terminal; do not add one to "tidy up" an interrupted payment.
+- From the first part taken until the sale is stored, the payment in progress is written down
+  (`savePending`) at every change, and cleared when the sale is stored, cancelled, or the box is
+  closed with nothing in it.
+- Cancelling after money was taken is `abandon()`: a reason, the right to void or a manager's
+  PIN, and a record through the queue. The POS never claims to have given money back.
+- Buttons that finish a sheet stand in the sheet's `footer`, under the part that scrolls.
+- Check scripts use `apps/pos/scripts/ui.sh` and `apps/backend/scripts/dev.py`, and start by
+  restarting the app: Fast Refresh dies with the USB forwarding and old code looks like a bug.
+
+### Hand tests (the owner's rule, 2026-12-01)
+
+- What only a hand can check (a real scanner, a drawer, paper, a second device) is not left in
+  prose. It is a row in the table "Hand tests waiting for the owner".
+- That table is the LAST section of every chapter document, carried forward whole from the
+  chapter before and added to; the same table is in `HANDOFF.md`. A row leaves only when the
+  owner says he did it.
+- The message that hands a chapter over ends with the full table.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

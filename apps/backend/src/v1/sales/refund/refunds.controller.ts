@@ -4,7 +4,7 @@ import { AppError } from '../../../common/app-error.js';
 import { Ctx, type RequestContext, RequirePermission } from '../../../common/request-context.js';
 import { ZodPipe } from '../../../common/zod.pipe.js';
 import { reviewDto } from '../sale/dto/sale.dto.js';
-import { listRefundsDto, type RefundDto, refundDto, type VoidDto, voidDto } from './dto/refund.dto.js';
+import { type AbandonedDto, abandonedDto, listRefundsDto, type RefundDto, refundDto, type VoidDto, voidDto } from './dto/refund.dto.js';
 import { RefundService } from './refund.service.js';
 import { VoidService } from './void.service.js';
 
@@ -48,6 +48,10 @@ export class RefundsController {
     return this.refunds.review(ctx, id, dto.note);
   }
 
+  @Put('sales/abandoned/:id')
+  abandoned(@Ctx() ctx: RequestContext, @Id() id: string, @Body(new ZodPipe(abandonedDto)) dto: AbandonedDto) {
+    return this.voids.abandon(ctx, id, dto);
+  }
   @Get('voids')
   listVoids(@Ctx() ctx: RequestContext) {
     return this.voids.list(shop(ctx));

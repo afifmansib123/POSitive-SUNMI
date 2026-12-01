@@ -8,7 +8,8 @@ import { AuditService } from '../../platform/audit/audit.service.js';
 import { ActorService } from '../actor.js';
 import { invoiceNoFits, parseInvoiceNo } from '../sale/invoice-number.js';
 import { type SaleFlag, sales } from '../sale/schemas/sale.schema.js';
-import type { VoidDto } from './dto/refund.dto.js';
+import type { AbandonedDto, VoidDto } from './dto/refund.dto.js';
+import { auditLog } from '../../platform/audit/schemas/audit-log.schema.js';
 import { voids } from './schemas/refund.schema.js';
 
 // What "void" means here. The backend only ever stores FINISHED sales, so there is no stored
@@ -61,6 +62,23 @@ export class VoidService {
     if (!row) return (await this.db.select().from(voids).where(and(eq(voids.shopId, shopId), eq(voids.invoiceNo, dto.invoiceNo))))[0]!;
     await this.audit.record(ctx, { action: 'invoice.void', entity: 'void', entityId: id, after: { invoiceNo: dto.invoiceNo, reason: dto.reason, flags: flags.map((f) => f.code) } });
     return row;
+  }
+
+  // PUT /sales/abandoned/:id
+  // A sale that was being paid in parts and was cancelled after some of the money was taken
+  // (chapter 22). Nothing was sold and no number was used: there is no row to write in any
+  // table of sales. What must not be lost is that money was taken and by whose word it went
+  // back, so it is written where "who did what" is kept: the audit log, once per id.
+  async abandon(ctx: RequestContext, id: string, dto: AbandonedDto) {
+    await this.actor.terminal(ctx);
+    const shopId = ctx.shopId!;
+    const before = await this.db.select({ after: auditLog.after }).from(auditLog).where(and(eq(auditLog.shopId, shopId), eq(auditLog.action, 'sale.payment_abandoned'), eq(auditLog.entityId, id)));
+    if (before.length) return { id, ...(before[0]!.after as object) };
+    // Whoever cancels after money was taken needs the right to void, or a manager's go-ahead.
+    const problems = await this.actor.allowed(ctx, dto, 'VOID');
+    const record = { at: dto.at, reason: dto.reason, total: dto.total, taken: dto.payments.reduce((a, p) => a + p.amount, 0), payments: dto.payments, employeeId: dto.employeeId, approvals: dto.approvals, problems };
+    await this.audit.record(ctx, { action: 'sale.payment_abandoned', entity: 'abandoned_payment', entityId: id, after: record });
+    return { id, ...record };
   }
 
   list(shopId: string) {

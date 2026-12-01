@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Small helpers for device checks against the development backend (shop DH01, the seeded owner).
+
+  dev.py get /shifts/<id>            GET a path as the owner and print the answer
+  dev.py methods                     make sure the shop has a transfer, a printed-QR and a card method
+  dev.py t2 list                     as the shop's second terminal: what is parked
+  dev.py t2 hold "<name>" [stranger] park a basket there (with an item unknown to the first terminal)
+  dev.py t2 take "<name>"            take a parked basket there
+
+Python's own library only. Kept in the repository since chapter 22; it used to be rewritten in
+/tmp after every restart of the Mac.
+"""
+import datetime, json, subprocess, sys, urllib.error, urllib.request, uuid
+
+B = 'http://localhost:3000/v1'
+def call(method, path, body=None, headers={}):
+    req = urllib.request.Request(B + path, method=method, data=json.dumps(body).encode() if body is not None else None, headers={'content-type': 'application/json', **headers})
+    try: return json.load(urllib.request.urlopen(req))
+    except urllib.error.HTTPError as e: return json.load(e)
+def items(r): return r['data']['items'] if isinstance(r['data'], dict) and 'items' in r['data'] else r['data']
+now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
+
+s = call('POST', '/auth/sign-in', {'login': 'owner@positive.test', 'password': 'owner-password'})['data']
+shop = [x for x in s['shops'] if x['code'] == 'DH01'][0]
+h = {'authorization': 'Bearer ' + s['token'], 'x-shop-id': shop['id'], 'x-device-type': 'web'}
+cmd = sys.argv[1] if len(sys.argv) > 1 else 'help'
+
+if cmd == 'get':
+    print(json.dumps(call('GET', sys.argv[2], headers=h), ensure_ascii=False))
+elif cmd == 'methods':
+    have = {m['name'] for m in items(call('GET', '/payment-methods', headers=h))}
+    for m in [
+        {'name': 'Bank transfer', 'nameBn': 'ব্যাংক ট্রান্সফার', 'type': 'record', 'feeRate': 0, 'requiresReference': True, 'sortOrder': 2},
+        {'name': 'bKash (printed QR)', 'nameBn': 'বিকাশ (ছাপা কিউআর)', 'type': 'record', 'feeRate': 150, 'requiresReference': True, 'sortOrder': 3},
+        {'name': 'City Bank card', 'nameBn': 'সিটি ব্যাংক কার্ড', 'type': 'card_manual', 'feeRate': 180, 'sortOrder': 4},
+    ]:
+        if m['name'] not in have:
+            r = call('POST', '/payment-methods', m, {**h, 'idempotency-key': str(uuid.uuid4())})
+            print(m['name'], r.get('error') or 'added')
+    print([(m['name'], m['type'], m['feeRate']) for m in items(call('GET', '/payment-methods', headers=h))])
+elif cmd == 't2':
+    if not [t for t in items(call('GET', '/terminals', headers=h)) if t['serial'] == 'TEST-V3-0002']:
+        call('POST', '/terminals', {'serial': 'TEST-V3-0002', 'name': 'Handheld two', 'deviceType': 'handheld'}, {**h, 'idempotency-key': str(uuid.uuid4())})
+    t2 = {**h, 'x-device-type': 'handheld', 'x-terminal-serial': 'TEST-V3-0002'}
+    emp = [e for e in items(call('GET', '/employees', headers=h)) if e['staffNo'] == '00003'][0]['id']
+    waiting = lambda: call('GET', '/held-sales', headers=t2)['data']
+    if sys.argv[2] == 'list':
+        print([(x['name'], x['terminalCode'], x['lines'], x['total']) for x in waiting()])
+    elif sys.argv[2] == 'take':
+        x = [x for x in waiting() if x['name'] == sys.argv[3]]
+        r = call('PUT', '/held-sales/%s/take' % x[0]['id'], {'employeeId': emp, 'takenAt': now()}, t2) if x else {'error': 'not in the list'}
+        print(r.get('error') or 'taken: %d lines' % len(r['data']['basket']['cart']['lines']))
+    elif sys.argv[2] == 'hold':
+        rice = subprocess.run(['docker', 'exec', 'positive-sunmi-postgres-1', 'psql', '-U', 'positive', '-d', 'positive_dev', '-tAc', "select variant_id from barcodes where code='8940110000014' limit 1"], capture_output=True, text=True).stdout.strip()
+        lines = [{'id': 'L1', 'variantId': rice, 'quantity': 2000}, {'id': 'L2', 'quantity': 1000, 'open': {'name': 'Carry bag', 'price': 500}}]
+        if len(sys.argv) > 4: lines.append({'id': 'L3', 'variantId': str(uuid.uuid4()), 'quantity': 1000})
+        r = call('PUT', '/held-sales/%s' % uuid.uuid4(), {'employeeId': emp, 'name': sys.argv[3], 'heldAt': now(), 'total': 2500, 'cart': {'at': now(), 'lines': lines}}, t2)
+        print(r.get('error') or 'held at the second terminal')
+else:
+    print(__doc__)

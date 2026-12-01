@@ -6,7 +6,8 @@ import { meta, one, rows } from './db';
 import { clearCustomer, openDrawer, print, printerInfo, showCustomer, type PrintResult } from './hardware';
 import * as sender from './sender';
 import { receiptOf, receiptOptions } from './receipt';
-import { cashMovement, closeShift, expectedCash, makeCashSale, markPrinted, openShift, type MovementType } from './terminal';
+import { clearPending } from './payment';
+import { abandonPayment, cashMovement, closeShift, expectedCash, makeCashSale, markPrinted, openShift, type MovementType, type PaymentEntry } from './terminal';
 
 // What the till DOES, without a pixel: the selling screen (src/ui) only calls these and shows
 // what they return. Each is the order of things fixed in chapters 12 to 15:
@@ -42,8 +43,11 @@ export async function mirror(b = basket.get()) {
 }
 
 // ---------- a sale ----------
-export interface Paid { id: string; invoiceNo: string; total: number; due: number; tendered: number; change: number; drawer: boolean; printed: boolean; why?: string; asked: 'stored' | 'no answer' | 'not asked' }
-export async function payCash(tendered: number): Promise<Paid> {
+// `cash`: some of it was cash (the drawer opened, there may be change).
+export interface Paid { id: string; invoiceNo: string; total: number; due: number; tendered: number; change: number; cash: boolean; drawer: boolean; printed: boolean; why?: string; asked: 'stored' | 'no answer' | 'not asked' }
+export const payCash = (tendered: number) => pay(tendered);
+// `how`: the payments from the payment box, or a number: all of it in cash, this much handed over.
+export async function pay(how: PaymentEntry[] | number): Promise<Paid> {
   const t0 = Date.now();
   if (!basket.get().lines.length) throw new Error('the basket is empty');
   // Stored and numbered: from here on the sale exists. When the backend can be asked first, it
@@ -53,15 +57,19 @@ export async function payCash(tendered: number): Promise<Paid> {
   const b = basket.get();
   const ask = hasEmployeeToken() && !basket.approvals(b).length ? { timeoutMs: requestTimeoutMs() } : undefined;
   if (basket.buyerRequired(b)) throw new Error('this invoice needs the buyer\'s name and BIN');
-  const sale = await makeCashSale(basket.cart(b), { tendered, approvals: basket.approvals(b), names: basket.names(b), buyer: b.buyer, ask });
+  const sale = await makeCashSale(basket.cart(b), { approvals: basket.approvals(b), names: basket.names(b), buyer: b.buyer, ask, ...(typeof how === 'number' ? { tendered: how } : { payments: how }) });
+  clearPending(); // the money that was being held is a sale now
   basket.clear();
-  const drawer = await openDrawer(); // at once: the customer is holding out cash
-  showCustomer({ title: 'ধন্যবাদ · Thank you', rows: [{ left: 'গৃহীত · Received', right: money(sale.tendered) }], totalLabel: 'ফেরত · Change', total: `৳ ${money(sale.change)}` }).catch(() => {});
+  // The drawer opens when cash is part of it, at once: the customer is holding it out.
+  const drawer = sale.cash ? await openDrawer() : { ok: false };
+  showCustomer(sale.cash
+    ? { title: 'ধন্যবাদ · Thank you', rows: [{ left: 'গৃহীত · Received', right: money(sale.tendered) }], totalLabel: 'ফেরত · Change', total: `৳ ${money(sale.change)}` }
+    : { title: 'ধন্যবাদ · Thank you', rows: [], totalLabel: 'পরিশোধিত · Paid', total: `৳ ${money(sale.total)}` }).catch(() => {});
   const printed = await printSale(sale.id, PRINT_TRIES);
   send();
   // One line for the record: how long the customer waited for the answer and for the paper (OFF-16).
   console.log(`POSITIVE_PAID ${JSON.stringify({ invoiceNo: sale.invoiceNo, asked: sale.asked, receiptStartedMs: printed.startedAt ? printed.startedAt - t0 : null, printed: printed.ok, tries: printed.tries })}`);
-  return { id: sale.id, invoiceNo: sale.invoiceNo, total: sale.total, due: sale.due, tendered: sale.tendered, change: sale.change, drawer: drawer.ok, printed: printed.ok, why: printed.why, asked: sale.asked };
+  return { id: sale.id, invoiceNo: sale.invoiceNo, total: sale.total, due: sale.due, tendered: sale.tendered, change: sale.change, cash: sale.cash, drawer: drawer.ok, printed: printed.ok, why: printed.why, asked: sale.asked };
 }
 
 // Print a stored sale. Marked printed only when the printer said the paper is out; printed
@@ -86,6 +94,14 @@ export async function printSale(id: string, tries = 1): Promise<PrintResult & { 
 export const notPrinted = () => rows<{ id: string; number: string; made_at: string }>("select id, number, made_at from documents where kind = 'sale' and printed = 0 order by seq");
 export const lastSale = () => one<{ id: string; number: string; printed: number }>("select id, number, printed from documents where kind = 'sale' order by seq desc limit 1");
 
+// A sale that was being paid in parts is cancelled after money was taken: recorded, with the
+// reason and who allowed it. The basket stays as it was; what was taken is the cashier's to hand back.
+export async function abandon(reason: string, total: number, taken: PaymentEntry[], approvedBy?: string) {
+  await abandonPayment(reason, total, taken, approvedBy);
+  clearPending();
+  send();
+}
+
 // ---------- the drawer without a sale ----------
 export async function moveCash(type: MovementType, amount: number, reason: string, approvedBy?: string) {
   await cashMovement(type, amount, reason, approvedBy); // recorded ...
@@ -109,7 +125,7 @@ export async function endShift(counted: number, approvedBy?: string): Promise<Cl
   const printed = await print(shiftReceipt({
     shop: JSON.parse(meta('shop') ?? '{}'), terminal: meta('terminalCode') ?? '', cashier: cashier(), openedAt: opened?.made_at ?? null, closedAt: new Date().toISOString(),
     float: mine?.float ?? null, sales: mine?.sales ?? null, cashSales: mine?.cashSales ?? null, cashRefunds: mine?.cashRefunds ?? null, cashIn: mine?.cashIn ?? null, cashOut: mine?.cashOut ?? null,
-    drawerOpenedByHand: mine?.drawerOpenedByHand ?? null, expected: mine?.expected ?? null, counted,
+    drawerOpenedByHand: mine?.drawerOpenedByHand ?? null, expected: mine?.expected ?? null, counted, others: mine?.others ?? [],
   }, receiptOptions(paper)));
   send();
   return { id, counted, expected: mine?.expected ?? null, difference: mine ? counted - mine.expected : null, printed: printed.ok, why: printed.why };

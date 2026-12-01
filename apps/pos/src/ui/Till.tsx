@@ -6,10 +6,11 @@ import * as held from '../held';
 import { meta } from '../db';
 import { ERRORS, errorMessage, type ErrorKey } from '@positive/error-codes';
 import type { Discount } from '@positive/pricing';
-import type { MovementType } from '../terminal';
+import type { MovementType, PaymentEntry } from '../terminal';
 import { Refused, refundAmounts, unprinted, type KnownSale } from '../terminal';
-import { cashDue, cashier, endShift, lastSale, mirror, money, moveCash, notPrinted, payCash, printSale, quantity, shiftOpen, shopName, startShift, type Closed, type Paid } from '../till';
-import { exchange, exchangeQuote, findSale, recentSales, refund, type Returned, type ReturnInput } from '../returns';
+import { abandon, cashDue, cashier, endShift, lastSale, mirror, money, moveCash, notPrinted, pay, printSale, quantity, shiftOpen, shopName, startShift, type Closed, type Paid } from '../till';
+import { exchange, exchangeQuote, findSale, recentSales, refund, refundRoutes, type Returned, type ReturnInput } from '../returns';
+import { clearPending, detail, entryFor, methods, pending, savePending, standing, type Method, type Problem } from '../payment';
 import * as sender from '../sender';
 import * as staff from '../staff';
 import { Keypad, parse, useNarrow } from './Keypad';
@@ -19,12 +20,13 @@ import { setLang, useWords, type Word } from './words';
 // The selling screen of a counter. It holds no rule of its own: what a scan does is basket.ts,
 // what paying does is till.ts. This file arranges, shows and asks.
 // `approvedBy`: the manager who allowed it, when the person at the till may not do it alone.
-type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE' | 'REFUND'; invoiceNo?: string }
+type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE' | 'REFUND' | 'VOID'; invoiceNo?: string; abandon?: { taken: PaymentEntry[]; reason: string } }
+  | { kind: 'abandon'; taken: PaymentEntry[] }
   | { kind: 'find'; approvedBy?: string; invoiceNo?: string } | { kind: 'return'; sale: KnownSale; approvedBy?: string } | { kind: 'returned'; done: Returned } | { kind: 'lend'; permission: basket.Lendable; undo: () => void }
   | { kind: 'edit'; key: string | null } // a discount or a new price, on one line or (key null) on the whole sale
   | { kind: 'status' } | { kind: 'unprinted' }
   | { kind: 'hold' } | { kind: 'held' } | { kind: 'buyer'; thenPay?: boolean } | { kind: 'open' } | { kind: 'weigh'; found: Found }
-  | { kind: 'pay'; exchange?: { input: ReturnInput; due: number } } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
+  | { kind: 'pay'; exchange?: { input: ReturnInput; total: number }; entries?: PaymentEntry[] } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
 
 export function Till({ onDev, onStale }: { onDev: () => void; synced: number; onStale: () => Promise<void> }) {
   const { t, name, lang } = useWords();
@@ -53,6 +55,17 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
     if (modal?.kind === 'find') setModal({ ...modal, invoiceNo: b.notice.invoiceNo });
     else if (!modal) openReturns(b.notice.invoiceNo);
   }, [b.notice]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A payment was in progress when the app stopped (AC-11): the basket and the parts already
+  // taken come back, with the payment box open, to be finished or cancelled.
+  useEffect(() => {
+    const p = pending();
+    if (!p || !me || !shiftOpen() || modal || basket.get().lines.length) return;
+    basket.unpark(p.parked);
+    for (const a of p.approvals) basket.allow(a.permission as basket.Lendable, a.approvedBy);
+    setError(t('pendingFound'));
+    setModal({ kind: 'pay', entries: p.entries });
+  }, [me, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A weighed item was picked or scanned by its own barcode: it is a line once it has a weight.
   useEffect(() => { if (b.notice?.kind === 'weigh' && !modal) setModal({ kind: 'weigh', found: b.notice.found }); }, [b.notice]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -159,6 +172,8 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
         </View>
       </View>
 
+      {modal?.kind === 'abandon' ? <Abandon taken={modal.taken} onBack={() => setModal({ kind: 'pay', entries: modal.taken })}
+        onCancelSale={(reason) => (staff.can('VOID') ? guard(async () => { await abandon(reason, total, modal.taken); setModal(null); }) : setModal({ kind: 'approve', permission: 'VOID', abandon: { taken: modal.taken, reason } }))} /> : null}
       {modal?.kind === 'hold' ? <HoldSheet onCancel={() => setModal(null)} onHold={(called) => guard(async () => { await held.hold(called); setModal(null); })} /> : null}
       {modal?.kind === 'held' ? <HeldSheet busy={b.lines.length > 0} onCancel={() => setModal(null)} onTaken={(missing) => { setModal(null); setError(missing ? `${missing} ${t('heldMissing')}` : null); refresh(); }} /> : null}
       {modal?.kind === 'buyer' ? <BuyerSheet now={b.buyer} required={Boolean(modal.thenPay)} onCancel={() => setModal(null)} onSet={(buyer) => { basket.setBuyer(buyer); setModal(buyer && modal.thenPay ? { kind: 'pay' } : null); }} /> : null}
@@ -169,13 +184,18 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
       {modal?.kind === 'find' ? <Find key={modal.invoiceNo ?? 'typed'} first={modal.invoiceNo} onCancel={() => setModal(null)} onFound={(sale) => setModal({ kind: 'return', sale, approvedBy: modal.approvedBy })} /> : null}
       {modal?.kind === 'return' ? <Return sale={modal.sale} hasBasket={b.lines.length > 0} onCancel={() => setModal(null)}
         onRefund={(input) => guard(async () => { setModal({ kind: 'returned', done: await refund({ ...input, approvedBy: modal.approvedBy }) }); })}
-        onExchange={(input) => { const q = exchangeQuote(input.sale, input.picks); const full = { ...input, approvedBy: modal.approvedBy }; if (q.toPay > 0) setModal({ kind: 'pay', exchange: { input: full, due: q.toPay } }); else guard(async () => { setModal({ kind: 'returned', done: await exchange(full) }); }); }} /> : null}
+        onExchange={(input) => { const q = exchangeQuote(input.sale, input.picks); const full = { ...input, approvedBy: modal.approvedBy }; if (q.rest > 0) setModal({ kind: 'pay', exchange: { input: full, total: q.rest } }); else guard(async () => { setModal({ kind: 'returned', done: await exchange(full) }); }); }} /> : null}
       {modal?.kind === 'returned' ? <ReturnedView done={modal.done} onDone={() => { setModal(null); mirror().catch(() => {}); }} /> : null}
-      {modal?.kind === 'pay' && modal.exchange ? <Pay due={modal.exchange.due} old={false} onCancel={() => setModal(null)} onPay={(tendered) => guard(async () => { setModal({ kind: 'returned', done: await exchange(modal.exchange!.input, tendered) }); })} /> : null}
-      {modal?.kind === 'pay' && !modal.exchange ? <Pay due={due} old={link.pricesOld} onCancel={() => setModal(null)} onPay={(tendered) => guard(async () => {
-        try { setModal({ kind: 'paid', paid: await payCash(tendered) }); } catch (e) {
+      {modal?.kind === 'pay' && modal.exchange ? <Pay total={modal.exchange.total} old={false} onCancel={() => setModal(null)} onPay={(entries) => guard(async () => { setModal({ kind: 'returned', done: await exchange(modal.exchange!.input, entries) }); })} /> : null}
+      {modal?.kind === 'pay' && !modal.exchange ? <Pay total={total} initial={modal.entries} old={link.pricesOld}
+        onEntries={(entries) => savePending({ parked: basket.parked(), approvals: basket.approvals(), entries, total })}
+        onCancel={(taken) => { if (!taken.length) clearPending(); setModal(taken.length ? { kind: 'abandon', taken } : null); }} onPay={(entries) => guard(async () => {
+        try { setModal({ kind: 'paid', paid: await pay(entries) }); } catch (e) {
           // The backend said no while the customer is still here. Nothing was sold; say why.
-          setModal(null);
+          // What was already taken another way than cash is still taken: the box opens again with it.
+          const taken = entries.filter((x) => x.type !== 'cash');
+          savePending({ parked: basket.parked(), approvals: basket.approvals(), entries: taken, total });
+          setModal(taken.length ? { kind: 'pay', entries: taken } : null);
           if (!(e instanceof Refused)) throw e;
           if (e.error === 'SALE_PRICES_CHANGED') { await onStale(); basket.reprice(); throw new Error(t('pricesSynced')); }
           throw new Error(e.error in ERRORS ? errorMessage(e.error as ErrorKey, lang) : e.message);
@@ -197,9 +217,9 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
       {modal?.kind === 'paid' ? <PaidView paid={modal.paid} onAgain={() => guard(async () => { const r = await printSale(modal.paid.id); setModal({ kind: 'paid', paid: { ...modal.paid, printed: r.ok, why: r.why } }); })} onDone={() => { setModal(null); mirror().catch(() => {}); }} /> : null}
       {modal?.kind === 'approve' ? (
         <View style={s.veil}>
-          <PinEntry id="approve" title={t(modal.permission === 'OPEN_DRAWER' ? 'managerDrawer' : modal.permission === 'REFUND' ? 'managerRefund' : 'managerClose')} people={staff.whoHolds(modal.permission)}
-            check={(id, pin) => staff.approve(id, pin, modal.permission)} onCancel={() => setModal(null)}
-            onDone={(manager) => setModal(modal.permission === 'OPEN_DRAWER' ? { kind: 'drawer', approvedBy: manager.id } : modal.permission === 'REFUND' ? { kind: 'find', approvedBy: manager.id, invoiceNo: modal.invoiceNo } : { kind: 'close', approvedBy: manager.id })} />
+          <PinEntry id="approve" title={t(modal.permission === 'OPEN_DRAWER' ? 'managerDrawer' : modal.permission === 'REFUND' ? 'managerRefund' : modal.permission === 'VOID' ? 'managerVoid' : 'managerClose')} people={staff.whoHolds(modal.permission)}
+            check={(id, pin) => staff.approve(id, pin, modal.permission)} onCancel={() => setModal(modal.abandon ? { kind: 'abandon', taken: modal.abandon.taken } : null)}
+            onDone={(manager) => modal.permission === 'VOID' ? guard(async () => { await abandon(modal.abandon!.reason, total, modal.abandon!.taken, manager.id); setModal(null); }) : setModal(modal.permission === 'OPEN_DRAWER' ? { kind: 'drawer', approvedBy: manager.id } : modal.permission === 'REFUND' ? { kind: 'find', approvedBy: manager.id, invoiceNo: modal.invoiceNo } : { kind: 'close', approvedBy: manager.id })} />
         </View>
       ) : null}
       {modal?.kind === 'drawer' ? <Drawer onCancel={() => setModal(null)} onDo={(type, amount, reason) => guard(async () => { await moveCash(type, amount, reason, modal.approvedBy); setModal(null); })} /> : null}
@@ -212,50 +232,134 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
 
 // ---------- the pieces ----------
 
-function Pay({ due, old, onPay, onCancel }: { due: number; old: boolean; onPay: (tendered: number) => void; onCancel: () => void }) {
-  const { t } = useWords();
+// The payment box (POS-090, POS-100): what is due, what is paid, what is left; the shop's methods
+// in their order; one payment after another until nothing is left. What each payment must carry
+// and whether the keys make one is payment.ts; this arranges and asks.
+// `onEntries`: the parts taken so far changed (they are written down, in case the app dies).
+function Pay({ total, initial, old, onEntries, onPay, onCancel }: { total: number; initial?: PaymentEntry[]; old: boolean; onEntries?: (entries: PaymentEntry[]) => void; onPay: (entries: PaymentEntry[]) => void; onCancel: (taken: PaymentEntry[]) => void }) {
+  const { t, name } = useWords();
+  const ways = useMemo(() => methods(), []);
+  const [entries, setEntries] = useState<PaymentEntry[]>(initial ?? []);
+  const [way, setWay] = useState<Method | undefined>(() => ways.find((m) => m.type === 'cash' && !(initial ?? []).some((e) => e.type === 'cash')) ?? ways.find((m) => m.type !== 'cash') ?? ways[0]);
   const [text, setText] = useState('');
+  const [reference, setReference] = useState('');
+  const [approval, setApproval] = useState('');
+  const [last4, setLast4] = useState('');
   const [busy, setBusy] = useState(false);
-  const tendered = text ? parse(text, 2) : 0;
-  const enough = tendered >= due;
+  const [part, setPart] = useState(false); // not cash, and not all that is left: the keypad comes out for the amount
   const narrow = useNarrow();
+  const st = standing(total, entries);
+  const cash = way?.type === 'cash';
+  const typed = text ? parse(text, 2) : undefined;
+  const made = way && st.left > 0 ? entryFor(way, st.left, cash ? { tendered: typed } : { amount: typed, reference, approvalCode: approval, last4 }, entries) : null;
+  const entry = made && 'entry' in made ? made.entry : null;
+  const problem = made && 'problem' in made && (made.problem !== 'nothing') && (text !== '' || made.problem === 'cash_twice') ? made.problem : null;
+  const finishes = entry ? entry.amount === st.left : st.left === 0 && entries.length > 0;
+  const due = cash ? st.cashDue : st.left; // what this way of paying would have to bring
+  const change = entry?.type === 'cash' && finishes ? entry.tendered - st.cashDue : null;
+  const fresh = () => { setText(''); setReference(''); setApproval(''); setLast4(''); setPart(false); };
+  const update = (next: PaymentEntry[]) => { setEntries(next); onEntries?.(next); fresh(); };
+  const called = (e: PaymentEntry) => { const m = ways.find((w) => w.id === e.methodId); return m ? name(m.name, m.nameBn) : '?'; };
   // The notes a customer is likely to hand over: the exact amount, then the next round figures above it.
-  const quick = [...new Set([10000, 50000, 100000].map((note) => Math.ceil(due / note) * note))].filter((v) => v > due).slice(0, 3);
+  const quick = cash ? [...new Set([10000, 50000, 100000].map((note) => Math.ceil(due / note) * note))].filter((v) => v > due).slice(0, 3) : [];
   return (
-    <Sheet>
+    <Sheet footer={
+      <View style={s.rowButtons}>
+        <Button id="pay-cancel" quiet label={t('cancel')} disabled={busy} onPress={() => onCancel(entries)} />
+        {ways.length > 1 ? <Button id="pay-add" label={t(narrow ? 'addShort' : 'addPayment')} disabled={!entry || finishes || busy} onPress={() => { Keyboard.dismiss(); if (entry) update([...entries, entry]); }} /> : null}
+        <Button id="pay-confirm" big grow label={t('confirm')} disabled={!finishes || busy} onPress={() => { Keyboard.dismiss(); setBusy(true); onPay(entry ? [...entries, entry] : entries); }} />
+      </View>
+    }>
       {/* OFF-15: past the shop's limit, say so at every sale. It does not stop the sale. */}
       {old ? <Text style={[s.notice, s.bad]} testID="pay-old-prices">{t('pricesMayBeOld')}</Text> : null}
+      {ways.length > 1 ? (
+        <View style={s.rowButtons}>
+          {ways.map((m, i) => <Button key={m.id} id={`pay-method-${i}`} small quiet={way?.id !== m.id} label={name(m.name, m.nameBn)} onPress={() => { setWay(m); fresh(); }} />)}
+        </View>
+      ) : null}
+      {entries.length ? (
+        <View>
+          {/* A handheld has no room to spare here: every row that is left out keeps a key of the keypad in sight. */}
+          {narrow ? null : <Row label={t('total')} value={`৳ ${money(total)}`} id="pay-total" />}
+          {entries.map((e, i) => (
+            <View key={i} style={s.row}>
+              <Text style={[s.rowLabel, s.grow]} numberOfLines={1} testID={`pay-entry-${i}`}>{called(e)}{e.type === 'card_manual' ? ` · ${narrow ? e.last4 : detail(e)}` : e.type === 'record' && e.reference ? ` · ${e.reference}` : ''}</Text>
+              <Text style={s.rowValue}>{money(e.amount)}</Text>
+              <Round id={`pay-entry-${i}-remove`} label="×" quiet onPress={() => update(entries.filter((_, n) => n !== i))} />
+            </View>
+          ))}
+          {narrow && cash ? null : <Row label={t('leftToPay')} value={`৳ ${money(st.left)}`} id="pay-left" />}
+        </View>
+      ) : null}
       <Sides>
         <Side>
           {narrow ? (
             <>
-              <Row label={t('toPay')} value={`৳ ${money(due)}`} id="pay-due" />
-              <Row label={t('received')} value={`৳ ${text || '0'}`} id="pay-received" />
-              <Row label={t('change')} value={enough ? `৳ ${money(tendered - due)}` : '—'} id="pay-change" />
+              <Row label={cash ? t('toPay') : t('leftToPay')} value={`৳ ${money(due)}`} id="pay-due" />
+              {cash ? (
+                <View style={s.row}>
+                  <Text style={[s.rowLabel, s.grow]} testID="pay-received">{t('received')} ৳ {text || '0'}</Text>
+                  <Text style={s.rowValue} testID="pay-change">{t('change')} {change !== null ? `৳ ${money(change)}` : '—'}</Text>
+                </View>
+              ) : <Row label={t('amountWord')} value={`৳ ${text || money(st.left)}`} id="pay-received" />}
             </>
           ) : (
             <>
-              <Text style={s.label}>{t('toPay')}</Text>
+              <Text style={s.label}>{cash ? t('toPay') : t('leftToPay')}</Text>
               <Text style={s.huge} testID="pay-due">৳ {money(due)}</Text>
-              <Text style={s.label}>{t('received')}</Text>
-              <Text style={s.huge} testID="pay-received">৳ {text || '0'}</Text>
-              <Text style={s.label}>{t('change')}</Text>
-              <Text style={[s.huge, !enough && s.muted]} testID="pay-change">{enough ? `৳ ${money(tendered - due)}` : '—'}</Text>
+              <Text style={s.label}>{cash ? t('received') : t('amountWord')}</Text>
+              <Text style={s.huge} testID="pay-received">৳ {text || (cash ? '0' : money(st.left))}</Text>
+              {cash ? <Text style={s.label}>{t('change')}</Text> : null}
+              {cash ? <Text style={[s.huge, change === null && s.muted]} testID="pay-change">{change !== null ? `৳ ${money(change)}` : '—'}</Text> : null}
             </>
           )}
-          {text && !enough ? <Text style={[s.notice, s.bad]}>{t('notEnough')}</Text> : null}
+          {way?.type === 'record' ? <TextInput testID="pay-reference" style={s.search} value={reference} onChangeText={setReference} placeholder={t(way.requiresReference ? 'referenceNeeded' : 'reference')} placeholderTextColor="#8a93a0" maxLength={80} autoCapitalize="characters" autoCorrect={false} /> : null}
+          {way?.type === 'card_manual' ? (
+            <>
+              <TextInput testID="pay-approval" style={s.search} value={approval} onChangeText={(v) => setApproval(v.replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase())} placeholder={t('approvalCode')} placeholderTextColor="#8a93a0" autoCapitalize="characters" autoCorrect={false} />
+              <TextInput testID="pay-last4" style={s.search} value={last4} onChangeText={(v) => setLast4(v.replace(/\D/g, '').slice(0, 4))} placeholder={t('last4')} placeholderTextColor="#8a93a0" keyboardType="number-pad" maxLength={4} />
+            </>
+          ) : null}
+          {problem ? <Text style={[s.notice, s.bad]} testID="pay-problem">{t(PAY_PROBLEMS[problem])}</Text> : null}
+          {st.left < 0 ? <Text style={[s.notice, s.bad]} testID="pay-over">{t('pOver')}</Text> : null}
         </Side>
-        <View>
-          <View style={s.rowButtons}>
-            <Button id="pay-exact" small label={t('exact')} onPress={() => setText(money(due).replace(/,/g, ''))} />
-            {quick.map((v) => <Button key={v} id={`pay-quick-${v / 100}`} small label={money(v).replace(/\.00$/, '')} onPress={() => setText(String(v / 100))} />)}
+        {/* Cash is counted, so its keypad is always there. A card or a transfer is nearly always
+            for all that is left: its keypad comes out only when the cashier says "only part of it". */}
+        {cash || part ? (
+          <View>
+            {cash ? (
+              <View style={s.rowButtons}>
+                <Button id="pay-exact" small label={t('exact')} onPress={() => setText(money(due).replace(/,/g, ''))} />
+                {quick.map((v) => <Button key={v} id={`pay-quick-${v / 100}`} small label={money(v).replace(/\.00$/, '')} onPress={() => setText(String(v / 100))} />)}
+              </View>
+            ) : null}
+            <Keypad id="pay" value={text} onChange={setText} decimals={2} />
           </View>
-          <Keypad id="pay" value={text} onChange={setText} decimals={2} />
-        </View>
+        ) : (
+          <View style={s.rowButtons}><Button id="pay-part" small quiet label={t('partOfIt')} onPress={() => { Keyboard.dismiss(); setPart(true); }} /></View>
+        )}
       </Sides>
+    </Sheet>
+  );
+}
+const PAY_PROBLEMS: Record<Exclude<Problem, 'nothing'>, Word> = { too_much: 'pTooMuch', not_whole: 'pNotWhole', reference: 'pReference', approval: 'pApproval', last4: 'pLast4', cash_twice: 'pCashTwice' };
+
+// A sale being paid in parts is cancelled after money was taken (POS-127, AC-11): what was taken
+// is shown, to be handed back or reversed, and a reason is required.
+function Abandon({ taken, onBack, onCancelSale }: { taken: PaymentEntry[]; onBack: () => void; onCancelSale: (reason: string) => void }) {
+  const { t, name } = useWords();
+  const ways = useMemo(() => methods(), []);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <Sheet>
+      <Text style={s.barTitle}>{t('abandonTitle')}</Text>
+      <Text style={[s.notice, s.bad]}>{t('abandonTaken')}</Text>
+      {taken.map((e, i) => { const m = ways.find((w) => w.id === e.methodId); return <Row key={i} id={`abandon-${i}`} label={`${m ? name(m.name, m.nameBn) : '?'}${e.type !== 'cash' && detail(e) ? ` · ${detail(e)}` : ''}`} value={`৳ ${money(e.type === 'cash' ? e.tendered : e.amount)}`} />; })}
+      <TextInput testID="abandon-reason" style={s.search} value={reason} onChangeText={setReason} placeholder={t('abandonReason')} placeholderTextColor="#8a93a0" maxLength={200} />
       <View style={s.rowButtons}>
-        <Button id="pay-cancel" quiet label={t('cancel')} disabled={busy} onPress={onCancel} />
-        <Button id="pay-confirm" big grow label={t('confirm')} disabled={!enough || busy} onPress={() => { setBusy(true); onPay(tendered); }} />
+        <Button id="abandon-back" quiet label={t('backToPayment')} disabled={busy} onPress={onBack} />
+        <Button id="abandon-confirm" big grow label={t('cancelSale')} disabled={!reason.trim() || busy} onPress={() => { Keyboard.dismiss(); setBusy(true); onCancelSale(reason.trim()); }} />
       </View>
     </Sheet>
   );
@@ -266,8 +370,8 @@ function PaidView({ paid, onAgain, onDone }: { paid: Paid; onAgain: () => void; 
   return (
     <Sheet>
       <Text style={s.label}>{t('paid')} · {paid.invoiceNo}</Text>
-      <Text style={s.label}>{t('change')}</Text>
-      <Text style={s.giant} testID="paid-change">৳ {money(paid.change)}</Text>
+      <Text style={s.label}>{t(paid.cash ? 'change' : 'total')}</Text>
+      <Text style={s.giant} testID="paid-change">৳ {money(paid.cash ? paid.change : paid.total)}</Text>
       <Text style={[s.notice, paid.printed ? s.good : s.bad]} testID="paid-print">{paid.printed ? t('receiptPrinted') : `${t('receiptFailed')}${paid.why ? `: ${paid.why}` : ''}`}</Text>
       <View style={s.rowButtons}>
         <Button id="paid-again" quiet label={t('printAgain')} onPress={onAgain} />
@@ -502,11 +606,20 @@ function Return({ sale, hasBasket, onRefund, onExchange, onCancel }: { sale: Kno
   const quote = picks.length && hasBasket ? exchangeQuote(sale, picks) : null;
   const ready = picks.length > 0 && reason.trim().length > 0 && !busy;
   const input: ReturnInput = { sale, picks, stock, reason };
+  // The money can go back the way it came, when that way needs no provider (PAY-07): with the reference of the transfer or reversal.
+  const routes = useMemo(() => refundRoutes(sale), [sale]);
+  const [reference, setReference] = useState('');
   // A whole unit at a time, or whatever is left of a line sold by weight.
   const step = (l: KnownSale['lines'][number], by: number) => setPicked((p) => ({ ...p, [l.lineId]: Math.max(0, Math.min(left(l), (p[l.lineId] ?? 0) + by)) }));
   const nothing = sale.lines.every((l) => left(l) === 0);
   return (
-    <Sheet>
+    <Sheet footer={
+      <View style={s.rowButtons}>
+        <Button id="return-cancel" quiet label={t('cancel')} disabled={busy} onPress={onCancel} />
+        {hasBasket ? <Button id="return-exchange" label={t('exchangeFor')} disabled={!ready} onPress={() => { setBusy(true); onExchange(input); }} /> : null}
+        <Button id="return-refund" big grow label={t('refundCash')} disabled={!ready} onPress={() => { setBusy(true); onRefund(input); }} />
+      </View>
+    }>
       <Text style={s.barTitle} testID="return-title">{sale.invoiceNo} · {clock(sale.at)}</Text>
       {nothing ? <Text style={[s.notice, s.bad]} testID="return-nothing">{t('nothingLeft')}</Text> : null}
       {sale.lines.map((l, i) => (
@@ -530,12 +643,15 @@ function Return({ sale, hasBasket, onRefund, onExchange, onCancel }: { sale: Kno
       </View>
       <TextInput testID="return-reason" style={s.search} value={reason} onChangeText={setReason} placeholder={t('reasonNeeded')} placeholderTextColor="#8a93a0" maxLength={200} />
       <Row label={t('refundTotal')} value={`৳ ${money(cashDue(total))}`} id="return-total" />
-      {quote ? <Row label={quote.toPay ? t('customerPays') : t('giveBack')} value={`৳ ${money(quote.toPay || quote.cashBack)}`} id="return-exchange-difference" /> : null}
-      <View style={s.rowButtons}>
-        <Button id="return-cancel" quiet label={t('cancel')} disabled={busy} onPress={onCancel} />
-        {hasBasket ? <Button id="return-exchange" label={t('exchangeFor')} disabled={!ready} onPress={() => { setBusy(true); onExchange(input); }} /> : null}
-        <Button id="return-refund" big grow label={t('refundCash')} disabled={!ready} onPress={() => { setBusy(true); onRefund(input); }} />
-      </View>
+      {quote ? <Row label={quote.rest > 0 ? t('customerPays') : t('giveBack')} value={`৳ ${money(quote.rest > 0 ? quote.rest : quote.cashBack)}`} id="return-exchange-difference" /> : null}
+      {routes.length ? (
+        <>
+          <TextInput testID="return-reference" style={s.search} value={reference} onChangeText={setReference} placeholder={t('refundReference')} placeholderTextColor="#8a93a0" maxLength={80} autoCapitalize="characters" autoCorrect={false} />
+          <View style={s.rowButtons}>
+            {routes.map((r, i) => <Button key={r.methodId} id={`return-by-${i}`} small label={`${t('backBy')} ${name(r.name, r.nameBn)}`} disabled={!ready || !reference.trim()} onPress={() => { Keyboard.dismiss(); setBusy(true); onRefund({ ...input, payBy: { methodId: r.methodId, reference: reference.trim() } }); }} />)}
+          </View>
+        </>
+      ) : null}
     </Sheet>
   );
 }
@@ -547,6 +663,7 @@ function ReturnedView({ done, onDone }: { done: Returned; onDone: () => void }) 
       <Text style={s.label} testID="returned-number">{t('creditNote')} · {done.creditNoteNo}</Text>
       {done.newSale ? <Text style={s.label} testID="returned-invoice">{t('newInvoice')} · {done.newSale.invoiceNo}</Text> : null}
       {done.newSale && done.newSale.toPay > 0 ? (<><Text style={s.label}>{t('change')}</Text><Text style={s.giant} testID="returned-amount">৳ {money(done.newSale.change)}</Text></>)
+        : done.other ? (<><Text style={s.label}>{t('paidBackOther')}</Text><Text style={s.giant} testID="returned-amount">৳ {money(done.total)}</Text></>)
         : (<><Text style={s.label}>{t('giveBack')}</Text><Text style={s.giant} testID="returned-amount">৳ {money(done.cashBack)}</Text></>)}
       <Text style={[s.notice, done.printed ? s.good : s.bad]} testID="returned-print">{done.printed ? t('receiptPrinted') : `${t('receiptFailed')}${done.why ? `: ${done.why}` : ''}`}</Text>
       <Button id="returned-done" big label={t('done')} onPress={onDone} />
@@ -642,8 +759,18 @@ function Quantity({ decimals, now, onSet, onCancel, title }: { decimals: 0 | 3; 
   );
 }
 
-function Sheet({ children }: { children: React.ReactNode }) {
+// `footer`: buttons that must stay in sight however long the sheet is (the payment box on a
+// handheld is longer than the screen): they stand under the part that scrolls.
+function Sheet({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) {
   const narrow = useNarrow();
+  if (footer) return (
+    <View style={s.veil}>
+      <View style={s.sheetBox}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={s.sheetBody} contentContainerStyle={[s.sheet, s.sheetOverFoot, narrow && s.sheetNarrow]}>{children}</ScrollView>
+        <View style={[s.sheetFoot, narrow && s.sheetFootNarrow]}>{footer}</View>
+      </View>
+    </View>
+  );
   return <View style={s.veil}><ScrollView keyboardShouldPersistTaps="handled" style={s.sheetScroll} contentContainerStyle={[s.sheet, narrow && s.sheetNarrow]}>{children}</ScrollView></View>;
 }
 // Two parts of a sheet: side by side on a counter, one under the other on a handheld.
@@ -725,6 +852,11 @@ const s = StyleSheet.create({
   buttonTextQuiet: { color: '#1b2430' },
   veil: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(15, 20, 28, 0.45)', alignItems: 'center', justifyContent: 'center' },
   sheetScroll: { flexGrow: 0, maxHeight: '96%' },
+  sheetBox: { maxHeight: '96%', backgroundColor: '#ffffff', borderRadius: 16, overflow: 'hidden' },
+  sheetBody: { flexGrow: 0, flexShrink: 1 },
+  sheetOverFoot: { borderRadius: 0, paddingBottom: 8 },
+  sheetFoot: { paddingHorizontal: 24, paddingBottom: 16, borderTopWidth: 1, borderColor: '#e1e5ea' },
+  sheetFootNarrow: { paddingHorizontal: 16, paddingBottom: 10 },
   sheet: { backgroundColor: '#ffffff', borderRadius: 16, padding: 24, minWidth: 420 },
   sheetNarrow: { minWidth: 0, padding: 16 },
   sheetColumn: { flexDirection: 'column', alignItems: 'center' },

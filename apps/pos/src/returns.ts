@@ -7,7 +7,7 @@ import { openDrawer, print, printerInfo } from './hardware';
 import { receiptOptions } from './receipt';
 import * as sender from './sender';
 import { cashDue, cashier, printSale } from './till';
-import { makeCashSale, makeRefund, refundAmounts, type KnownLine, type KnownSale, type RefundPick } from './terminal';
+import { makeCashSale, makeRefund, refundAmounts, type KnownLine, type KnownSale, type PaymentEntry, type RefundPick } from './terminal';
 
 // Goods coming back: finding the sale, giving the money back, or swapping for something else.
 //
@@ -16,7 +16,7 @@ import { makeCashSale, makeRefund, refundAmounts, type KnownLine, type KnownSale
 // terminal holds it"). A sale made anywhere else is found at the backend, which needs a connection.
 const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r % 4) + 8).toString(16); });
 
-interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }> }
+interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }>; payments?: { methodId?: string; amount: number }[] }
 interface RefundBody { saleId: string; lines: { lineId: string; quantity: number }[] }
 
 // The sales this terminal holds, newest first: for picking one without its receipt.
@@ -34,7 +34,7 @@ function returnedHere(saleId: string) {
   return back;
 }
 
-type AtBackend = { id: string; invoiceNo: string; soldAt: string; pricesIncludeVat: boolean; total: number; lines: (Omit<KnownLine, 'lineId' | 'returned'> & { lineId: string; returned: number })[] };
+type AtBackend = { id: string; invoiceNo: string; soldAt: string; pricesIncludeVat: boolean; total: number; payments?: { methodId: string | null; method: string; methodName: string; amount: number }[]; lines: (Omit<KnownLine, 'lineId' | 'returned'> & { lineId: string; returned: number })[] };
 
 // Find a sale by its invoice number (typed, or scanned from the code on the receipt).
 export async function findSale(invoiceNo: string): Promise<KnownSale | null> {
@@ -46,8 +46,10 @@ export async function findSale(invoiceNo: string): Promise<KnownSale | null> {
     const sale = JSON.parse(mine.body) as SaleBody;
     const here = returnedHere(mine.id);
     const units = new Map(rows<{ id: string; unit: string }>(`select v.id, u.symbol as unit from variants v join products p on p.id = v.product_id join units u on u.id = p.unit_id where v.id in (${sale.result.lines.map(() => '?').join(', ')})`, sale.result.lines.map((l) => l.variantId ?? '')).map((u) => [u.id, u.unit]));
+    const known = new Map(rows<{ id: string; type: string; name: string; nameBn: string | null }>('select id, type, name, name_bn as nameBn from payment_methods').map((m) => [m.id, m]));
     return {
       id: mine.id, invoiceNo: sale.invoiceNo, at: sale.cart.at, pricesIncludeVat: sale.result.pricesIncludeVat, total: sale.result.totals.total, local: true,
+      payments: (sale.payments ?? []).flatMap((p) => { const m = p.methodId ? known.get(p.methodId) : undefined; return m ? [{ methodId: m.id, type: m.type, name: m.name, nameBn: m.nameBn, amount: p.amount }] : []; }),
       lines: sale.result.lines.map((l) => ({
         lineId: l.id, name: sale.names?.[l.id]?.name ?? '?', nameBn: sale.names?.[l.id]?.nameBn, unit: l.variantId ? units.get(l.variantId) : null,
         quantity: l.quantity, gross: l.gross, promotionDiscount: l.promotionDiscount, manualDiscount: l.manualDiscount, orderDiscount: l.orderDiscount, amount: l.amount, base: l.base, sd: l.sd, vat: l.vat, total: l.total,
@@ -60,23 +62,30 @@ export async function findSale(invoiceNo: string): Promise<KnownSale | null> {
   const here = returnedHere(theirs.id);
   return {
     id: theirs.id, invoiceNo: theirs.invoiceNo, at: theirs.soldAt, pricesIncludeVat: theirs.pricesIncludeVat, total: theirs.total, local: false,
+    payments: (theirs.payments ?? []).flatMap((p) => (p.methodId ? [{ methodId: p.methodId, type: p.method, name: p.methodName, amount: p.amount }] : [])),
     lines: theirs.lines.map((l) => ({ ...l, returned: Math.max(l.returned, here.get(l.lineId) ?? 0) })),
   };
 }
 
-export interface Returned { id: string; creditNoteNo: string; total: number; cashBack: number; printed: boolean; why?: string; newSale?: { id: string; invoiceNo: string; total: number; toPay: number; change: number } }
-export interface ReturnInput { sale: KnownSale; picks: RefundPick[]; stock: 'restock' | 'write_off'; reason: string; approvedBy?: string }
+// `other`: paid back another way than from the drawer.
+export interface Returned { id: string; creditNoteNo: string; total: number; cashBack: number; other?: boolean; printed: boolean; why?: string; newSale?: { id: string; invoiceNo: string; total: number; toPay: number; change: number } }
+// `payBy`: the money goes back another way than from the drawer (PAY-07): a transfer, a reversal on the bank's terminal.
+export interface ReturnInput { sale: KnownSale; picks: RefundPick[]; stock: 'restock' | 'write_off'; reason: string; approvedBy?: string; payBy?: { methodId: string; reference: string } }
+// The ways a sale's money can go back other than cash: the methods it was paid with that need no provider.
+export const refundRoutes = (sale: KnownSale) => [...new Map(sale.payments.filter((p) => p.type === 'record' || p.type === 'card_manual').map((p) => [p.methodId, p])).values()];
 
 // The credit note of a stored refund, laid out for this device's paper.
 export async function creditNoteOf(id: string, reprint = false) {
   const d = one<{ body: string; number: string }>("select body, number from documents where id = ? and kind = 'refund'", [id])!;
-  const r = JSON.parse(d.body) as { invoiceNo: string; refundedAt: string; reason: string; kind: string; lines: { lineId: string; quantity: number; amounts: { total: number } }[]; totals: { base: number; sd: number; vat: number; total: number }; payments: { methodId?: string; exchangeSaleId?: string; amount: number; rounding?: number }[]; names: Record<string, { name: string; nameBn: string | null; unit: string | null }> };
+  const r = JSON.parse(d.body) as { invoiceNo: string; refundedAt: string; reason: string; kind: string; lines: { lineId: string; quantity: number; amounts: { total: number } }[]; totals: { base: number; sd: number; vat: number; total: number }; payments: { methodId?: string; exchangeSaleId?: string; amount: number; rounding?: number; reference?: string }[]; names: Record<string, { name: string; nameBn: string | null; unit: string | null }> };
   const paid = r.payments.find((p) => p.methodId);
+  const cashId = one<{ id: string }>("select id from payment_methods where type = 'cash'")?.id;
+  const by = paid && paid.methodId !== cashId ? one<{ name: string; nameBn: string | null }>('select name, name_bn as nameBn from payment_methods where id = ?', [paid.methodId!]) : undefined;
   const paper = (await printerInfo()).paper ?? 80;
   return creditNoteReceipt({
     shop: JSON.parse(meta('shop') ?? '{}'), creditNoteNo: d.number, invoiceNo: r.invoiceNo, at: r.refundedAt, cashier: cashier(), reason: r.reason, exchange: r.kind === 'exchange',
     lines: r.lines.map((l) => ({ ...r.names[l.lineId]!, quantity: l.quantity, total: l.amounts.total })), totals: r.totals,
-    credit: r.payments.find((p) => p.exchangeSaleId)?.amount ?? 0, cash: paid?.amount ?? 0, rounding: paid?.rounding ?? 0, reprint,
+    credit: r.payments.find((p) => p.exchangeSaleId)?.amount ?? 0, cash: paid?.amount ?? 0, rounding: paid?.rounding ?? 0, method: by ? { ...by, reference: paid?.reference } : null, reprint,
   }, receiptOptions(paper));
 }
 const printCreditNote = async (id: string) => print(await creditNoteOf(id));
@@ -87,7 +96,7 @@ export async function refund(input: ReturnInput): Promise<Returned> {
   if (made.cashBack > 0) await openDrawer();
   const printed = await printCreditNote(made.id);
   sender.kick();
-  return { id: made.id, creditNoteNo: made.creditNoteNo, total: made.total, cashBack: made.cashBack, printed: printed.ok, why: printed.why };
+  return { id: made.id, creditNoteNo: made.creditNoteNo, total: made.total, cashBack: made.cashBack, other: Boolean(input.payBy), printed: printed.ok, why: printed.why };
 }
 
 // What an exchange would come to, before anyone commits to it: what comes back against what is
@@ -96,14 +105,15 @@ export function exchangeQuote(sale: KnownSale, picks: RefundPick[]) {
   const back = refundAmounts(sale, picks).totals.total;
   const out = basket.get().result?.totals.total ?? 0;
   const credit = Math.min(back, out);
-  return { back, out, credit, toPay: cashDue(out - credit), cashBack: cashDue(back - credit) }; // one of the last two is 0
+  // `rest`: what the new sale still needs after the credit, to the poisha: the payment box settles it.
+  return { back, out, credit, rest: out - credit, toPay: cashDue(out - credit), cashBack: cashDue(back - credit) }; // one of the last two is 0
 }
 
 // An exchange: a credit note for what comes back and a new invoice for what goes out, joined by
 // a credit; only the difference changes hands (POS-130, TAX-12). There is no third document.
 // The credit note is made first, made out to the id the new sale will have; the queue sends
 // them in that order, which is the order the backend needs.
-export async function exchange(input: ReturnInput, tendered?: number): Promise<Returned> {
+export async function exchange(input: ReturnInput, payments?: PaymentEntry[]): Promise<Returned> {
   const quote = exchangeQuote(input.sale, input.picks);
   if (!basket.get().lines.length) throw new Error('nothing in the basket to exchange for');
   if (basket.needs().length) throw new Error('the basket needs a manager first');
@@ -111,9 +121,9 @@ export async function exchange(input: ReturnInput, tendered?: number): Promise<R
   const b = basket.get();
   const made = await makeRefund({ ...input, exchange: { saleId, credit: quote.credit } });
   if (basket.buyerRequired(b)) throw new Error('this invoice needs the buyer\'s name and BIN');
-  const sale = await makeCashSale(basket.cart(b), { buyer: b.buyer, id: saleId, exchange: { refundId: made.id, amount: quote.credit }, tendered: quote.toPay ? tendered : undefined, approvals: basket.approvals(b), names: basket.names(b) });
+  const sale = await makeCashSale(basket.cart(b), { buyer: b.buyer, id: saleId, exchange: { refundId: made.id, amount: quote.credit }, ...(quote.rest ? { payments } : {}), approvals: basket.approvals(b), names: basket.names(b) });
   basket.clear();
-  if (made.cashBack > 0 || sale.due > 0) await openDrawer();
+  if (made.cashBack > 0 || sale.cash) await openDrawer();
   const printed = await printCreditNote(made.id);
   await printSale(sale.id, 3);
   sender.kick();

@@ -105,7 +105,8 @@ export interface SaleReceiptData {
   lines: { name: string; nameBn?: string | null; quantity: number; unit?: string | null; price: number; per: number; gross: number; discount: number; total: number }[];
   totals: { gross: number; discount: number; base: number; sd: number; vat: number; total: number };
   byVat: { rate: number; exempt: boolean; base: number; vat: number }[];
-  payments: { name: string; nameBn?: string | null; amount: number; rounding?: number; tendered?: number; change?: number }[];
+  // `detail`: what identifies a payment that is not cash: a transfer's reference, a card's last four digits and approval code.
+  payments: { name: string; nameBn?: string | null; amount: number; rounding?: number; tendered?: number; change?: number; detail?: string | null }[];
   reprint?: boolean;
   qr?: string | null; // what the code at the foot holds: the invoice number, or a link to the receipt page
   footer?: string | null;
@@ -171,6 +172,7 @@ export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
   // How it was paid. Cash rounding belongs to the cash payment, not to the invoice (chapter 6).
   for (const p of d.payments) {
     b.push(pair(named(p.name, p.nameBn).replace('\n', ' / '), money(p.amount)));
+    if (p.detail) b.push({ t: 'text', text: `  ${p.detail}`, size: 's' });
     if (p.rounding) b.push(pair(`  ${w('rounding')}`, `${p.rounding > 0 ? '+' : '-'}${money(Math.abs(p.rounding))}`, false, 's'));
     if (p.tendered !== undefined && p.tendered !== p.amount + (p.rounding ?? 0)) { b.push(pair(`  ${w('received')}`, money(p.tendered))); b.push(pair(`  ${w('change')}`, money(p.change ?? 0))); }
   }
@@ -195,6 +197,8 @@ export interface CreditNoteData {
   credit: number; // taken up by the new sale of an exchange, not paid out
   cash: number; // paid out in cash, before rounding
   rounding: number;
+  // Paid back another way than from the drawer (chapter 22): the method, and the reference of the transfer or reversal.
+  method?: { name: string; nameBn?: string | null; reference?: string | null } | null;
   reprint?: boolean;
 }
 
@@ -213,6 +217,7 @@ const CN_WORDS = {
   total: ['Total returned', 'মোট ফেরত'],
   credit: ['Used for the exchange', 'বদলে ব্যবহৃত'],
   cash: ['Paid back in cash', 'নগদে ফেরত'],
+  paidBack: ['Paid back', 'ফেরত দেওয়া হয়েছে'],
   rounding: ['Rounding', 'রাউন্ডিং'],
   reprint: ['REPRINT', 'পুনর্মুদ্রণ'],
   signature: ['Customer signature', 'ক্রেতার স্বাক্ষর'],
@@ -252,7 +257,11 @@ export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt
   b.push(pair(w('total'), money(d.totals.total), true, 'l'));
   b.push({ t: 'rule' });
   if (d.credit) b.push(pair(w('credit'), money(d.credit)));
-  if (d.cash) {
+  if (d.cash && d.method) {
+    // The method on a line of its own: its two names beside the amount do not fit 58 mm.
+    b.push(pair(w('paidBack'), money(d.cash), true));
+    b.push({ t: 'text', text: `  ${named(d.method.name, d.method.nameBn).replace('\n', ' / ')}${d.method.reference ? ` · ${d.method.reference}` : ''}`, size: 's' });
+  } else if (d.cash) {
     b.push(pair(w('cash'), money(d.cash + d.rounding), true));
     if (d.rounding) b.push(pair(`  ${w('rounding')}`, `${d.rounding > 0 ? '+' : '-'}${money(Math.abs(d.rounding))}`, false, 's'));
   }
@@ -279,6 +288,9 @@ export interface ShiftReceiptData {
   drawerOpenedByHand: number | null;
   expected: number | null;
   counted: number;
+  // What was taken other than cash, per method (chapter 22). Not in the drawer: listed so the
+  // slips and transfers of the shift can be counted against it.
+  others?: { name: string; nameBn?: string | null; payments: number; amount: number }[];
 }
 
 const SHIFT_WORDS = {
@@ -299,6 +311,7 @@ const SHIFT_WORDS = {
   over: ['Over', 'বেশি'],
   short: ['Short', 'কম'],
   exact: ['No difference', 'কোনো পার্থক্য নেই'],
+  others: ['Not in the drawer', 'ড্রয়ারের বাইরে'],
   signature: ['Signature', 'স্বাক্ষর'],
 } as const;
 
@@ -329,6 +342,11 @@ export function shiftReceipt(d: ShiftReceiptData, o: ReceiptOptions): Receipt {
   if (d.expected !== null) {
     const diff = d.counted - d.expected;
     b.push(diff === 0 ? { t: 'text', text: w('exact'), bold: true } : pair(w(diff > 0 ? 'over' : 'short'), money(Math.abs(diff)), true, 'l'));
+  }
+  if (d.others?.length) {
+    b.push({ t: 'rule' });
+    b.push({ t: 'text', text: w('others'), bold: true });
+    for (const m of d.others) b.push(pair(`${o.language === 'en' || !m.nameBn ? m.name : o.language === 'bn' ? m.nameBn : `${m.nameBn} / ${m.name}`} x ${digits(String(m.payments), o)}`, money(m.amount)));
   }
   b.push({ t: 'rule' });
   b.push({ t: 'feed', lines: 2 });

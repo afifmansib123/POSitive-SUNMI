@@ -2,6 +2,7 @@ import { saleReceipt, type Receipt, type ReceiptOptions, type SaleReceiptData } 
 import type { Cart, PricingResult } from '@positive/pricing';
 import { meta, one, rows } from './db';
 import { printerInfo } from './hardware';
+import { detail } from './payment';
 
 // From a sale stored on this terminal to its receipt.
 //
@@ -17,7 +18,7 @@ export const receiptOptions = (paper: 58 | 80): ReceiptOptions => ({
   grouping: setting('format.grouping', 'lakh'),
 });
 
-interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }>; payments: { methodId: string; amount: number; rounding?: number; tendered?: number; change?: number }[]; buyer?: { name: string; bin: string } }
+interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }>; payments: { methodId?: string; exchangeRefundId?: string; amount: number; rounding?: number; tendered?: number; change?: number; reference?: string; approvalCode?: string; last4?: string }[]; buyer?: { name: string; bin: string } }
 
 export function saleData(documentId: string, reprint = false): SaleReceiptData {
   const doc = one<{ body: string }>("select body from documents where id = ? and kind = 'sale'", [documentId]);
@@ -47,7 +48,9 @@ export function saleData(documentId: string, reprint = false): SaleReceiptData {
     }),
     totals: { gross: t.gross, discount: t.promotionDiscount + t.manualDiscount + t.orderDiscount, base: t.base, sd: t.sd, vat: t.vat, total: t.total },
     byVat: t.byVat.map((v) => ({ rate: v.vatRate, exempt: v.exempt, base: v.base, vat: v.vat })),
-    payments: sale.payments.map((p) => ({ name: methods.get(p.methodId)?.name ?? 'Payment', nameBn: methods.get(p.methodId)?.nameBn, amount: p.amount, rounding: p.rounding, tendered: p.tendered, change: p.change })),
+    payments: sale.payments.map((p) => p.methodId
+      ? { name: methods.get(p.methodId)?.name ?? 'Payment', nameBn: methods.get(p.methodId)?.nameBn, amount: p.amount, rounding: p.rounding, tendered: p.tendered, change: p.change, detail: detail(p) }
+      : { name: 'Exchange credit', nameBn: 'বদলের ক্রেডিট', amount: p.amount }),
     reprint,
     qr: sale.invoiceNo,
   };

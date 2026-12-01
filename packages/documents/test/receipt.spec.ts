@@ -164,3 +164,30 @@ describe('the shift report with refunds', () => {
     expect(words(shiftReceipt(shift, options({ language: 'en' })).blocks)).not.toContain('Cash refunds');
   });
 });
+
+describe('payments that are not cash (chapter 22)', () => {
+  it('prints what identifies each payment under its name', () => {
+    const r = saleReceipt({ ...sale, payments: [{ name: 'City Bank card', amount: 100000, detail: '**** 4821 · A1B2C3' }, { name: 'Cash', nameBn: 'নগদ', amount: 51037, rounding: -37, tendered: 60000, change: 9000 }] }, options({ language: 'en' }));
+    const text = words(r.blocks);
+    expect(text).toContain('City Bank card | 1,000.00');
+    expect(text).toContain('**** 4821 · A1B2C3');
+    expect(text).toContain('Cash | 510.37');
+    expect(text).toContain('Change | 90.00');
+  });
+
+  it('a credit note paid back another way names the method and its reference, and no cash', () => {
+    const r = creditNoteReceipt({ ...note, exchange: false, credit: 0, cash: 12000, rounding: 0, method: { name: 'Bank transfer', reference: 'TRX-99812' } }, options({ language: 'en' }));
+    const text = words(r.blocks);
+    expect(text).toContain('Paid back | 120.00');
+    expect(text).toContain('Bank transfer · TRX-99812');
+    expect(text).not.toContain('Paid back in cash');
+  });
+
+  it('the shift report lists what is not in the drawer, per method', () => {
+    const r = shiftReceipt({ ...shift, others: [{ name: 'City Bank card', payments: 2, amount: 150000 }, { name: 'Bank transfer', nameBn: 'ব্যাংক ট্রান্সফার', payments: 1, amount: 12000 }] }, options({ language: 'en' }));
+    const text = words(r.blocks);
+    expect(text).toContain('Not in the drawer');
+    expect(text).toContain('City Bank card x 2 | 1,500.00');
+    expect(text).toContain('Bank transfer x 1 | 120.00');
+  });
+});

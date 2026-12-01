@@ -69,14 +69,18 @@ export function expectedCash(shiftId = meta('shiftId')) {
   const float = (JSON.parse(opened.body) as { openingFloat: number }).openingFloat;
   const cashIds = new Set(rows<{ id: string }>("select id from payment_methods where type = 'cash'").map((m) => m.id));
   let cashSales = 0, sales = 0, cashIn = 0, cashOut = 0, opens = 0, cashRefunds = 0, refunds = 0;
+  // What was taken any other way, per method: not in the drawer, but the shift's slips and transfers are counted against it.
+  const other = new Map<string, { payments: number; amount: number }>();
   for (const d of rows<{ kind: string; body: string; path: string }>("select kind, body, path from documents where kind in ('sale', 'cash_movement', 'refund') order by seq")) {
     const body = JSON.parse(d.body);
-    if (d.kind === 'sale' && body.shiftId === shiftId) { sales++; for (const p of body.payments as { methodId: string; amount: number; rounding?: number }[]) if (cashIds.has(p.methodId)) cashSales += p.amount + (p.rounding ?? 0); }
+    if (d.kind === 'sale' && body.shiftId === shiftId) { sales++; for (const p of body.payments as { methodId?: string; amount: number; rounding?: number }[]) { if (!p.methodId) continue; if (cashIds.has(p.methodId)) cashSales += p.amount + (p.rounding ?? 0); else { const m = other.get(p.methodId) ?? { payments: 0, amount: 0 }; other.set(p.methodId, { payments: m.payments + 1, amount: m.amount + p.amount }); } } }
     // A refund belongs to the shift it was made in, whichever shift its sale was in.
     if (d.kind === 'refund' && body.shiftId === shiftId) { refunds++; for (const p of body.payments as { methodId?: string; amount: number; rounding?: number }[]) if (p.methodId && cashIds.has(p.methodId)) cashRefunds += p.amount + (p.rounding ?? 0); }
     if (d.kind === 'cash_movement' && d.path.startsWith(`/shifts/${shiftId}/`)) { if (body.type === 'in') cashIn += body.amount; else if (body.type === 'out') cashOut += body.amount; else opens++; }
   }
-  return { float, sales, cashSales, refunds, cashRefunds, cashIn, cashOut, drawerOpenedByHand: opens, expected: float + cashSales - cashRefunds + cashIn - cashOut };
+  const names = new Map(rows<{ id: string; name: string; nameBn: string | null }>('select id, name, name_bn as nameBn from payment_methods').map((m) => [m.id, m]));
+  const others = [...other].map(([id, m]) => ({ name: names.get(id)?.name ?? 'Payment', nameBn: names.get(id)?.nameBn ?? null, ...m }));
+  return { float, sales, cashSales, refunds, cashRefunds, cashIn, cashOut, drawerOpenedByHand: opens, expected: float + cashSales - cashRefunds + cashIn - cashOut, others };
 }
 
 // What the backend said no to while the customer was still at the till. Nothing was stored and
@@ -85,8 +89,20 @@ export class Refused extends Error {
   constructor(readonly error: string, message: string) { super(message); }
 }
 
+// One payment of a sale, as the payment box hands it over (chapter 22). `amount` is what it
+// settles of the sale's total; for cash, `tendered` is what the customer handed over.
+//   cash          rounded to the shop's smallest coin; the only one that gives change
+//   record        the cashier writes down that it happened: a transfer, the shop's printed QR
+//   card_manual   keyed on the bank's own terminal; the slip's approval code and last four digits
+export type PaymentEntry =
+  | { type: 'cash'; methodId: string; amount: number; tendered: number }
+  | { type: 'record'; methodId: string; amount: number; reference?: string }
+  | { type: 'card_manual'; methodId: string; amount: number; approvalCode: string; last4: string };
+
 export interface SaleExtras {
   tendered?: number; // what the customer handed over; left out, the next whole hundred taka
+  // How it is paid. Left out: all of it in cash, with `tendered`.
+  payments?: PaymentEntry[];
   approvals?: { permission: string; approvedBy: string }[]; // a manager's go-ahead, checked on this terminal
   names?: Record<string, { name: string; nameBn?: string | null }>; // what each line is called on the receipt
   buyer?: { name: string; bin: string }; // on the invoice: on request, and required above the threshold (TAX-04)
@@ -123,11 +139,23 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
   const unit = JSON.parse(one<{ value: string }>("select value from settings where key = 'payment.cash_rounding_unit'")!.value) as number;
   const credit = extras.exchange?.amount ?? 0; // paid by what was brought back
   if (credit > total) throw new Error('the exchange credit is more than the sale');
-  const inCash = total - credit;
-  const rounding = cashRounding(inCash, unit);
-  const due = inCash + rounding; // what the drawer must receive
-  const given = extras.tendered ?? Math.ceil(due / 10000) * 10000;
-  if (!Number.isSafeInteger(given) || given < due) throw new Error(`received ${given} is less than the ${due} to pay`);
+  const rest = total - credit; // what the payments must add up to, exactly
+  const wholeDue = rest + cashRounding(rest, unit);
+  const entries: PaymentEntry[] = extras.payments ?? (rest ? [{ type: 'cash', methodId: cash, amount: rest, tendered: extras.tendered ?? Math.ceil(wholeDue / 10000) * 10000 }] : []);
+  if (entries.reduce((a, e) => a + e.amount, 0) !== rest) throw new Error('the payments do not add up to the amount to pay');
+  if (entries.some((e) => e.amount <= 0)) throw new Error('a payment of nothing');
+  if (entries.filter((e) => e.type === 'cash').length > 1) throw new Error('cash is taken once per sale');
+  // Only the cash part is rounded, and only cash gives change (chapter 6).
+  let rounding = 0, due = 0, given = 0;
+  const paid = entries.map((e) => {
+    if (e.type === 'record') return { methodId: e.methodId, amount: e.amount, ...(e.reference ? { reference: e.reference } : {}) };
+    if (e.type === 'card_manual') return { methodId: e.methodId, amount: e.amount, approvalCode: e.approvalCode, last4: e.last4 };
+    rounding = cashRounding(e.amount, unit);
+    due = e.amount + rounding; // what the drawer must receive
+    given = e.tendered;
+    if (!Number.isSafeInteger(given) || given < due) throw new Error(`received ${given} is less than the ${due} to pay`);
+    return { methodId: e.methodId, amount: e.amount, rounding, tendered: given, change: given - due };
+  });
 
   // 3. Take the next invoice number. The counter is raised in the SAME transaction that stores
   //    the sale: a number is used exactly when a sale exists for it. Killed before: neither
@@ -141,7 +169,7 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
     shiftId: need('shiftId'), employeeId: need('employeeId'), offline, invoiceNo, priceRev: Number(need('rev')), cart, result,
     payments: [
       ...(credit ? [{ exchangeRefundId: extras.exchange!.refundId, amount: credit }] : []),
-      ...(inCash ? [{ methodId: cash, amount: inCash, rounding, tendered: given, change: given - due }] : []),
+      ...paid,
     ],
     ...(extras.approvals?.length ? { approvals: extras.approvals } : {}),
     ...(extras.names ? { names: extras.names } : {}),
@@ -161,7 +189,7 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
     }
   }
   if (asked !== 'stored') await store('sale', id, `/sales/${id}`, body(true), invoiceNo, [counter]);
-  return { id, invoiceNo, total, rounding, due, tendered: given, change: given - due, asked };
+  return { id, invoiceNo, total, rounding, due, tendered: given, change: given - due, asked, cash: due > 0 || given > 0 };
 }
 
 // ---------- a parked sale ----------
@@ -185,11 +213,26 @@ export async function heldGone(id: string, tell: boolean) {
   else await db.executeBatch([gone]);
 }
 
+// ---------- a payment given up ----------
+// A sale was being paid in parts, money had been taken, and it was cancelled (chapter 22). No
+// number was issued and nothing was sold; what is recorded is what the cashier took and says
+// went back, why, and who allowed it. The backend keeps it in its audit log.
+export async function abandonPayment(reason: string, total: number, taken: PaymentEntry[], approvedBy?: string) {
+  const id = uuid();
+  await store('abandon', id, `/sales/abandoned/${id}`, {
+    employeeId: need('employeeId'), offline: true, at: new Date().toISOString(), reason: reason.trim(), total,
+    payments: taken.map((e) => ({ methodId: e.methodId, amount: e.amount, ...(e.type === 'record' && e.reference ? { reference: e.reference } : {}), ...(e.type === 'card_manual' ? { approvalCode: e.approvalCode, last4: e.last4 } : {}) })),
+    ...(approvedBy ? { approvals: [{ permission: 'VOID', approvedBy }] } : {}),
+  }, null);
+  return id;
+}
+
 // ---------- a refund ----------
 // What the terminal knows of a sale it is taking goods back for: its own stored sale, or one the
 // backend sent. Each line carries what the sale RECORDED and how much of it has come back already.
 export interface KnownLine extends RecordedLine { lineId: string; name: string; nameBn?: string | null; unit?: string | null; returned: number }
-export interface KnownSale { id: string; invoiceNo: string; at: string; pricesIncludeVat: boolean; total: number; lines: KnownLine[]; local: boolean }
+// `payments`: how it was paid, so the money can go back the same way (an exchange credit is not listed).
+export interface KnownSale { id: string; invoiceNo: string; at: string; pricesIncludeVat: boolean; total: number; lines: KnownLine[]; local: boolean; payments: { methodId: string; type: string; name: string; nameBn?: string | null; amount: number }[] }
 export interface RefundPick { lineId: string; quantity: number }
 export interface RefundInput {
   sale: KnownSale;
@@ -197,6 +240,8 @@ export interface RefundInput {
   stock: 'restock' | 'write_off'; // back on the shelf, or not fit to sell
   reason: string;
   approvedBy?: string; // the manager who allowed it, when the person at the till may not refund
+  // Paid back another way than from the drawer: the method, and the reference of the transfer or reversal.
+  payBy?: { methodId: string; reference: string };
   // An exchange: this much of the refund is not paid out but is a credit towards that new sale.
   exchange?: { saleId: string; credit: number };
 }
@@ -237,13 +282,13 @@ export async function makeRefund(input: RefundInput) {
     totals: { amount: totals.amount, base: totals.base, sd: totals.sd, vat: totals.vat, total: totals.total },
     payments: [
       ...(credit ? [{ exchangeSaleId: input.exchange!.saleId, amount: credit }] : []),
-      ...(inCash ? [{ methodId: cash, amount: inCash, rounding }] : []),
+      ...(inCash && input.payBy ? [{ methodId: input.payBy.methodId, amount: inCash, rounding: 0, reference: input.payBy.reference }] : inCash ? [{ methodId: cash, amount: inCash, rounding }] : []),
     ],
     ...(input.approvedBy ? { approvals: [{ permission: 'REFUND', approvedBy: input.approvedBy }] } : {}),
     // For this terminal's own use (the printed credit note); the backend does not read them.
     invoiceNo: input.sale.invoiceNo, names: Object.fromEntries(lines.map((l) => [l.lineId, { name: l.name, nameBn: l.nameBn ?? null, unit: l.unit ?? null }])),
   }, creditNoteNo, [["insert or replace into counters (kind, fiscal_year, value) values ('credit_note', ?, ?)", [fy, serial]]]);
-  return { id, creditNoteNo, total: totals.total, credit, cashBack: inCash + rounding, rounding };
+  return { id, creditNoteNo, total: totals.total, credit, cashBack: input.payBy ? 0 : inCash + rounding, rounding, paidBack: inCash };
 }
 
 // The receipt. Printing comes in chapter 13; what matters already is the ORDER: the sale is

@@ -51,6 +51,22 @@ export const voidDto = z.object({
 });
 export type VoidDto = z.infer<typeof voidDto>;
 
+// A payment that was started and given up (chapter 22): part of the money had been taken when
+// the sale was cancelled. No invoice number was issued, so this is not a void; it is the record
+// of what the cashier says was handed back, for whoever reconciles the day.
+export const abandonedDto = z.object({
+  ...who,
+  at: z.iso.datetime({ offset: true }),
+  reason: z.string().trim().min(1).max(200),
+  total: money, // what the sale would have come to
+  payments: z.array(z.object({
+    methodId: z.uuid(), amount: money.min(1),
+    reference: z.string().trim().min(1).max(80).optional(), approvalCode: z.string().regex(/^[A-Za-z0-9]{1,12}$/).optional(), last4: z.string().regex(/^\d{4}$/).optional(),
+  })).min(1).max(10),
+  approvals,
+});
+export type AbandonedDto = z.infer<typeof abandonedDto>;
+
 export const listRefundsDto = z.object({
   saleId: z.uuid().optional(),
   shiftId: z.uuid().optional(),
