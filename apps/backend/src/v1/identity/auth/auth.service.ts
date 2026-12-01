@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { eq, or } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import { AppError } from '../../../common/app-error.js';
 import type { RequestContext } from '../../../common/request-context.js';
 import { type Db, InjectDb } from '../../../db/db.module.js';
@@ -46,7 +46,11 @@ export class AuthService {
       .select({ id: shops.id, code: shops.code, name: shops.name, isOwner: accountShops.isOwner })
       .from(accountShops)
       .innerJoin(shops, eq(shops.id, accountShops.shopId))
-      .where(eq(accountShops.accountId, accountId));
+      // an owner's shops, and the shops where this account is an employee who is enabled
+      .where(and(
+        eq(accountShops.accountId, accountId),
+        or(eq(accountShops.isOwner, true), sql`exists (select 1 from employees e where e.account_id = ${accountId} and e.shop_id = ${shops.id} and e.status = 'enabled')`),
+      ));
     return { account: { id: account.id, name: account.name, phone: account.phone, email: account.email }, shops: myShops };
   }
 

@@ -24,8 +24,10 @@ export async function backend<T>(path: string, init: { method?: string; body?: u
 
 // For a page: the data, or the page the answer sends the person to. A token that ran out leads to
 // sign-in; a shop that is not theirs (or none picked yet) leads to the shop picker.
-export async function load<T>(path: string): Promise<T> {
-  const answer = await backend<T>(path);
+// `noShop`: asked for the account alone. The shop picker asks so: the shop in the cookie may be one
+// that has since been closed to this person, and naming it would send them round in a circle.
+export async function load<T>(path: string, noShop = false): Promise<T> {
+  const answer = await backend<T>(path, noShop ? { shopId: null } : {});
   if (answer.ok) return answer.data;
   if (answer.error === 'UNAUTHENTICATED') redirect('/sign-in?again=1');
   if (answer.error === 'NO_SHOP_ACCESS') redirect('/shops');

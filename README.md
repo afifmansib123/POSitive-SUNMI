@@ -28,7 +28,7 @@ cd apps/backend
 cp .env.example .env
 pnpm db:migrate
 pnpm seed
-pnpm test:e2e      # 252 tests
+pnpm test:e2e      # 268 tests
 pnpm dev           # http://localhost:3000/v1/health
 pnpm sell:demo     # in a second terminal: a terminal in one file sells against the running backend
 cd ../web && pnpm dev   # the back office on http://localhost:3001 (owner@positive.test / owner-password)

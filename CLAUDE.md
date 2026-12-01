@@ -336,6 +336,26 @@ after the code, from the code:
 - A browser check that changes something by a request (the language) waits to see it changed
   before it opens another address.
 
+### Staff, roles and the shop's settings on the web (chapter 25)
+
+- From the web, whoever is not the shop's owner is there as an ENABLED employee or not at all
+  (`context.guard.ts`). Never let a route answer a non-owner without one; never add a second
+  place that decides it.
+- A PIN or a password is typed and sent. No answer holds one, no field is ever filled with one,
+  and the audit trail says only that it changed.
+- A page of rows each saved by itself uses `useActs` (`src/ui/rows.tsx`), and keys a row by its
+  id and version, so that a saved row is drawn from what the backend stored.
+- A list a server page needs (the tabs of an area) lives in a file without `'use client'`.
+- The settings page draws what `GET /settings` returns. A new key in `settings.registry.ts`
+  gets its form in `SETTING_FORMS` and its words (`set_<key>`, `opt_<key>_<value>`); the browser
+  check fails on a setting without a control.
+- A rate is typed as a percentage and becomes basis points by `parseRate`. A third decimal is
+  refused, never rounded. A fee has no default: an empty fee is an error.
+- On an edit, null takes a detail away, a field that is not sent stays, an empty text is refused.
+- A browser check waits for the page to say what happened ("Saved") before it reads the
+  backend. A check that reads in the instant after a click fails on a slow machine.
+- A test must not look for a short pattern in text that holds random hex (ids, salts, hashes).
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

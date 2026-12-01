@@ -35,6 +35,9 @@ export const ERRORS = {
   EMPLOYEE_NOT_DISABLED: { code: '130007', http: 409, en: 'Only a disabled employee can be deleted.', bn: 'শুধু নিষ্ক্রিয় কর্মী মুছে ফেলা যায়।' },
   ROLE_IN_USE: { code: '130008', http: 409, en: 'This role is still given to employees.', bn: 'এই ভূমিকা এখনও কর্মীদের দেওয়া আছে।' },
   ROLE_SYSTEM: { code: '130009', http: 409, en: 'A built-in role cannot be deleted.', bn: 'বিল্ট-ইন ভূমিকা মুছে ফেলা যাবে না।' },
+  EMPLOYEE_HAS_LOGIN: { code: '130010', http: 409, en: 'This employee already has a login. Its phone or e-mail cannot be changed; the password can.', bn: 'এই কর্মীর ইতিমধ্যে লগইন আছে। এর ফোন বা ই-মেইল বদলানো যায় না; পাসওয়ার্ড যায়।' },
+  EMPLOYEE_NO_LOGIN: { code: '130011', http: 409, en: 'This employee has no login to set a password for.', bn: 'এই কর্মীর কোনো লগইন নেই, তাই পাসওয়ার্ড দেওয়া যায় না।' },
+  EMPLOYEE_HAS_RECORDS: { code: '130012', http: 409, en: 'This employee is named on sales or other records and cannot be deleted. Disabled, they can no longer sign in.', bn: 'এই কর্মীর নাম বিক্রয় বা অন্য রেকর্ডে আছে, তাই মুছে ফেলা যাবে না। নিষ্ক্রিয় থাকলে তিনি আর সাইন ইন করতে পারবেন না।' },
   // 14xxxx settings
   SETTING_UNKNOWN: { code: '140001', http: 404, en: 'Unknown setting.', bn: 'অজানা সেটিং।' },
   // 15xxxx catalogue

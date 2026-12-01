@@ -81,6 +81,10 @@ export class ContextGuard implements CanActivate {
           .from(employees)
           .where(and(eq(employees.shopId, shopId), eq(employees.accountId, ctx.accountId), eq(employees.status, 'enabled')));
         ctx.employeeId = emp?.id;
+        // Whoever is not the owner is in a shop's back office as its employee. Disabled or
+        // deleted, the account stays (other records name it) but this shop is closed to it:
+        // without this line it could still read everything a request needs no permission for.
+        if (!emp && !access.isOwner) throw new AppError('NO_SHOP_ACCESS');
       }
     }
 

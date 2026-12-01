@@ -3,10 +3,11 @@ import { z } from 'zod';
 const fields = {
   code: z.string().regex(/^[A-Z0-9]{2,8}$/, '2 to 8 capital letters or digits, e.g. DH01'),
   name: z.string().trim().min(1).max(120),
-  nameBn: z.string().trim().max(120).optional(),
-  address: z.string().trim().max(300).optional(),
-  phone: z.string().trim().max(20).optional(),
-  bin: z.string().regex(/^\d{13}$/, 'BIN is 13 digits').optional(),
+  // null takes a detail away again: a shop that printed a wrong BIN must be able to remove it
+  nameBn: z.string().trim().min(1).max(120).nullish(),
+  address: z.string().trim().min(1).max(300).nullish(),
+  phone: z.string().trim().min(1).max(20).nullish(),
+  bin: z.string().regex(/^\d{13}$/, 'BIN is 13 digits').nullish(),
 };
 
 export const createShopDto = z.object(fields);

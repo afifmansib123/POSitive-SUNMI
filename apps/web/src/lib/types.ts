@@ -37,3 +37,20 @@ export interface StockDocumentLine { lineNo: number; variantId: string; quantity
 export interface StockDocument { id: string; type: DocumentType; status: 'held' | 'submitted' | 'wiped'; reason: string | null; lines: number; value: number; createdAt: string; submittedAt: string | null; items: StockDocumentLine[] }
 export type StockDocumentSummary = Omit<StockDocument, 'items'>;
 export interface ImportRun { id: string; fileName: string | null; createdAt: string; rows: number; created: number; updated: number; unchanged: number; failed: number; openingDate: string | null; stockLines: number; stockValue: number; wipedAt: string | null }
+
+// Staff and the shop itself (chapters 2, 4, 6 and 25).
+export interface Employee { id: string; version: number; staffNo: string; name: string; status: 'enabled' | 'disabled' | 'inactive'; roleIds: string[]; login: { phone: string | null; email: string | null } | null }
+export interface Role {
+  id: string; version: number; key: string; name: string; isSystem: boolean; permissions: string[];
+  itemDiscountPercent: number | null; itemDiscountAmount: number | null; orderDiscountPercent: number | null; orderDiscountAmount: number | null;
+}
+// GET /permissions: every permission, and the clients it exists on (POS, HANDHELD, WEB).
+export type PermissionCatalogue = Record<string, string[]>;
+export interface Shop { id: string; version: number; code: string; name: string; nameBn: string | null; address: string | null; phone: string | null; bin: string | null }
+export interface VatItemRow extends VatItem { version: number; sdRate: number; isSystem: boolean }
+export type MethodType = 'cash' | 'record' | 'card_manual' | 'qr_dynamic' | 'card_integrated';
+export interface PaymentMethod {
+  id: string; version: number; type: MethodType; name: string; nameBn: string | null; enabled: boolean; sortOrder: number;
+  feeRate: number; feeReturnedOnRefund: boolean; requiresReference: boolean; isSystem: boolean;
+}
+export interface Terminal { id: string; version: number; code: string; name: string; serial: string; deviceType: 'counter' | 'handheld'; appVersion: string | null }

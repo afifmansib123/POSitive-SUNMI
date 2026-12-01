@@ -38,6 +38,8 @@ export function Frame({ access, shops }: { access: Access; shops: number }) {
     { href: '/categories', word: 'categoriesAndUnits' as const, show: true },
     { href: '/stock', word: 'stock' as const, show: true },
     { href: '/import', word: 'importList' as const, show: can('PRODUCTS_EDIT') },
+    { href: '/staff', word: 'staff' as const, show: can('STAFF_EDIT') || can('ROLES_EDIT') },
+    { href: '/shop', word: 'shop' as const, show: true },
   ].filter((m) => m.show);
   return (
     <header className="frame">

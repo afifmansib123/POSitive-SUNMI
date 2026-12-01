@@ -47,6 +47,10 @@ input[data-waking]:disabled, select[data-waking]:disabled { background: var(--pa
 .field.actions { flex-direction: row; align-items: flex-end; gap: 6px; flex-wrap: wrap; }
 .check { display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; white-space: nowrap; }
 .confirm { display: inline-flex; gap: 4px; }
+.ticks { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.variant .check, .ticks .check { white-space: normal; }
+.variant .field.actions .check { margin-right: 10px; }
+.variant > .field { margin: var(--step) 0; }
 
 /* layout */
 .card { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: var(--step); }
@@ -74,13 +78,24 @@ input[data-waking]:disabled, select[data-waking]:disabled { background: var(--pa
 .counts { margin: 0 0 var(--step); padding-left: 20px; line-height: 1.7; }
 progress { width: 100%; height: 10px; }
 
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: var(--step); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: var(--step); }
 .tabs a { padding: 8px 12px; text-decoration: none; color: var(--ink); border-bottom: 3px solid transparent; }
 .tabs a.here { border-bottom-color: var(--main); font-weight: 600; }
 .inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .inline input { width: 84px !important; min-height: 32px !important; padding: 4px 8px !important; }
 form.bar input { flex: 1 1 260px; }
 input[type='date'] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; min-height: 38px; }
+
+/* settings: a sentence above each control, so wider columns than a form of names */
+.settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--step); align-items: end; }
+/* a card that is folded until it is opened (a role) */
+.fold > summary { cursor: pointer; display: flex; align-items: center; gap: var(--step); flex-wrap: wrap; }
+.fold[open] > summary { margin-bottom: var(--step); }
+.fold .scroll { margin: var(--step) 0; }
+.fold td.tick .check { padding: 0; }
+/* three narrow columns of ticks: their titles wrap, so all three are on a phone's screen */
+.fold th { white-space: normal; }
+.fold th:not(:first-child) { width: 76px; }
 
 /* tables */
 .scroll { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
