@@ -12,6 +12,7 @@ Retail point of sale for Bangladesh, on Sunmi devices. One cloud backend, an And
 | `docs/chapters/` | One document per chapter: what was built, every command, versions, alternatives rejected |
 | `apps/backend` | The backend (NestJS, Postgres) |
 | `apps/pos` | The Android POS app (React Native): a local copy of the catalogue, sync, lookup and pricing on the device; shifts and sales made and numbered on the terminal and uploaded by a queue; receipts on the built-in printer; the customer's screen; a scanner gun; the cash drawer, cash movements and shift close; a selling screen in English and Bangla; staff sign in with a PIN checked on the device; discounts within limits, a check with the backend before payment, and a queue that sends and fetches by itself; goods coming back: refunds and exchanges as credit notes made on the terminal; sales parked and brought back on either terminal, buyer details, items not in the catalogue, items sold by weight; a payment box for cash, transfers, the printed QR and a hand-keyed card, several on one sale |
+| `apps/web` | The back office (Next.js): sign-in, shop switcher, English and Bangla; products with variants, barcodes and packs, their stock, categories and units; the import of the shop's own product list from Excel or CSV. Talks to the backend only through its own server |
 | `packages/error-codes` | Error codes and their English and Bangla messages, shared by all apps |
 | `packages/documents` | Invoice and credit note numbers (the terminal issues them, the backend checks them), and the receipt as data: one layout function for 80 mm and 58 mm, in Bangla and English |
 | `packages/pricing` | The pricing engine: prices, promotions, discounts and VAT of a cart, plus cash rounding and fee arithmetic. Runs on the terminal and on the backend |
@@ -27,7 +28,8 @@ cd apps/backend
 cp .env.example .env
 pnpm db:migrate
 pnpm seed
-pnpm test:e2e      # 208 tests
+pnpm test:e2e      # 233 tests
 pnpm dev           # http://localhost:3000/v1/health
 pnpm sell:demo     # in a second terminal: a terminal in one file sells against the running backend
+cd ../web && pnpm dev   # the back office on http://localhost:3001 (owner@positive.test / owner-password)
 ```

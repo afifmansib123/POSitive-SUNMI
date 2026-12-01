@@ -2,6 +2,7 @@ import { Body, Controller, Get, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { Ctx, Public, type RequestContext } from '../../../common/request-context.js';
 import { ZodPipe } from '../../../common/zod.pipe.js';
+import { AppError } from '../../../common/app-error.js';
 import { AuthService } from './auth.service.js';
 
 const signUpDto = z
@@ -34,5 +35,13 @@ export class AuthController {
   @Get('me')
   me(@Ctx() ctx: RequestContext) {
     return this.auth.me(ctx.accountId);
+  }
+
+  // What the caller may do in the shop named by X-Shop-Id, from the client it calls from. The
+  // back office builds its menu from this (WS-003); the guard decides again at every request.
+  @Get('access')
+  access(@Ctx() ctx: RequestContext) {
+    if (!ctx.shopId) throw new AppError('NO_SHOP_ACCESS');
+    return this.auth.access(ctx);
   }
 }

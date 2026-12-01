@@ -8,7 +8,7 @@ List differ, the Product Requirements apply.
 
 - Work goes chapter by chapter. A chapter is finished when: its code is written, every outcome a
   person can reach is covered by an e2e test, the whole e2e suite passes three times in a row,
-  `pnpm typecheck`, `pnpm lint` and `pnpm test` are clean, `docs/chapters/chapter-NN-<name>.md` is
+  `pnpm typecheck`, `pnpm lint` and `pnpm test` are clean, a chapter that touches `apps/web` passes `pnpm --filter @positive/web test:browser`, `docs/chapters/chapter-NN-<name>.md` is
   written, and `HANDOFF.md` is updated.
 - Every chapter is exactly one commit: `chNN: <title>`, tagged `chNN`. Fixes to a finished chapter
   are their own commits: `chNN fix: <what>`, and `HANDOFF.md` gets a line in its log.
@@ -264,6 +264,50 @@ after the code, from the code:
   owner's Mac: read it before the first command.
 - A chapter document is built from a template with `scripts/chapter-doc.py`, never pasted by hand.
 
+## The back office (`apps/web`, chapter 23)
+
+- Next.js, in the workspace. It imports the shared packages and never copies their rules: an
+  error's words from `@positive/error-codes`, money and quantities written by
+  `@positive/documents`, amounts read and packs priced by `@positive/pricing`.
+- The browser never talks to the backend and never holds the account token. A page's requests go
+  through `/api/v1/…` (`src/app/api/v1/[...path]/route.ts`) by `api()` of `src/lib/api.ts`; the
+  server side of a page uses `backend()` or `load()` of `src/lib/backend.ts`. Signing in, picking
+  a shop or a language and signing out are `/api/session`. Only `src/lib/session.ts` reads the
+  environment and names the cookies.
+- A page holds no rule of the backend. It may check what a person typed before sending it (a
+  name is missing, this is not an amount) with the shared functions; whether something is
+  allowed, taken or changed is the backend's answer, shown beside the thing it concerns.
+- Every change sends the version it loaded. After a change the page shows what the backend
+  answered, or fetches again; it never patches its own copy. On `VERSION_CONFLICT`: say so and
+  offer to load again; never merge.
+- Every word on a page is in `src/lib/words.ts`, English and Bangla. Numbers go through
+  `useWords()` (`money`, `quantity`, `rate`), which follows the shop's `format.*` settings.
+- `can('PRODUCTS_EDIT')` decides what is offered, the page of a thing nobody may use says so
+  (`NotAllowed`), and the backend decides again. All three, for every new page.
+- An amount or quantity is text while typed and becomes poisha or thousandths by `parseMoney` and
+  `parseQuantity`. Never `Number()` or `parseFloat` on money.
+- Every control has a `data-testid` (the `id` of `Field`, `Pick`, `Button`). No `alert`,
+  `confirm` or `prompt`: deleting asks on the button itself (`Remove`).
+- A page works at 390 pixels wide: a wide table scrolls inside its own frame, the page never.
+- What a page does is proven in `apps/web/e2e/` (Playwright, the installed Chrome, its own
+  backend on `positive_test` and its own production build): every outcome a person can reach,
+  each result read back from the backend through `World`. Use `test` from `e2e/world.ts`, which
+  also fails on any error in the page. Never run it together with the backend's e2e tests.
+- Before using something of Next.js, read its page in `node_modules/next/dist/docs/`.
+
+### Importing a list (chapter 23)
+
+- An import finds before it makes: by barcode, then by product name and variant name. A new
+  kind of row (stock, a supplier, a customer) needs its own answer to "how is this found again",
+  or it cannot be imported twice.
+- An empty cell changes nothing. A row that cannot be used is left out with its field and a
+  reason from `ROW_PROBLEMS`; it never stops another row, and the database is never the one to
+  refuse it. A new reason gets its words in both languages and a case in the test that lists
+  every reason.
+- The check is the import run in the same transaction and rolled back. Never a second
+  implementation that "validates".
+- The page (`src/lib/sheet.ts`) reads a file and carries cells as text. It judges nothing.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The
@@ -343,6 +387,7 @@ after the code, from the code:
 - A payment row may be updated only in its settlement fields (`actualFee`, `net`, `settledAt`,
   `reconciliationId`), by reconciliation.
 - Read amounts from text (CSV, forms) as text into poisha; never through a floating-point number.
+  The function is `parseMoney` in `packages/pricing` (chapter 23); do not write another.
 
 ## Design rules from the requirements that code must not break
 

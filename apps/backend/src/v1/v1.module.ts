@@ -27,6 +27,7 @@ import { SettingsService } from './platform/settings/settings.service.js';
 import { CatalogueController } from './catalogue/catalogue.controller.js';
 import { CatalogueWriter } from './catalogue/catalogue-writer.js';
 import { CategoryService } from './catalogue/category/category.service.js';
+import { ImportService } from './catalogue/import/import.service.js';
 import { ProductService } from './catalogue/product/product.service.js';
 import { CatalogueSyncService } from './catalogue/sync/catalogue-sync.service.js';
 import { UnitService } from './catalogue/unit/unit.service.js';
@@ -65,7 +66,7 @@ import { ReportsController } from './reports/reports.controller.js';
   providers: [
     AuthService, ShopRepository, ShopService, TerminalService, RoleService,
     EmployeeService, PinService, SettingsService, AuditService, PushService,
-    CatalogueWriter, UnitService, CategoryService, ProductService, CatalogueSyncService,
+    CatalogueWriter, UnitService, CategoryService, ProductService, ImportService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,
     ActorService, ShiftService, SaleService, HeldSaleService, RefundService, VoidService,
     StockService, StockDocumentService, StockQueryService, ReportService,

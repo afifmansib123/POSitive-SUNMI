@@ -10,9 +10,9 @@ This is the production repository. The chapter documents in `docs/chapters/` are
 
 ## Where it stands
 
-- **Last finished:** Chapter 22 (payments that need no gateway: transfer, printed QR, card slip, mixed; a payment interrupted or given up), tag `ch22`.
-- **Tests:** backend: 208 end-to-end tests, 18 unit tests, 79 tests in `packages/pricing`, 24 in `packages/documents`. The app's proofs are lines the device printed, pasted into its chapter documents: golden cases 12 of 12; first sync of 83,359 rows in 20 s; 200 offline scans at a median of 12 to 15 ms; gate G3, first reading: 1,500 sales made with no backend through 20 kills, uploaded in 249 s through two cuts, every one at the backend once, no number missing or repeated, none flagged (Sunmi V2s); gate G2, first reading: a 20-line receipt in Bangla and English drawn in under 0.1 s, printing at once, paper out in about 3 s on 80 mm, read as correct and legible from a photograph of the paper (Sunmi D3); gate G1 from a real scanner gun: 5 to 27 ms from the last key to the priced line (Sunmi D3, Newland NS021); a shift with cash in, cash out, no-sale openings and a cash sale, closed on the terminal: the terminal's expected cash and the backend's equal to the poisha, the drawer seen to open by the owner.
-- **Built so far:** the whole backend of the pilot's first shop, and `apps/pos`: a React Native app with a local SQLite copy of the catalogue, sync down by cursor, lookup by barcode and name, pricing from local data, shifts and cash sales made and numbered on the terminal, an upload queue, receipts printed on the built-in printer, a cart on the customer's screen, a scanner gun whose scans become priced lines of a basket that can be paid in cash, a cash drawer with recorded cash movements and shift close, and a selling screen for the counter that puts all of it in a cashier's hands (float, scan, search, cash and change, receipt, drawer, blind count, shift report; English and Bangla). Staff sign in with a PIN that the terminal checks by itself (pick a name, four digits, half a second on a V2s), and a manager's PIN allows what someone may not do alone. Discounts and typed prices within each person's limits, a manager's PIN beyond them; a sale is shown to the backend before payment when it can be, so a changed price is caught at the till. The terminal sends and fetches by itself, says when it has no connection and how much is waiting, and retries a receipt that does not print. Cash only; no refunds at the till yet. No web app. Since chapter 20 goods come back at the till: a sale is found by its receipt, its number or from the recent ones, and a refund or an exchange is a credit note made, numbered and printed on the terminal. Since chapter 21 a sale can be parked and brought back on either terminal, carries a buyer when asked or when it must, and can hold an item that is not in the catalogue and items sold by weight (typed, or read from a scale's label). Since chapter 22 the till has a payment box: cash, record-only methods and a hand-keyed card, several on one sale; a payment in progress survives a crash, and a refund can go back the way the money came.
+- **Last finished:** Chapter 23 (the back office begins: `apps/web`, sign-in, shop switcher, products with variants and barcodes, categories and units, the import of the shop's own product list), tag `ch23`.
+- **Tests:** backend: 233 end-to-end tests, 18 unit tests, 82 tests in `packages/pricing`, 24 in `packages/documents`; back office: 12 unit tests and 23 checks in a real browser (`pnpm --filter @positive/web test:browser`), the last of them the rehearsal of an import of 20,000 products from one Excel file (checked in 5.2 s, imported in 5.9 s, imported again with nothing to do). The app's proofs are lines the device printed, pasted into its chapter documents: golden cases 12 of 12; first sync of 83,359 rows in 20 s; 200 offline scans at a median of 12 to 15 ms; gate G3, first reading: 1,500 sales made with no backend through 20 kills, uploaded in 249 s through two cuts, every one at the backend once, no number missing or repeated, none flagged (Sunmi V2s); gate G2, first reading: a 20-line receipt in Bangla and English drawn in under 0.1 s, printing at once, paper out in about 3 s on 80 mm, read as correct and legible from a photograph of the paper (Sunmi D3); gate G1 from a real scanner gun: 5 to 27 ms from the last key to the priced line (Sunmi D3, Newland NS021); a shift with cash in, cash out, no-sale openings and a cash sale, closed on the terminal: the terminal's expected cash and the backend's equal to the poisha, the drawer seen to open by the owner.
+- **Built so far:** the whole backend of the pilot's first shop, and `apps/pos`: a React Native app with a local SQLite copy of the catalogue, sync down by cursor, lookup by barcode and name, pricing from local data, shifts and cash sales made and numbered on the terminal, an upload queue, receipts printed on the built-in printer, a cart on the customer's screen, a scanner gun whose scans become priced lines of a basket that can be paid in cash, a cash drawer with recorded cash movements and shift close, and a selling screen for the counter that puts all of it in a cashier's hands (float, scan, search, cash and change, receipt, drawer, blind count, shift report; English and Bangla). Staff sign in with a PIN that the terminal checks by itself (pick a name, four digits, half a second on a V2s), and a manager's PIN allows what someone may not do alone. Discounts and typed prices within each person's limits, a manager's PIN beyond them; a sale is shown to the backend before payment when it can be, so a changed price is caught at the till. The terminal sends and fetches by itself, says when it has no connection and how much is waiting, and retries a receipt that does not print. Since chapter 20 goods come back at the till: a sale is found by its receipt, its number or from the recent ones, and a refund or an exchange is a credit note made, numbered and printed on the terminal. Since chapter 21 a sale can be parked and brought back on either terminal, carries a buyer when asked or when it must, and can hold an item that is not in the catalogue and items sold by weight (typed, or read from a scale's label). Since chapter 22 the till has a payment box: cash, record-only methods and a hand-keyed card, several on one sale; a payment in progress survives a crash, and a refund can go back the way the money came. Since chapter 23 there is a back office (`apps/web`, Next.js): a manager signs in, picks a shop, works in English or Bangla, lists and searches products with their stock, makes and changes them with variants, barcodes and packs, keeps categories and units, takes many products on or off sale, and imports the shop's own list from Excel or CSV any number of times. Nothing else of the back office exists yet: no stock documents, staff, settings or reports on the web.
 - **From chapter 10 on, the owner's Mac is where the work happens** (it has the Android SDK and the device on USB). The build machine in the cloud holds no newer copy.
 - **On the owner's Mac** a Claude session with a terminal there can pull, install, migrate and test by itself; the owner only pushes.
 
@@ -34,6 +34,15 @@ pnpm dev                            # http://localhost:3000/v1/health
 ```
 
 Useful: `pnpm sell:demo` acts as a terminal and sells against the running backend. `pnpm report:timing` builds a year of sales in a shop BIG1 and times every report. `pnpm push:listen` prints what devices would receive. `pnpm seed:catalogue` loads 20,000 products; `pnpm sync:timing` times a terminal's first sync.
+
+The back office (`apps/web`), with the backend running:
+
+```bash
+cd apps/web
+pnpm dev                            # http://localhost:3001; sign in as owner@positive.test / owner-password
+pnpm test                           # unit tests
+pnpm test:browser                   # the pages in Google Chrome, against a backend (3100) and a build (3101) it starts itself, on positive_test
+```
 
 The app (`apps/pos`) needs Java 17, the Android SDK and a device on USB; every command is in `docs/chapters/chapter-10-pos-app.md`. In short: `cd apps/pos/android && ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a`, `adb install -r app/build/outputs/apk/debug/app-debug.apk`, `pnpm start` in `apps/pos`, `adb reverse tcp:8081 tcp:8081`.
 
@@ -123,6 +132,15 @@ After adding a native module or changing `src/native/NativeHardware.ts`, delete 
 - A list draws only the rows on screen; an id below the fold is "NOT FOUND" and a tap on it lands somewhere else. Read what is visible.
 - Do not send `adb shell input keyevent 82`: it opens React Native's developer menu, and the next tap can switch Fast Refresh off.
 
+### The back office (from chapter 23)
+
+- `apps/web` talks to the backend only from its own server: `BACKEND_URL` (default `http://localhost:3000`). Run both in the background as above (`cd apps/web && (nohup pnpm dev > /tmp/web.log 2>&1 &)`); stop with the same loop over ports 3000 and 3001 (the browser checks use 3100 and 3101).
+- **A screen is proven by `pnpm test:browser`** (Playwright with the Mac's Google Chrome, `apps/web/e2e/`), as the till is proven on a device: through the page's own controls, by `data-testid`, every result read back from the backend through `World` (`e2e/world.ts`). It empties and uses `positive_test`: never run it while the backend's e2e tests run. A check also fails on any error in the page.
+- Next.js 16 is newer than what a session may remember. Its documentation is in `apps/web/node_modules/next/dist/docs/`: read the page for a thing before using it (`proxy.ts` is what used to be `middleware.ts`; `cookies()`, `params` and `searchParams` are promises).
+- Look at a new page at 1280 and at 390 pixels wide: a short Playwright script that signs in on the development server and saves screenshots to `tmp-shots/` does it. A red "issue" badge on such a screenshot of the development build can be the screenshot tool's own doing; the browser checks, on the production build, are the judge.
+- The seeded owner has two shops in the development database (DH01 and the timing shop BIG1), so sign-in leads to the shop picker.
+- A file too long for one shell command can be written in the session's own workspace and copied to the Mac with the file tool; small changes are made in place with a Python script, as always.
+
 ### What is on the development database and the device
 
 - Shop **DH01** "Dhaka Test Shop", owner `owner@positive.test` / `owner-password`. Staff: 00001 Rahim (manager, PIN 1111), 00002 Karim (cashier, 2222; may not refund, void or open the drawer alone), 00003 Salma (floor, 3333). Terminal `TEST-D3PRO-0001`, code T1; a second one `TEST-V3-0002` made by `dev.py t2`.
@@ -166,9 +184,9 @@ git tag ch23
 
 ### Waiting right now
 
-- The two faults of the 58 mm shift report ("Cash out -0.00"; a method's two names, its count and its amount wrapped over four lines) are fixed in `ch22 fix: the shift report on 58 mm`, with a test each. Nothing was printed: the owner sees it on the next shift report he prints on the handheld (hand test 11).
-- From that photograph, hand test 11 is done for 58 mm (the figures were right); its 80 mm half remains.
-- Chapter 22 may not be pushed yet (`git status -sb` says "ahead"). That is his to do; it blocks nothing.
+- `ch22 fix: the shift report on 58 mm` and `ch23` are committed and may not be pushed yet (`git status -sb` says "ahead"). That is the owner's to do.
+- **A question put to the owner with chapter 23:** chapter 6's statement reader (`payments/reconciliation/statement.ts`) reads an amount with its own function, which takes "450,00" (a decimal comma) as 45,000.00. `parseMoney` of `@positive/pricing`, new in chapter 23, refuses it. Using it there is a one-line `ch06 fix`; it waits for his word.
+- The rehearsal of the import once took 41 s to check instead of 5 s (one run in seven, at the end of seven minutes of test runs on the fanless Mac; not reproduced; cause unknown). If it shows again: see "Left open" in chapter 23.
 
 ## Plan
 
@@ -198,8 +216,8 @@ Backend first, then the Android app, then the web. The order may change; scope m
 | 20 | Till: goods come back (refunds and exchanges as credit notes made on the terminal) | done |
 | 21 | Till: held sales (park, bring back on either terminal), buyer details for large invoices, items not in the catalogue, weighed items | done |
 | 22 | Till: payments that need no gateway (record-only, printed QR, card slip, mixed); a payment interrupted or cancelled part-way | done |
-| 23 | Back office (Next.js, `apps/web`): foundation, sign-in, products, prices, barcodes, opening data import | next |
-| 24 | Back office: stock, staff and roles, settings, receipt templates, reports | planned |
+| 23 | Back office (Next.js, `apps/web`): foundation, sign-in, products, prices, barcodes, categories and units, import of the shop's product list | done |
+| 24 | Back office: stock (list, documents, opening stock in the import and its wipe), staff and roles, settings, VAT items, receipt templates, reports | next |
 | 25 | Purchasing: suppliers, purchase orders, receiving, supplier returns, reorder suggestions | planned |
 | 26 | Handheld shop floor: receive, count, price check, labels; the handheld's own till layout | planned |
 | 27 | Customers and store credit | planned |
@@ -213,21 +231,21 @@ On 2026-11-30 the app's foundation was split from one chapter into four (10 to 1
 
 On 2026-12-01 the owner set the order of chapters 20 to 32 above: the rest of the till first, then the back office, the payment gateways last because the Bangladeshi providers are not yet known. Chapter documents 1 to 19 name chapters after 19 by older numbers; go by the titles in this table.
 
-## Next: chapter 23, the back office begins
+## Next: chapter 24, the rest of one shop's back office
 
-Wait for the owner's go. Needs no device. Read the Product Requirements section 6.5 (the web back office: WS-...), AC-23, and chapters 2 and 3 of `docs/chapters/` for the API it stands on.
+Wait for the owner's go. Needs no device. Read the Product Requirements section 6.7 from WS-040 on (stock), WS-094 to WS-122 (VAT, devices, settings, staff, roles, shop), WS-130 to WS-152 (reports, reconciliation, invoices), AC-23, and chapters 8 and 9 of `docs/chapters/` for the API it stands on. It is a large chapter: before building, put a split to the owner if it does not fit one commit he can read (a natural cut: stock and the opening stock import first; staff, settings and reports second).
 
-Scope:
+Scope, as far as it is known:
 
-- **A Next.js app in the workspace** (`apps/web`; the owner's decision): the same TypeScript, the shared packages usable in it (`@positive/error-codes` for messages, `@positive/pricing` where a screen shows a price worked out); how it is run, built and tested beside the backend; pin the versions and say why.
-- **Sign-in** with the account of chapter 2, the shop picker, English and Bangla.
-- **Products**: list, search, create, edit; variants, barcodes (including the scale's item number of chapter 21), prices, VAT item, unit, category; on sale and off sale. Every screen against the API that exists; where the API lacks something a screen needs, add it with tests.
-- **Opening data import** (WS-030, AC-23): one guided import of products, barcodes and prices from a spreadsheet, rehearsed on the 20,000-product seed; a second import gives the same result; failed rows are listed.
-- A check in a real browser for every outcome a manager can reach, as the till was checked on a device.
+- **Stock:** the stock list with cost and value, low stock and expiry; stock-in, stock-out, loss and stocktake documents made on the web; the movement log of a variant.
+- **Opening stock in the import** (the rest of WS-030, AC-23): quantity, cost, batch and expiry columns; posted as one dated opening document; **a trial import can be wiped** (the products it made and the stock it posted) and repeated with the same stock value. Suppliers and customers join the import with their own chapters (25, 27).
+- **Staff, roles and their limits; shop details; settings; VAT items** on pages of their own, each against the API that exists.
+- **Reports** of chapter 9 on the screen, with Excel export; **the product list's export** (the other half of WS-021); a screen for batch price changes.
+- Every page with its checks in a browser (`apps/web/e2e/`), in English and Bangla, at phone width.
 
 ## Still to build in the app
 
-All of it has a chapter: the handheld's own layout (26); customers and store credit (27); push (30); provider payments (32). Small things waiting for their turn: a credit note that did not print should join the list of unprinted receipts (chapter 20); a warning for baskets still parked when a shift is closed, labels that carry a price, a live scale (chapter 21); an exchange's payment kept through a crash, a refund over two methods (chapter 22).
+All of it has a chapter: the handheld's own layout (26); customers and store credit (27); push (30); provider payments (32). The back office still lacks everything but products: chapters 24, 25, 27 and 28. Small things waiting for their turn: a credit note that did not print should join the list of unprinted receipts (chapter 20); a warning for baskets still parked when a shift is closed, labels that carry a price, a live scale (chapter 21); an exchange's payment kept through a crash, a refund over two methods (chapter 22).
 
 ## Hand tests waiting for the owner
 
@@ -245,12 +263,21 @@ The owner does these together when the hardware is on the desk (his decision, 20
 | 8 | ch22 | On the counter terminal with its drawer: pay one sale all by card, then one part card and part cash (AC-06) | The drawer stays shut for the first and opens for the second; the second receipt shows both payments, the card's last four digits and approval code, and the change |
 | 9 | ch22 | Add a card part to a sale, then close the app from the recent-apps list and open it again (AC-11) | After the PIN the payment box is back with the card part; finish it; one sale exists |
 | 10 | ch22 | Add a card part, press Cancel, give a reason | A manager's PIN for a cashier; the basket is still there; nothing was sold |
-| 11 | ch22 | (58 mm done from the owner's photograph, 2026-12-01; 80 mm remains) Close a shift that had card and transfer payments; read the printed shift report | Under "Not in the drawer": each method, its number of payments and amount; expected cash counts cash only |
+| 11 | ch22 | Close a shift that had card and transfer payments; read the printed shift report on 58 mm (again, after the fix) and on 80 mm | Under "Not in the drawer": each method on a line of its own, under it the number of payments and the amount; "Cash out 0.00" when nothing was taken out; expected cash counts cash only |
 | 12 | ch22 | Refund a sale that was paid by card, back by card, with a reference; read the credit note | "Paid back", the card method and the reference; no cash line; the drawer stays shut |
 | 13 | ch22 | With a real slip from the bank's card terminal: key its approval code and last four digits (AC-22, the POS half) | The sale completes; the slip's figures are on the receipt |
+| 14 | ch23 | Sign in to the back office on the Mac; pick the shop; search a product by name and by scanning a barcode into the search box with the gun; switch to Bangla and read a few pages | The product is found both ways; the Bangla reads right (or note what does not) |
+| 15 | ch23 | Make a product with a barcode in the back office; on a terminal, wait for the next sync (or sign in again) and scan it. Then change its price in the back office and sell it again | The till sells it at the first price, then at the new one |
+| 16 | ch23 | Open the back office on a real phone (same Wi-Fi; start it with `pnpm exec next dev -p 3001 -H 0.0.0.0` and use the Mac's address): the list, a product, categories | Nothing is cut off; every button can be reached with a thumb |
+| 17 | ch23 | Take the pilot shop's real product list (Excel) to "Import a list" in a trial shop: match its columns, check, read the rows left out, import, import again (REL-11) | The reasons make sense for that list; the second import changes nothing; note what the list has that the page could not take |
+
+For rows 14 to 17 the backend and the back office must run: `cd apps/backend && pnpm dev`, and in a second terminal `cd apps/web && pnpm dev`; then http://localhost:3001, `owner@positive.test` / `owner-password`.
 
 ## Open questions for the owner
 
+- **The statement reader of chapter 6 and decimal commas.** It reads "450,00" as 45,000.00. May it be changed to `parseMoney` as a `ch06 fix`? (Recommended: yes.)
+- **The pilot shop's real product list.** The import was rehearsed on made-up files. A copy of the shop's own list, as early as possible, shows which of its columns the page cannot take (hand test 17).
+- **The Bangla of the back office** (`apps/web/src/lib/words.ts`) and of the reasons a row is left out (`ROW_PROBLEMS` in `packages/error-codes`).
 - **Which labels does the pilot shop's scale print: weight or price?** Chapter 21 reads weight labels. A price label needs a decision: the line takes the label's total as it stands.
 - **Held sales at the end of the day.** Nothing discards a parked basket. Should closing a shift refuse, warn, or clear them?
 - **The Bangla wording of the till** (`apps/pos/src/ui/words.ts`), now including the returns screens, and of the credit note (`CN_WORDS` in `packages/documents/src/receipt.ts`).
@@ -266,6 +293,10 @@ The owner does these together when the hardware is on the desk (his decision, 20
 
 | Decision | Why |
 | --- | --- |
+| The back office reaches the backend only through its own server: the account token is in a cookie no script can read, and every request of a page passes `/api/v1/…`, which adds it | No token in a page, no CORS at the backend, one place that decides who is asking. See `docs/chapters/chapter-23-back-office.md` |
+| An import looks for each row before making it (by barcode, then by name and variant name); an empty cell changes nothing; a bad row is left out with its cell and reason. So a list can be imported any number of times | AC-23; a manager must dare to press the button. The check is the import itself, rolled back |
+| A spreadsheet is read in the browser and sent as rows of text; every rule about a row is the backend's | One place where a row is judged, with tests; the manager matches columns before anything is sent |
+| A page of the back office is proven by a scripted Chrome against the production build and a backend on the e2e database | As the till is proven on a device |
 | This terminal has no void: an invoice number is taken in the transaction that stores the finished sale, whatever the payments. A sale being paid in parts is kept on the terminal until it is finished or cancelled; a cancellation after money was taken is recorded in the backend's audit log with its reason | TAX-05, POS-127, AC-11. See `docs/chapters/chapter-22-payments.md` |
 | What a payment must carry is asked on the terminal by the method's type, in `payment.ts`, the same things the backend checks; only cash is rounded and gives change | A sale must not be refused or flagged for something the cashier could have been asked |
 | Every chapter document ends with the owner's hand tests of all chapters so far | The owner's decision, 2026-12-01 |
@@ -343,3 +374,4 @@ The owner does these together when the hardware is on the desk (his decision, 20
 | 2026-12-01 | ch22 | Payments that need no gateway. The till's payment box takes cash, record-only methods (a transfer, the printed QR) and a hand-keyed card, several on one sale; the part already taken is written down at every change and comes back after a crash (AC-11); cancelling after money was taken needs a reason and the right to void, and goes to the audit log by a new route (`PUT /sales/abandoned/:id`); a refund can go back by the method the sale was paid with; receipts, credit notes and the shift report say so. No void was built: this terminal never has a number without a sale, and my earlier note that it would come here was wrong. On a Sunmi V2s every path through the screen, each sale read back from the backend; expected cash and sums per method equal to the backend's. The screen-driving script and the backend helper moved from /tmp into the repository. The owner's hand tests now close every chapter document. |
 | 2026-12-01 | ch22 fix | No code of the product. This file gained "For the session that takes over": how the work is done on the owner's Mac, command by command, for a session on another account; the chapter-document builder moved into the repository as `scripts/chapter-doc.py`. Two faults of the 58 mm shift report seen on the owner's photograph are written down there, not yet fixed. |
 | 2026-12-01 | ch22 fix | The shift report on 58 mm, from the owner's photograph: "Cash out" printed `-0.00` when nothing was taken out (now `0.00`), and a line under "Not in the drawer" held a method's two names, its count and its amount, which wrapped over four lines (now the name on a line of its own, count and amount under it, as on the credit note). `shiftReceipt` in `packages/documents`; two new tests, and the chapter's own test of that line changed with the layout it described. Not drawn or printed on a device. |
+| 2026-12-01 | ch23 | The back office begins: `apps/web` (Next.js 16) in the workspace, using the three shared packages. Sign-in with the account token kept in a cookie no script can read, the shop switcher, a menu by permission, English and Bangla, numbers by the shop's settings; products listed with their stock, searched, made and changed with variants, barcodes and packs; categories and units; many products on or off sale; the import of the shop's own list from Excel or CSV, guided, checked before anything is kept, repeatable. Backend: `GET /auth/access`, `GET /products?stock=true`, `POST /products/import` and its check; `parseMoney` and `parseQuantity` in the pricing package; the reasons a row is left out in the error-codes package. Proven by 25 new e2e tests and 23 checks in Google Chrome, among them an import cut off twice and taken up again and a rehearsal of 20,000 products (checked in 5.2 s, imported in 5.9 s). Found: a second JSON parser made Nest drop its own, so every route lost its body; "450,00" was read as 45,000.00. Not built: wipe, opening stock, suppliers and customers in the import (chapters 24, 25, 27); pictures; export. Nothing was tried with a terminal or on a real phone, and no real shop's list has been imported: hand tests 14 to 17. |

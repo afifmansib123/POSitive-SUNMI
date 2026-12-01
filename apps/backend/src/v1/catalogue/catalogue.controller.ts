@@ -1,9 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AppError } from '../../common/app-error.js';
 import { Ctx, Idempotent, type RequestContext, RequirePermission } from '../../common/request-context.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { CategoryService } from './category/category.service.js';
+import { importDto } from './import/import.dto.js';
+import { ImportService } from './import/import.service.js';
 import { BARCODE_PATTERN } from './product/barcode.js';
 import {
   addVariantDto, barcodeDto, batchPriceDto, batchStatusDto, createProductDto, listProductsDto, updateProductDto, updateVariantDto,
@@ -39,6 +41,7 @@ export class CatalogueController {
     private readonly categories: CategoryService,
     private readonly products: ProductService,
     private readonly sync: CatalogueSyncService,
+    private readonly imports: ImportService,
   ) {}
 
   // ----- sync -----
@@ -105,6 +108,16 @@ export class CatalogueController {
   @Post('products/batch/status') @RequirePermission('PRODUCTS_EDIT')
   batchStatus(@Ctx() ctx: RequestContext, @Body(new ZodPipe(batchStatusDto)) dto: z.infer<typeof batchStatusDto>) {
     return this.products.batchStatus(ctx, dto.productIds, dto.status);
+  }
+  // The shop's own list, as rows of text (chapter 23). The check keeps nothing and answers 200;
+  // the import is safe to repeat twice over: by its key, and because a row that is found is not made again.
+  @Post('products/import/check') @HttpCode(200) @RequirePermission('PRODUCTS_EDIT')
+  checkImport(@Ctx() ctx: RequestContext, @Body(new ZodPipe(importDto)) dto: z.infer<typeof importDto>) {
+    return this.imports.check(ctx, dto.rows);
+  }
+  @Post('products/import') @Idempotent() @RequirePermission('PRODUCTS_EDIT')
+  import(@Ctx() ctx: RequestContext, @Body(new ZodPipe(importDto)) dto: z.infer<typeof importDto>) {
+    return this.imports.import(ctx, dto.rows);
   }
   @Get('products/:id')
   getProduct(@Ctx() ctx: RequestContext, @Id() id: string) {

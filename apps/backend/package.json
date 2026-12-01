@@ -39,6 +39,7 @@
     "@positive/error-codes": "workspace:*",
     "@positive/pricing": "workspace:*",
     "drizzle-orm": "0.45.4",
+    "express": "5.3.0",
     "mqtt": "5.16.1",
     "pg": "8.23.1",
     "reflect-metadata": "^0.2.2",

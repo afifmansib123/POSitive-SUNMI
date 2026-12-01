@@ -51,3 +51,22 @@ export function allocate(total: number, weights: number[]): number[] {
   }
   return shares;
 }
+
+// What a person typed, or a cell of a spreadsheet, into whole poisha: "450" -> 45000,
+// "1,250.5" -> 125050. Read as text: no floating-point number ever holds the amount. Null when
+// the text is not an amount: empty, negative, more than two decimals, or above MAX_AMOUNT.
+// Commas are taken only where a separator of thousands (or of lakh: 1,25,000) can stand, so
+// "450,00", which is 450 written with a decimal comma, is refused and not read as 45,000.
+export function parseMoney(text: string): number | null {
+  const m = /^(\d{1,3}(?:,\d{2,3})*,\d{3}|\d+)(?:\.(\d{1,2}))?$/.exec(text.trim());
+  const whole = m?.[1]!.replace(/,/g, '');
+  if (!m || !whole || whole.length > 10) return null;
+  const poisha = Number(whole) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+  return poisha <= MAX_AMOUNT ? poisha : null;
+}
+
+// The same for a quantity, into whole thousandths: "24" -> 24000, "1.25" -> 1250.
+export function parseQuantity(text: string): number | null {
+  const m = /^(\d{1,9})(?:\.(\d{1,3}))?$/.exec(text.trim());
+  return m ? Number(m[1]) * 1000 + Number((m[2] ?? '').padEnd(3, '0')) : null;
+}

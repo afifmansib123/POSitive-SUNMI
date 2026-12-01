@@ -1,0 +1,34 @@
+{
+  "name": "@positive/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm -w build:packages && next dev -p 3001",
+    "build": "pnpm -w build:packages && next build",
+    "start": "next start -p 3001",
+    "typecheck": "pnpm -w build:packages && next typegen && tsc --noEmit",
+    "lint": "oxlint src/ e2e/",
+    "test": "pnpm -w build:packages && vitest run",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@positive/documents": "workspace:*",
+    "@positive/error-codes": "workspace:*",
+    "@positive/pricing": "workspace:*",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "read-excel-file": "9.3.20"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "oxlint": "^1.58.0",
+    "typescript": "6.0.3",
+    "vitest": "^4.1.2",
+    "write-excel-file": "4.1.1"
+  }
+}

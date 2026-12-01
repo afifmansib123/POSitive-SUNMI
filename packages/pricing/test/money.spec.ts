@@ -1,4 +1,4 @@
-import { allocate, mulDiv, percentOf, splitTax } from '../src/index.js';
+import { allocate, mulDiv, parseMoney, parseQuantity, percentOf, splitTax } from '../src/index.js';
 
 describe('mulDiv', () => {
   it('rounds half up', () => {
@@ -61,5 +61,27 @@ describe('splitTax', () => {
   });
   it('leaves an exempt line alone', () => {
     expect(splitTax(5000, 0, 0, true)).toEqual({ base: 5000, sd: 0, vat: 0, total: 5000 });
+  });
+});
+
+describe('amounts and quantities typed as text (chapter 23)', () => {
+  it('reads an amount into whole poisha without a float', () => {
+    expect(parseMoney('450')).toBe(45000);
+    expect(parseMoney('450.5')).toBe(45050);
+    expect(parseMoney(' 1,250.50 ')).toBe(125050);
+    expect(parseMoney('0.07')).toBe(7);
+    expect(parseMoney('10.37')).toBe(1037); // 10.37 * 100 is 1036.9999999999999 as a float
+    expect(parseMoney('99999999.99')).toBe(9_999_999_999);
+    expect(parseMoney('1,25,000')).toBe(12_500_000); // lakh grouping
+    expect(parseMoney('12,345,678.90')).toBe(1_234_567_890);
+  });
+  it('refuses what is not an amount', () => {
+    for (const bad of ['', ' ', '-5', '4.505', '1e3', 'ten', '12.', '.5', '100000000.00', '8.94011E+12', '450,00', '4,50', ',450', '1,2345', '1,,000']) expect(parseMoney(bad)).toBeNull();
+  });
+  it('reads a quantity into whole thousandths', () => {
+    expect(parseQuantity('24')).toBe(24000);
+    expect(parseQuantity('1.25')).toBe(1250);
+    expect(parseQuantity('0.005')).toBe(5);
+    for (const bad of ['', '-1', '1.2345', 'two', '1,5']) expect(parseQuantity(bad)).toBeNull();
   });
 });

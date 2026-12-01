@@ -92,6 +92,34 @@ export const ERRORS = {
 } as const satisfies Record<string, ErrorDef>;
 
 export type ErrorKey = keyof typeof ERRORS;
+
+// What can be wrong with ONE row of an import (chapter 23). Not errors of a request: an import
+// answers 'ok' and lists the rows it left out, each with the cell at fault and one of these.
+export const ROW_PROBLEMS = {
+  name_missing: { en: 'The product has no name.', bn: 'পণ্যের নাম নেই।' },
+  too_long: { en: 'This text is too long.', bn: 'এই লেখাটি খুব বড়।' },
+  category_missing: { en: 'A new product needs a category.', bn: 'নতুন পণ্যের ক্যাটাগরি দরকার।' },
+  unit_unknown: { en: 'The shop has no unit with this name or symbol.', bn: 'এই নাম বা চিহ্নের কোনো একক দোকানে নেই।' },
+  unit_not_weight: { en: 'A product sold by weight needs a weight unit (g or kg).', bn: 'ওজনে বিক্রি হওয়া পণ্যের ওজনের একক (গ্রাম বা কেজি) দরকার।' },
+  sold_by_bad: { en: 'Write "piece" or "weight".', bn: '"piece" অথবা "weight" লিখুন।' },
+  price_missing: { en: 'A new product needs a price.', bn: 'নতুন পণ্যের দাম দরকার।' },
+  amount_bad: { en: 'Not an amount like 450.00.', bn: '৪৫০.০০ এর মতো টাকার অঙ্ক নয়।' },
+  barcode_bad: { en: 'A barcode is 5 to 14 digits.', bn: 'বারকোড ৫ থেকে ১৪ অঙ্কের হয়।' },
+  barcode_twice: { en: 'The same barcode is written twice in this row.', bn: 'এই সারিতে একই বারকোড দুইবার আছে।' },
+  barcodes_many: { en: 'More than 20 barcodes in one row.', bn: 'এক সারিতে ২০টির বেশি বারকোড।' },
+  barcodes_differ: { en: 'The barcodes of this row already belong to different products or variants.', bn: 'এই সারির বারকোডগুলো ইতিমধ্যে ভিন্ন ভিন্ন পণ্য বা ভ্যারিয়েন্টের।' },
+  pack_incomplete: { en: 'A pack needs both its barcode and its quantity.', bn: 'প্যাকের বারকোড ও পরিমাণ দুটোই দরকার।' },
+  quantity_bad: { en: 'Not a quantity like 24 or 0.5.', bn: '২৪ বা ০.৫ এর মতো পরিমাণ নয়।' },
+  short_code_bad: { en: 'A short code is 1 to 12 letters or digits.', bn: 'শর্ট কোড ১ থেকে ১২টি অক্ষর বা অঙ্ক।' },
+  short_code_taken: { en: 'This short code is already used by another product.', bn: 'এই শর্ট কোড অন্য পণ্যে ব্যবহৃত।' },
+  status_bad: { en: 'Write "on sale" or "off sale".', bn: '"on sale" অথবা "off sale" লিখুন।' },
+  name_ambiguous: { en: 'Several products have this name. Give the row a barcode.', bn: 'এই নামে একাধিক পণ্য আছে। সারিতে একটি বারকোড দিন।' },
+  variant_name_missing: { en: 'This product has variants: say which one.', bn: 'এই পণ্যের ভ্যারিয়েন্ট আছে: কোনটি তা লিখুন।' },
+  variant_unnamed: { en: 'This product has one variant without a name. Name it before adding another.', bn: 'এই পণ্যের একটি নামহীন ভ্যারিয়েন্ট আছে। আরেকটি যোগ করার আগে তার নাম দিন।' },
+  variant_name_taken: { en: 'This product already has a variant with this name.', bn: 'এই পণ্যে এই নামের একটি ভ্যারিয়েন্ট ইতিমধ্যে আছে।' },
+  duplicate_row: { en: 'The same product as an earlier row of this file.', bn: 'এই ফাইলের আগের একটি সারির একই পণ্য।' },
+} as const satisfies Record<string, { en: string; bn: string }>;
+export type RowProblem = keyof typeof ROW_PROBLEMS;
 export type Lang = 'en' | 'bn';
 
 export function errorMessage(key: ErrorKey, lang: Lang = 'en'): string {

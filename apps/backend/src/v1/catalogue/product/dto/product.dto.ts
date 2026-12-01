@@ -83,6 +83,8 @@ export const listProductsDto = z.object({
   search: z.string().trim().max(120).optional(),
   categoryId: z.uuid().optional(),
   status: status.optional(),
+  // The back office's list shows what is on the shelf beside each variant (WS-010).
+  stock: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
 });

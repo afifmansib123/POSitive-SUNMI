@@ -8,6 +8,7 @@ import { AuditService } from '../../platform/audit/audit.service.js';
 import { CatalogueWriter, type Tx, uniqueViolation } from '../catalogue-writer.js';
 import { categories } from '../category/schemas/category.schema.js';
 import { units } from '../unit/schemas/unit.schema.js';
+import { stockLevels } from '../../stock/schemas/stock.schema.js';
 import { internalBarcode } from './barcode.js';
 import type { BarcodeDto, CreateProductDto, ListProductsDto, UpdateProductDto, UpdateVariantDto, VariantDto } from './dto/product.dto.js';
 import { productFilter } from './product-search.js';
@@ -289,7 +290,13 @@ export class ProductService {
       .orderBy(products.name, products.id)
       .limit(filter.pageSize)
       .offset((filter.page - 1) * filter.pageSize);
-    return { total, page: filter.page, pageSize: filter.pageSize, items: await this.assemble(this.db, page.map((p) => p.id)) };
+    const items = await this.assemble(this.db, page.map((p) => p.id));
+    if (!filter.stock) return { total, page: filter.page, pageSize: filter.pageSize, items };
+    // Only read here, never worked out: the level is what StockService.move left (chapter 8).
+    const ids = items.flatMap((p) => p.variants.map((v) => v.id));
+    const levels = ids.length ? await this.db.select({ variantId: stockLevels.variantId, quantity: stockLevels.quantity }).from(stockLevels).where(and(eq(stockLevels.shopId, shopId), inArray(stockLevels.variantId, ids))) : [];
+    const stock = new Map(levels.map((l) => [l.variantId, Number(l.quantity)]));
+    return { total, page: filter.page, pageSize: filter.pageSize, items: items.map((p) => ({ ...p, variants: p.variants.map((v) => ({ ...v, stock: stock.get(v.id) ?? 0 })) })) };
   }
 
   // What does this barcode sell? Used by the back office and by price check.
