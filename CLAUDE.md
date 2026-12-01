@@ -251,6 +251,11 @@ after the code, from the code:
 
 ### Hand tests (the owner's rule, 2026-12-01)
 
+- The owner's later word, the same day: the hand tests are done together in a chapter of their
+  own, the last before the payment gateways. No chapter waits for them, and a hand-over names
+  the rows a chapter added (the whole table is in its document and in `HANDOFF.md`). A session
+  tests what it can itself as it builds, and the chapter document says what that was.
+
 - What only a hand can check (a real scanner, a drawer, paper, a second device) is not left in
   prose. It is a row in the table "Hand tests waiting for the owner".
 - That table is the LAST section of every chapter document, carried forward whole from the
@@ -372,6 +377,20 @@ after the code, from the code:
 - A number in a comment is measured first ("slow", "fast" and "enough" are numbers too).
 - Every backend test file has its own e-mails and shop codes: all files share one database.
 - A check never asserts "if the request worked". It asserts, or the line is not there.
+
+### Reports and files on the web (chapter 27)
+
+- A table a page shows is made once, as cells (`src/lib/export.ts`): `ReportTable` draws it and
+  `ExportButton` writes it. Never a second list of columns for a file.
+- Money in a cell is `{ money: poisha }`. It becomes a number with decimals only in `fileCell`,
+  on its way into a file; nothing is computed from that number.
+- A report page arranges what the backend answered. The only sum a page makes is a foot row
+  over a column of counts; totals of money are the backend's.
+- The days of a report are in the address and are passed on as they are; what a day is, is the
+  backend's `rangeOf`. A refusal of the days is said on the page, not thrown.
+- A file of a list holds the whole filtered list (`allPages`), not the page on the screen.
+- Checks of reports use the day in `e2e/trading.ts`; expected figures are worked out by hand
+  before the check runs.
 
 ## Pricing
 

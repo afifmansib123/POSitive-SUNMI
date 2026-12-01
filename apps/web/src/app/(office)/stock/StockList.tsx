@@ -6,7 +6,9 @@ import { useState } from 'react';
 import { api, explain } from '@/lib/api';
 import { parseQuantity, quantityText } from '@/lib/money';
 import type { StockList as List, StockRow } from '@/lib/types';
+import { allPages, type Table } from '@/lib/export';
 import { Button, Notice, useReady } from '@/ui/bits';
+import { ExportButton } from '@/ui/Report';
 import { useWords } from '@/ui/Words';
 
 // The two parts of every stock page: what is on the shelf, and the documents that changed it.
@@ -59,6 +61,17 @@ export function StockList({ list, filter }: { list: List; filter: Filter }) {
     setBusy(false);
   };
 
+  // The whole list as it is filtered, not the page of it on the screen (WS-048).
+  const exported = async (): Promise<Table[]> => {
+    const q = new URLSearchParams({ filter: filter.filter });
+    if (filter.search) q.set('search', filter.search);
+    const rows = await allPages<StockRow>((path) => api('GET', path), `/stock?${q}`);
+    return [{
+      id: 'stock', title: t('stock'), head: [t('colName'), t('nameBn'), t('fVariant'), t('unit'), t('colQuantity'), t('colAvgCost'), t('colValue')],
+      rows: rows.map((r) => [r.name, r.nameBn, r.variantName, r.unit, { quantity: r.quantity }, { money: r.avgCost }, { money: r.value }]),
+    }];
+  };
+
   return (
     <>
       <StockTabs here="list" />
@@ -74,6 +87,7 @@ export function StockList({ list, filter }: { list: List; filter: Filter }) {
           <button type="submit" data-testid="find">{t('find')}</button>
         </form>
         <span className="grow" />
+        {list.total ? <ExportButton fileName="stock.xlsx" more={exported} /> : null}
         <NewDocumentButtons />
       </div>
       {list.items.length === 0 ? <Notice id="empty" bad={false}>{t('nothingInStockList')}</Notice> : (

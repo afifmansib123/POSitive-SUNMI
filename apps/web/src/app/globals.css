@@ -101,6 +101,14 @@ input[type='date'], input[type='datetime-local'] { width: 100%; padding: 8px 10p
 .covered .field { min-width: 120px; }
 @media (max-width: 640px) { .grid .moment { grid-column: span 2; } }
 
+/* reports: the few figures a report leads with; a foot row that adds a column up */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--step); margin-bottom: var(--step); }
+.tile { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tile span, .tile em { font-size: 0.82rem; color: var(--muted); font-style: normal; }
+.tile strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+tfoot td { font-weight: 600; background: var(--ground); border-top: 2px solid var(--line); border-bottom: 0; }
+.filters input[type='date'] { flex: 1 1 150px; width: auto; }
+
 /* tables */
 .scroll { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
 table { border-collapse: collapse; width: 100%; }

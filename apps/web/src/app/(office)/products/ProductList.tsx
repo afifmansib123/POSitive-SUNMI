@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, explain } from '@/lib/api';
 import type { Category, Paged, Product, Status, Unit } from '@/lib/types';
+import { allPages, type Table } from '@/lib/export';
 import { Button, Notice, useReady } from '@/ui/bits';
+import { ExportButton } from '@/ui/Report';
 import { useWords } from '@/ui/Words';
 
 interface Filter { search: string; categoryId: string; status: string; page: number }
@@ -46,6 +48,18 @@ export function ProductList({ list, categories, units, filter }: { list: Paged<P
     setBusy(false);
   };
   const all = list.items.length > 0 && list.items.every((p) => ticked.includes(p.id));
+  // The whole list as it is filtered, not the page of it on the screen (WS-021): a row a variant.
+  const exported = async (): Promise<Table[]> => {
+    const q = new URLSearchParams({ stock: 'true' });
+    if (filter.search) q.set('search', filter.search);
+    if (filter.categoryId) q.set('categoryId', filter.categoryId);
+    if (filter.status) q.set('status', filter.status);
+    const products = await allPages<Product>((path) => api('GET', path), `/products?${q}`);
+    return [{
+      id: 'products', title: t('products'), head: [t('colName'), t('nameBn'), t('colCategory'), t('fVariant'), t('colPrice'), t('cost'), t('colBarcode'), t('colStock'), t('unit'), t('colStatus')],
+      rows: products.flatMap((p) => p.variants.map((v) => [p.name, p.nameBn, category.get(p.categoryId)?.name ?? '', v.name, { money: v.price }, v.cost === null ? null : { money: v.cost }, v.barcodes.map((b) => b.code).join(' '), { quantity: v.stock ?? 0 }, unit.get(p.unitId)?.symbol ?? '', t(p.status === 'on_sale' ? 'onSale' : 'offSale')])),
+    }];
+  };
 
   return (
     <>
@@ -64,6 +78,7 @@ export function ProductList({ list, categories, units, filter }: { list: Paged<P
           <button type="submit" data-testid="find">{t('find')}</button>
         </form>
         <span className="grow" />
+        {list.total ? <ExportButton fileName="products.xlsx" more={exported} /> : null}
         {edit ? <Link className="button" data-testid="change-prices" href="/products/prices">{t('changePrices')}</Link> : null}
         {edit ? <Link className="button main" data-testid="new-product" href="/products/new">{t('newProduct')}</Link> : null}
       </div>

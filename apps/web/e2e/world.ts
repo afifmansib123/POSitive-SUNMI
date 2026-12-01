@@ -34,9 +34,13 @@ export class World {
     return shop;
   }
 
-  async call<T = any>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, data?: unknown, shopId: string | null = this.shopId): Promise<T> {
-    const headers: Record<string, string> = { Authorization: `Bearer ${this.token}`, 'X-Device-Type': 'web' };
+  // `as`: the call is made as a terminal of the shop would make it (its serial number, and the
+  // token of whoever typed a PIN there): the way sales, shifts and refunds reach the backend.
+  async call<T = any>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, data?: unknown, shopId: string | null = this.shopId, as?: { serial: string; employeeToken?: string }): Promise<T> {
+    const headers: Record<string, string> = { Authorization: `Bearer ${this.token}`, 'X-Device-Type': as ? 'counter' : 'web' };
     if (shopId) headers['X-Shop-Id'] = shopId;
+    if (as) headers['X-Terminal-Serial'] = as.serial;
+    if (as?.employeeToken) headers['X-Employee-Token'] = as.employeeToken;
     if (method === 'POST') headers['Idempotency-Key'] = randomUUID();
     const res = await this.api.fetch(`${BACKEND}${path}`, { method, headers, data });
     const body = await res.json();

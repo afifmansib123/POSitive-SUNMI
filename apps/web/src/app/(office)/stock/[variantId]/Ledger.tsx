@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { Batch, Movement, MovementType, StockRow } from '@/lib/types';
 import type { Word } from '@/lib/words';
+import { ExportButton } from '@/ui/Report';
 import { useWords } from '@/ui/Words';
 
 const KIND: Record<MovementType, Word> = { sale: 'mSale', refund: 'mRefund', stock_in: 'mStockIn', stock_out: 'mStockOut', loss: 'mLoss', stocktake: 'mStocktake' };
@@ -15,7 +16,14 @@ export function Ledger({ row, movements, batches }: { row: StockRow; movements: 
   return (
     <>
       <section className="card">
-        <h2 data-testid="stock-title">{name(row.name, row.nameBn)}{row.variantName ? ` · ${row.variantName}` : ''}</h2>
+        <div className="bar">
+          <h2 className="grow" data-testid="stock-title">{name(row.name, row.nameBn)}{row.variantName ? ` · ${row.variantName}` : ''}</h2>
+          {/* the movement log as a file (WS-048): every movement this page was given */}
+          {movements.length ? <ExportButton fileName="movements.xlsx" tables={[{
+            id: 'movements', title: `${row.name}${row.variantName ? ` ${row.variantName}` : ''}`, head: [t('colWhen'), t('colWhat'), t('colChange'), t('colAfter'), t('colUnitCost'), t('colNote')],
+            rows: movements.map((m) => [{ when: m.at }, t(KIND[m.type]), { quantity: m.quantity }, { quantity: m.balanceAfter }, { money: m.unitCost }, m.note]),
+          }]} /> : null}
+        </div>
         <div className="grid">
           <div className="field"><span>{t('colQuantity')}</span><output data-testid="level" className={row.quantity < 0 ? 'bad' : ''}>{quantity(row.quantity)} {row.unit}</output></div>
           <div className="field"><span>{t('colAvgCost')}</span><output data-testid="avg-cost">৳ {money(row.avgCost)}</output></div>

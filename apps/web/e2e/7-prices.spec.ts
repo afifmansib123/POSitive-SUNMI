@@ -213,6 +213,7 @@ test('categories and the whole sale; the list by state; ended from the list; who
   // someone who may not edit promotions reads them and is offered nothing
   const keeper = await world.employee('Kamal', 'stock_keeper', '4444');
   await page.getByTestId('sign-out').click();
+  await page.waitForURL(/\/sign-in/); // signing out leads there by itself: going there at the same moment cuts one of the two off
   await signIn(page, keeper);
   await page.getByTestId('menu-promotions').click();
   await expect(page.getByTestId('promotion')).toHaveCount(4);

@@ -269,6 +269,7 @@ test('who may: a stock keeper writes documents and edits no product; someone wit
   await expect(page.getByTestId('document-state')).toHaveText('Submitted');
   await expect(page.getByTestId('menu-import')).toHaveCount(0);
   await page.getByTestId('sign-out').click();
+  await page.waitForURL(/\/sign-in/); // signing out leads there by itself: going there at the same moment cuts one of the two off
 
   await signIn(page, cashier);
   await page.goto('/stock');

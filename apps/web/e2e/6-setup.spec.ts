@@ -97,6 +97,7 @@ test('staff: an employee is made, with what is wrong said beside each field; the
 
   // the login made here signs in, and the page is drawn for what the roles allow
   await page.getByTestId('sign-out').click();
+  await page.waitForURL(/\/sign-in/); // signing out leads there by itself: going there at the same moment cuts one of the two off
   await signIn(page, email);
   await expect(page.getByTestId('person')).toHaveText('Karim Uddin');
   await expect(page.getByTestId('menu-staff')).toHaveCount(0);
