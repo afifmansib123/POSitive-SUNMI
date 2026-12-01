@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, explain } from '@/lib/api';
 import type { Category, Paged, Product, Status, Unit } from '@/lib/types';
-import { Button, Notice } from '@/ui/bits';
+import { Button, Notice, useReady } from '@/ui/bits';
 import { useWords } from '@/ui/Words';
 
 interface Filter { search: string; categoryId: string; status: string; page: number }
@@ -18,6 +18,7 @@ export function ProductList({ list, categories, units, filter }: { list: Paged<P
   const [ticked, setTicked] = useState<string[]>([]);
   const [said, setSaid] = useState<{ bad: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const ready = useReady();
   const edit = can('PRODUCTS_EDIT');
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize));
   const category = new Map(categories.map((c) => [c.id, c]));
@@ -44,8 +45,6 @@ export function ProductList({ list, categories, units, filter }: { list: Paged<P
     }
     setBusy(false);
   };
-  // Stock may be below zero (chapter 8); the shared formatter writes amounts that are there.
-  const stock = (n: number) => `${n < 0 ? '-' : ''}${quantity(Math.abs(n))}`;
   const all = list.items.length > 0 && list.items.every((p) => ticked.includes(p.id));
 
   return (
@@ -84,7 +83,7 @@ export function ProductList({ list, categories, units, filter }: { list: Paged<P
           <table data-testid="products">
             <thead>
               <tr>
-                {edit ? <th className="tick"><input type="checkbox" data-testid="tick-all" checked={all} aria-label={t('selected', { n: list.items.length })} onChange={() => setTicked(all ? [] : list.items.map((p) => p.id))} /></th> : null}
+                {edit ? <th className="tick"><input type="checkbox" data-testid="tick-all" disabled={!ready} checked={all} aria-label={t('selected', { n: list.items.length })} onChange={() => setTicked(all ? [] : list.items.map((p) => p.id))} /></th> : null}
                 <th>{t('colName')}</th><th>{t('colCategory')}</th><th className="num">{t('colPrice')}</th><th className="num">{t('colStock')}</th><th>{t('colBarcode')}</th><th>{t('colStatus')}</th>
               </tr>
             </thead>
@@ -94,7 +93,7 @@ export function ProductList({ list, categories, units, filter }: { list: Paged<P
                 const u = unit.get(p.unitId);
                 return (
                   <tr key={p.id} data-testid="product-row">
-                    {edit ? <td className="tick"><input type="checkbox" data-testid="tick" checked={ticked.includes(p.id)} aria-label={p.name} onChange={() => setTicked(ticked.includes(p.id) ? ticked.filter((id) => id !== p.id) : [...ticked, p.id])} /></td> : null}
+                    {edit ? <td className="tick"><input type="checkbox" data-testid="tick" disabled={!ready} checked={ticked.includes(p.id)} aria-label={p.name} onChange={() => setTicked(ticked.includes(p.id) ? ticked.filter((id) => id !== p.id) : [...ticked, p.id])} /></td> : null}
                     <td>
                       <Link href={`/products/${p.id}`} data-testid="product-link">{name(p.name, p.nameBn)}</Link>
                       {p.nameBn ? <div className="muted">{name(p.nameBn, p.name)}</div> : null}
@@ -102,7 +101,7 @@ export function ProductList({ list, categories, units, filter }: { list: Paged<P
                     </td>
                     <td>{c ? name(c.name, c.nameBn) : ''}</td>
                     <td className="num">{p.variants.map((v) => <div key={v.id} className="line">{v.name ? <span className="muted">{v.name} </span> : null}{money(v.price)}</div>)}</td>
-                    <td className="num">{p.variants.map((v) => <div key={v.id} className={`line ${(v.stock ?? 0) < 0 ? 'bad' : ''}`} data-testid="stock">{stock(v.stock ?? 0)} {u?.symbol ?? ''}</div>)}</td>
+                    <td className="num">{p.variants.map((v) => <div key={v.id} className={`line ${(v.stock ?? 0) < 0 ? 'bad' : ''}`} data-testid="stock">{quantity(v.stock ?? 0)} {u?.symbol ?? ''}</div>)}</td>
                     <td>{p.variants.map((v) => <div key={v.id} className="line">{v.barcodes[0]?.code ?? ''}{v.barcodes.length > 1 ? <span className="muted"> {t('more', { n: v.barcodes.length - 1 })}</span> : null}</div>)}</td>
                     <td>
                       <span className={`tag ${p.status === 'on_sale' ? 'good' : 'off'}`} data-testid="status">{t(p.status === 'on_sale' ? 'onSale' : 'offSale')}</span>

@@ -1,0 +1,62 @@
+'use client';
+
+import Link from 'next/link';
+import type { Batch, Movement, MovementType, StockRow } from '@/lib/types';
+import type { Word } from '@/lib/words';
+import { useWords } from '@/ui/Words';
+
+const KIND: Record<MovementType, Word> = { sale: 'mSale', refund: 'mRefund', stock_in: 'mStockIn', stock_out: 'mStockOut', loss: 'mLoss', stocktake: 'mStocktake' };
+// A sale's or a return's document is not a page of the back office yet (the reports chapter).
+const HAS_PAGE: MovementType[] = ['stock_in', 'stock_out', 'loss', 'stocktake'];
+
+// Only reads: every figure here was stored by StockService.move (chapter 8). The newest first.
+export function Ledger({ row, movements, batches }: { row: StockRow; movements: Movement[]; batches: Batch[] }) {
+  const { t, name, money, quantity, when } = useWords();
+  return (
+    <>
+      <section className="card">
+        <h2 data-testid="stock-title">{name(row.name, row.nameBn)}{row.variantName ? ` · ${row.variantName}` : ''}</h2>
+        <div className="grid">
+          <div className="field"><span>{t('colQuantity')}</span><output data-testid="level" className={row.quantity < 0 ? 'bad' : ''}>{quantity(row.quantity)} {row.unit}</output></div>
+          <div className="field"><span>{t('colAvgCost')}</span><output data-testid="avg-cost">৳ {money(row.avgCost)}</output></div>
+          <div className="field"><span>{t('colValue')}</span><output data-testid="value">৳ {money(row.value)}</output></div>
+          <div className="field"><span>{t('colMinStock')}</span><output>{row.minStock === null ? t('none') : `${quantity(row.minStock)} ${row.unit}`}</output></div>
+        </div>
+        <p><Link href={`/products/${row.productId}`} data-testid="to-product">{t('products')}: {name(row.name, row.nameBn)}</Link></p>
+      </section>
+      <section className="card">
+        <h2>{t('movements')}</h2>
+        {movements.length === 0 ? <p className="muted" data-testid="no-movements">{t('noMovements')}</p> : (
+          <div className="scroll">
+            <table data-testid="movements">
+              <thead><tr><th>{t('colWhen')}</th><th>{t('colWhat')}</th><th className="num">{t('colChange')}</th><th className="num">{t('colAfter')}</th><th className="num">{t('colUnitCost')}</th><th>{t('colNote')}</th></tr></thead>
+              <tbody>
+                {movements.map((m) => (
+                  <tr key={m.id} data-testid="movement">
+                    <td>{when(m.at)}</td>
+                    <td>{t(KIND[m.type])}{HAS_PAGE.includes(m.type) ? <> · <Link href={`/stock/documents/${m.documentId}`} data-testid="movement-document">{t('seeDocument')}</Link></> : null}</td>
+                    <td className={`num ${m.quantity < 0 ? 'bad' : ''}`}>{m.quantity > 0 ? '+' : ''}{quantity(m.quantity)}</td>
+                    <td className="num">{quantity(m.balanceAfter)}</td>
+                    <td className="num">{money(m.unitCost)}</td>
+                    <td>{m.note ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {batches.length ? (
+        <section className="card">
+          <h2>{t('batchesOnShelf')}</h2>
+          <div className="scroll">
+            <table data-testid="batches">
+              <thead><tr><th>{t('colBatch')}</th><th>{t('colExpiry')}</th><th className="num">{t('colRemaining')}</th><th className="num">{t('colUnitCost')}</th></tr></thead>
+              <tbody>{batches.map((b) => <tr key={b.id} data-testid="batch"><td>{b.batchNo ?? ''}</td><td>{b.expiry ?? ''}</td><td className="num">{quantity(b.remaining)} {row.unit}</td><td className="num">{money(b.unitCost)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}

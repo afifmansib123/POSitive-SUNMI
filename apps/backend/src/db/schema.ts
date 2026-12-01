@@ -12,6 +12,7 @@ export * from '../v1/pricing/vat-item/schemas/vat-item.schema.js';
 export * from '../v1/catalogue/unit/schemas/unit.schema.js';
 export * from '../v1/catalogue/category/schemas/category.schema.js';
 export * from '../v1/catalogue/product/schemas/product.schema.js';
+export * from '../v1/catalogue/import/schemas/import.schema.js';
 export * from '../v1/pricing/promotion/schemas/promotion.schema.js';
 export * from '../v1/sales/shift/schemas/shift.schema.js';
 export * from '../v1/sales/sale/schemas/sale.schema.js';

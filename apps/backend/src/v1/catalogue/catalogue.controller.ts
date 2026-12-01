@@ -113,11 +113,19 @@ export class CatalogueController {
   // the import is safe to repeat twice over: by its key, and because a row that is found is not made again.
   @Post('products/import/check') @HttpCode(200) @RequirePermission('PRODUCTS_EDIT')
   checkImport(@Ctx() ctx: RequestContext, @Body(new ZodPipe(importDto)) dto: z.infer<typeof importDto>) {
-    return this.imports.check(ctx, dto.rows);
+    return this.imports.check(ctx, dto);
   }
   @Post('products/import') @Idempotent() @RequirePermission('PRODUCTS_EDIT')
   import(@Ctx() ctx: RequestContext, @Body(new ZodPipe(importDto)) dto: z.infer<typeof importDto>) {
-    return this.imports.import(ctx, dto.rows);
+    return this.imports.import(ctx, dto);
+  }
+  @Get('products/imports')
+  listImports(@Ctx() ctx: RequestContext) {
+    return this.imports.list(shop(ctx));
+  }
+  @Delete('products/imports/:id') @RequirePermission('PRODUCTS_EDIT')
+  wipeImport(@Ctx() ctx: RequestContext, @Id() id: string) {
+    return this.imports.wipe(ctx, id);
   }
   @Get('products/:id')
   getProduct(@Ctx() ctx: RequestContext, @Id() id: string) {

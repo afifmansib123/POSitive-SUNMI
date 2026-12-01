@@ -3,26 +3,29 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { Access } from '@/lib/types';
+import { useReady } from './bits';
 import { useWords } from './Words';
 
 // Switches the language for this browser and draws the page again in it.
 export function LanguageButton() {
   const { t, lang } = useWords();
   const router = useRouter();
+  const ready = useReady();
   const flip = async () => {
     await fetch('/api/session', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: lang === 'bn' ? 'en' : 'bn' }) });
     router.refresh();
   };
-  return <button type="button" className="quiet" data-testid="language" onClick={flip}>{t('language')}</button>;
+  return <button type="button" className="quiet" data-testid="language" disabled={!ready} onClick={flip}>{t('language')}</button>;
 }
 
 export function SignOutButton() {
   const { t } = useWords();
+  const ready = useReady();
   const out = async () => {
     await fetch('/api/session', { method: 'DELETE' });
     window.location.assign('/sign-in');
   };
-  return <button type="button" className="quiet" data-testid="sign-out" onClick={out}>{t('signOut')}</button>;
+  return <button type="button" className="quiet" data-testid="sign-out" disabled={!ready} onClick={out}>{t('signOut')}</button>;
 }
 
 // The top of every page of the back office: the shop, the menu, the person. The menu shows only
@@ -33,6 +36,7 @@ export function Frame({ access, shops }: { access: Access; shops: number }) {
   const menu = [
     { href: '/products', word: 'products' as const, show: true },
     { href: '/categories', word: 'categoriesAndUnits' as const, show: true },
+    { href: '/stock', word: 'stock' as const, show: true },
     { href: '/import', word: 'importList' as const, show: can('PRODUCTS_EDIT') },
   ].filter((m) => m.show);
   return (

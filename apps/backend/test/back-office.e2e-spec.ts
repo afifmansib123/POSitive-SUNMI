@@ -292,6 +292,10 @@ describe('rows that cannot be used', () => {
       variant_name_missing: await faultOf({ name: 'T-shirt', price: '1' }),
       variant_unnamed: await faultOf({ name: 'Cola 250 ml', variant: 'Can', price: '1' }),
       variant_name_taken: await faultOf({ name: 'T-shirt', variant: 'Large', barcodes: '8941100000048' }), // S would become a second Large
+      // opening stock (chapter 24)
+      stock_cost_missing: await faultOf({ ...ok, stock: '5' }),
+      quantity_whole: await faultOf({ ...ok, cost: '1', stock: '1.5' }),
+      date_bad: await faultOf({ ...ok, expiry: 'June' }),
     };
     expect(seen).toEqual({
       name_missing: 'name: name_missing', too_long: 'brand: too_long', category_missing: 'category: category_missing', unit_unknown: 'unit: unit_unknown',
@@ -300,6 +304,7 @@ describe('rows that cannot be used', () => {
       pack_incomplete: 'packQuantity: pack_incomplete', quantity_bad: 'packQuantity: quantity_bad', short_code_bad: 'shortCode: short_code_bad',
       short_code_taken: 'shortCode: short_code_taken', status_bad: 'status: status_bad', variant_name_missing: 'variant: variant_name_missing',
       variant_unnamed: 'variant: variant_unnamed', variant_name_taken: 'variant: variant_name_taken',
+      stock_cost_missing: 'cost: stock_cost_missing', quantity_whole: 'stock: quantity_whole', date_bad: 'expiry: date_bad',
     });
 
     // Two that need more than one row.
@@ -316,6 +321,11 @@ describe('rows that cannot be used', () => {
     expect(await faultOf({ name: 'same NAME', price: '2' })).toBe('name: name_ambiguous');
     expect(counts(await check([{ name: 'Same name', price: '2', barcodes: '3330002' }]))).toEqual({ created: 0, updated: 1, unchanged: 0, failed: 0 });
     seen.name_ambiguous = 'seen';
+    // A product whose stock has already moved is not opened by a list.
+    const [lentil] = await find('Lentil');
+    await call('put', `/stock-documents/${randomUUID()}`, owner, { type: 'in', lines: [{ variantId: lentil.variants[0].id, quantity: 3000, unitCost: 900 }] });
+    expect(await faultOf({ name: 'Lentil 1 kg', cost: '9', stock: '5' })).toBe('stock: stock_already_there');
+    seen.stock_already_there = 'seen';
 
     // Nothing in the list of reasons is without a test, and each has its words in both languages.
     expect(Object.keys(seen).sort()).toEqual(Object.keys(ROW_PROBLEMS).sort());

@@ -46,6 +46,8 @@ export const ERRORS = {
   SHORT_CODE_TAKEN: { code: '150006', http: 409, en: 'This short code is already used.', bn: 'এই শর্ট কোড ইতিমধ্যে ব্যবহৃত।' },
   VARIANT_LAST: { code: '150007', http: 409, en: 'A product must keep at least one variant.', bn: 'একটি পণ্যে অন্তত একটি ভ্যারিয়েন্ট থাকতে হবে।' },
   VARIANT_IS_DEFAULT: { code: '150008', http: 409, en: 'Make another variant the default first.', bn: 'আগে অন্য একটি ভ্যারিয়েন্টকে ডিফল্ট করুন।' },
+  IMPORT_IN_USE: { code: '150009', http: 409, en: 'Something was sold, counted or moved since this import. It is no trial any more and cannot be wiped.', bn: 'এই আমদানির পর কিছু বিক্রি, গণনা বা স্থানান্তর হয়েছে। এটি আর পরীক্ষামূলক নয় এবং মুছে ফেলা যাবে না।' },
+  IMPORT_WIPED: { code: '150010', http: 409, en: 'This import was wiped. Start a new one.', bn: 'এই আমদানি মুছে ফেলা হয়েছে। নতুন একটি শুরু করুন।' },
   // 16xxxx pricing: VAT items, promotions, price check
   VAT_ITEM_NAME_TAKEN: { code: '160001', http: 409, en: 'A VAT item with this name already exists.', bn: 'এই নামে একটি ভ্যাট আইটেম ইতিমধ্যে আছে।' },
   VAT_ITEM_IN_USE: { code: '160002', http: 409, en: 'Categories still use this VAT item.', bn: 'ক্যাটাগরিতে এখনও এই ভ্যাট আইটেম ব্যবহৃত হচ্ছে।' },
@@ -117,6 +119,10 @@ export const ROW_PROBLEMS = {
   variant_name_missing: { en: 'This product has variants: say which one.', bn: 'এই পণ্যের ভ্যারিয়েন্ট আছে: কোনটি তা লিখুন।' },
   variant_unnamed: { en: 'This product has one variant without a name. Name it before adding another.', bn: 'এই পণ্যের একটি নামহীন ভ্যারিয়েন্ট আছে। আরেকটি যোগ করার আগে তার নাম দিন।' },
   variant_name_taken: { en: 'This product already has a variant with this name.', bn: 'এই পণ্যে এই নামের একটি ভ্যারিয়েন্ট ইতিমধ্যে আছে।' },
+  stock_cost_missing: { en: 'Opening stock needs a cost: what one unit is worth.', bn: 'শুরুর স্টকের জন্য ক্রয়মূল্য দরকার: এক এককের দাম কত।' },
+  stock_already_there: { en: 'This product already has stock movements. Correct its stock with a stocktake.', bn: 'এই পণ্যের স্টক ইতিমধ্যে নড়াচড়া করেছে। স্টকটেক দিয়ে স্টক ঠিক করুন।' },
+  quantity_whole: { en: 'This unit is counted in whole numbers.', bn: 'এই একক পূর্ণ সংখ্যায় গণনা হয়।' },
+  date_bad: { en: 'Not a date like 2027-06-30.', bn: '২০২৭-০৬-৩০ এর মতো তারিখ নয়।' },
   duplicate_row: { en: 'The same product as an earlier row of this file.', bn: 'এই ফাইলের আগের একটি সারির একই পণ্য।' },
 } as const satisfies Record<string, { en: string; bn: string }>;
 export type RowProblem = keyof typeof ROW_PROBLEMS;

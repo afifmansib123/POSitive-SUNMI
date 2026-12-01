@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import { ERRORS, type ErrorKey } from '@positive/error-codes';
 import type { Me } from '@/lib/types';
-import { Notice } from '@/ui/bits';
+import { Notice, useReady } from '@/ui/bits';
 import { LanguageButton, SignOutButton } from '@/ui/Frame';
 import { useWords } from '@/ui/Words';
 
 export function Shops({ shops }: { shops: Me['shops'] }) {
   const { t, lang } = useWords();
   const [problem, setProblem] = useState<string | null>(null);
+  const ready = useReady();
   const pick = async (shopId: string) => {
     const answer = await fetch('/api/session', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shopId }) })
       .then((r) => r.json() as Promise<{ ok: boolean; error?: string }>)
@@ -24,7 +25,7 @@ export function Shops({ shops }: { shops: Me['shops'] }) {
       {shops.length === 0 ? <Notice id="no-shops" bad>{t('noShops')}</Notice> : null}
       <div className="card list">
         {shops.map((s) => (
-          <button key={s.id} type="button" className="row-button" data-testid={`shop-${s.code}`} onClick={() => pick(s.id)}>
+          <button key={s.id} type="button" className="row-button" data-testid={`shop-${s.code}`} disabled={!ready} onClick={() => pick(s.id)}>
             <strong>{s.name}</strong> <span className="muted">{s.code}</span>
           </button>
         ))}

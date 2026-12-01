@@ -22,6 +22,18 @@ export interface Setting { key: string; value: unknown; version: number }
 // What POST /products/import and its check answer.
 export interface Fault { field: string; problem: string; detail?: string }
 export interface ImportResult {
-  checkOnly: boolean; rows: number; created: number; updated: number; unchanged: number; failed: number; newProducts: number;
+  checkOnly: boolean; rows: number; created: number; updated: number; unchanged: number; failed: number; newProducts: number; stockLines: number; stockValue: number;
   newCategories: string[]; faults: { row: number; name: string; faults: Fault[] }[];
 }
+
+// Stock (chapters 8 and 24).
+export interface StockRow { variantId: string; productId: string; name: string; nameBn: string | null; variantName: string; unit: string; quantity: number; avgCost: number; value: number; minStock: number | null; soldOut: boolean }
+export interface StockList { items: StockRow[]; total: number; value: number; page: number; pageSize: number }
+export type MovementType = 'sale' | 'refund' | 'stock_in' | 'stock_out' | 'loss' | 'stocktake';
+export interface Movement { id: string; type: MovementType; quantity: number; balanceAfter: number; unitCost: number; documentId: string; note: string | null; at: string }
+export interface Batch { id: string; batchNo: string | null; expiry: string | null; remaining: number; unitCost: number }
+export type DocumentType = 'in' | 'out' | 'loss' | 'stocktake' | 'opening';
+export interface StockDocumentLine { lineNo: number; variantId: string; quantity: number; unitCost: number | null; batchNo: string | null; expiry: string | null; systemQuantity: number | null; difference: number | null; name: string | null; nameBn: string | null; variantName: string | null; unit: string | null }
+export interface StockDocument { id: string; type: DocumentType; status: 'held' | 'submitted' | 'wiped'; reason: string | null; lines: number; value: number; createdAt: string; submittedAt: string | null; items: StockDocumentLine[] }
+export type StockDocumentSummary = Omit<StockDocument, 'items'>;
+export interface ImportRun { id: string; fileName: string | null; createdAt: string; rows: number; created: number; updated: number; unchanged: number; failed: number; openingDate: string | null; stockLines: number; stockValue: number; wipedAt: string | null }

@@ -47,7 +47,7 @@ test('an owner with one shop lands in it; the token is not readable by the page;
   await expect(page.getByTestId('shop-name')).toHaveText('Notun Bazar');
   await expect(page.getByTestId('person')).toHaveText('Owner');
   await expect(page.getByTestId('switch-shop')).toHaveCount(0); // nothing to switch to
-  for (const item of ['products', 'categories', 'import']) await expect(page.getByTestId(`menu-${item}`)).toBeVisible();
+  for (const item of ['products', 'categories', 'stock', 'import']) await expect(page.getByTestId(`menu-${item}`)).toBeVisible();
 
   const cookies = await context.cookies();
   expect(cookies.find((c) => c.name === 'positive_token')).toMatchObject({ httpOnly: true, sameSite: 'Lax' });
@@ -151,6 +151,31 @@ test('someone who may not edit products sees them, and is offered nothing that c
   expect((await res.json()).error).toBe('NO_PERMISSION');
 });
 
+test('a control is not offered before the page has woken up', async ({ page }) => {
+  // A page arrives drawn by the server and is dead until its script has taken over. What is
+  // ticked or typed in that moment is lost (chapter 24: a tick that unticked itself on a slow
+  // machine). So the page as the server sends it has every such control disabled...
+  const world = await World.owner();
+  await world.shop();
+  await world.rows([{ name: 'Rice', category: 'Grocery', price: '450' }]);
+  const asSent = async (path: string, testId: string) => new RegExp(`<(input|button|select)[^>]*data-testid="${testId}"[^>]*>`).exec(await (await page.request.get(path)).text())?.[0] ?? 'not there';
+  for (const id of ['login', 'password', 'sign-in', 'language']) expect(await asSent('/sign-in', id)).toContain('disabled');
+  await signIn(page, world.email);
+  for (const id of ['tick-all', 'tick', 'language', 'sign-out']) expect(await asSent('/products', id)).toContain('disabled');
+  // ...and the plain form that needs no script is not: searching works on a dead page
+  expect(await asSent('/products', 'search')).not.toContain('disabled');
+  // awake, they are there to be used
+  await page.goto('/products');
+  for (const id of ['tick-all', 'tick', 'language', 'sign-out']) await expect(page.getByTestId(id)).toBeEnabled();
+  // on a machine twenty times slower the tick still takes
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 });
+  await page.goto('/products');
+  await page.getByTestId('tick-all').check();
+  await expect(page.getByTestId('batch-count')).toHaveText('1 selected');
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+});
+
 test('on a phone nothing is wider than the screen', async ({ page }) => {
   const world = await World.owner();
   await world.shop();
@@ -159,7 +184,7 @@ test('on a phone nothing is wider than the screen', async ({ page }) => {
   await page.goto('/sign-in');
   await fits(page);
   await signIn(page, world.email);
-  for (const path of ['/products', '/categories', '/import', '/products/new']) {
+  for (const path of ['/products', '/categories', '/import', '/products/new', '/stock', '/stock/documents', '/stock/documents/new?type=in']) {
     await page.goto(path);
     await fits(page);
   }

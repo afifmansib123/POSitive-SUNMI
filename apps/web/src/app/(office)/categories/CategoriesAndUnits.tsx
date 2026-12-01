@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { api, ApiError, explain } from '@/lib/api';
 import type { Category, Unit, VatItem } from '@/lib/types';
 import type { Word } from '@/lib/words';
-import { Button, Field, Notice, Pick, Remove } from '@/ui/bits';
+import { Button, Field, Notice, Pick, Remove, useReady } from '@/ui/bits';
 import { useWords } from '@/ui/Words';
 
 // Two short lists, each row saved by itself. After every change the list is fetched again: the
@@ -107,6 +107,7 @@ function UnitRow({ u, edit, busy, said, onSave, onRemove }: { u?: Unit; edit: bo
   const [f, setF] = useState({ name: u?.name ?? '', nameBn: u?.nameBn ?? '', symbol: u?.symbol ?? '', allowsDecimal: u?.allowsDecimal ?? false, grams: u?.gramsPerUnit ? String(u.gramsPerUnit) : '' });
   const [problems, setProblems] = useState<Partial<Record<'name' | 'symbol' | 'grams', Word>>>({});
   const id = u ? `unit-${u.symbol}` : 'new-unit';
+  const ready = useReady();
   const save = () => {
     const found: typeof problems = {};
     if (!f.name.trim()) found.name = 'needAName';
@@ -124,7 +125,7 @@ function UnitRow({ u, edit, busy, said, onSave, onRemove }: { u?: Unit; edit: bo
         <Field id={`${id}-symbol`} label={t('symbol')} value={f.symbol} onChange={(v) => setF({ ...f, symbol: v })} error={problems.symbol ? t(problems.symbol) : null} disabled={!edit || busy} width="short" />
         <Field id={`${id}-grams`} label={t('grams')} value={f.grams} onChange={(v) => setF({ ...f, grams: v })} error={problems.grams ? t(problems.grams) : null} disabled={!edit || busy} numeric width="short" />
         <div className="field actions">
-          <label className="check"><input type="checkbox" data-testid={`${id}-fractions`} checked={f.allowsDecimal} disabled={!edit || busy} onChange={(e) => setF({ ...f, allowsDecimal: e.target.checked })} /> {t('fractions')}</label>
+          <label className="check"><input type="checkbox" data-testid={`${id}-fractions`} checked={f.allowsDecimal} disabled={!edit || busy || !ready} onChange={(e) => setF({ ...f, allowsDecimal: e.target.checked })} /> {t('fractions')}</label>
           {edit ? <Button id={`${id}-save`} kind={u ? undefined : 'main'} disabled={busy} onClick={save}>{t(u ? 'save' : 'add')}</Button> : null}
           {edit && onRemove ? <Remove id={`${id}-remove`} disabled={busy} onConfirm={onRemove} /> : null}
         </div>

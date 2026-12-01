@@ -1,6 +1,6 @@
 'use client';
 
-import { formatMoney, formatQuantity, formatRate } from '@positive/documents';
+import { formatDhaka, formatMoney, formatQuantity, formatRate } from '@positive/documents';
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import type { Lang } from '@/lib/session';
 import { say } from '@/lib/words';
@@ -25,7 +25,10 @@ export function useWords() {
     // A thing with two names: the Bangla one when the person reads Bangla and it has one.
     name: (en: string, bn?: string | null) => (setup.lang === 'bn' && bn ? bn : en),
     money: (poisha: number) => formatMoney(poisha, setup),
-    quantity: (thousandths: number) => formatQuantity(thousandths, setup),
+    // A level may be below zero (chapter 8); the shared formatter writes amounts that are there.
+    quantity: (thousandths: number) => `${thousandths < 0 ? '-' : ''}${formatQuantity(Math.abs(thousandths), setup)}`,
+    // A moment, as the shop's day has it (Dhaka), in the shop's numerals.
+    when: (iso: string) => formatDhaka(iso, setup),
     rate: (basisPoints: number) => formatRate(basisPoints, setup),
     can: (permission: string) => setup.permissions.includes(`WEB_${permission}`),
   }), [setup]);

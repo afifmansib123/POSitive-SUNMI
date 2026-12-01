@@ -32,6 +32,8 @@ export const products = pgTable(
     status: varchar({ length: 10 }).notNull().default('on_sale'), // on_sale | off_sale
     // Set when the product was pushed from the owner's shared catalogue (second-shop chapter).
     sourceId: uuid(),
+    // Set when an import made the product (chapter 24): the run it came from, so a trial run can be wiped.
+    importId: uuid(),
     rev: bigint({ mode: 'number' }).notNull(),
     deletedAt: timestamp({ withTimezone: true }),
   },
@@ -39,6 +41,7 @@ export const products = pgTable(
     uniqueIndex('products_shop_short_code').on(t.shopId, sql`upper(${t.shortCode})`).where(sql`${t.deletedAt} is null`),
     index('products_shop_rev').on(t.shopId, t.rev, t.id),
     index('products_shop_category').on(t.shopId, t.categoryId),
+    index('products_import').on(t.importId).where(sql`${t.importId} is not null`),
   ],
 );
 

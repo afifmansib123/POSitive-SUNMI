@@ -4,6 +4,7 @@ import { AppError } from '../../common/app-error.js';
 import type { RequestContext } from '../../common/request-context.js';
 import { type Db, InjectDb } from '../../db/db.module.js';
 import { products, variants } from '../catalogue/product/schemas/product.schema.js';
+import { units } from '../catalogue/unit/schemas/unit.schema.js';
 import { AuditService } from '../platform/audit/audit.service.js';
 import { PushService } from '../platform/push/push.service.js';
 import { stockBatches, stockLevels, stockMovements } from './schemas/stock.schema.js';
@@ -35,7 +36,8 @@ export class StockQueryService {
       // value = what is there x what a unit cost. Stock that is not there has no value.
       value: sql<number>`round(greatest(coalesce(${stockLevels.quantity}, 0), 0) * coalesce(${stockLevels.avgCost}, 0) / 1000.0)`.mapWith(Number),
       minStock: stockLevels.minStock, soldOut: sql<boolean>`coalesce(${stockLevels.soldOut}, false)`,
-    }).from(variants).innerJoin(products, eq(products.id, variants.productId))
+      unit: units.symbol, // what the quantity is counted in (the back office writes "12.5 kg")
+    }).from(variants).innerJoin(products, eq(products.id, variants.productId)).innerJoin(units, eq(units.id, products.unitId))
       .leftJoin(stockLevels, and(eq(stockLevels.variantId, variants.id), eq(stockLevels.shopId, shopId)));
     const items = await from().where(where).orderBy(asc(products.name), asc(variants.name), asc(variants.id)).limit(q.pageSize).offset((q.page - 1) * q.pageSize);
     const [totals] = await this.db
@@ -44,6 +46,21 @@ export class StockQueryService {
       .leftJoin(stockLevels, and(eq(stockLevels.variantId, variants.id), eq(stockLevels.shopId, shopId)))
       .where(where);
     return { items, total: totals!.total, value: totals!.value, page: q.page, pageSize: q.pageSize };
+  }
+
+  // One variant as the list shows it: what it is called, its unit, level, cost and value. For
+  // the page that explains a level by its movements (chapter 24).
+  async one(shopId: string, variantId: string) {
+    const [row] = await this.db.select({
+      variantId: variants.id, productId: products.id, name: products.name, nameBn: products.nameBn, variantName: variants.name, unit: units.symbol,
+      quantity: sql<number>`coalesce(${stockLevels.quantity}, 0)`.mapWith(Number), avgCost: sql<number>`coalesce(${stockLevels.avgCost}, 0)`.mapWith(Number),
+      value: sql<number>`round(greatest(coalesce(${stockLevels.quantity}, 0), 0) * coalesce(${stockLevels.avgCost}, 0) / 1000.0)`.mapWith(Number),
+      minStock: stockLevels.minStock, soldOut: sql<boolean>`coalesce(${stockLevels.soldOut}, false)`,
+    }).from(variants).innerJoin(products, eq(products.id, variants.productId)).innerJoin(units, eq(units.id, products.unitId))
+      .leftJoin(stockLevels, and(eq(stockLevels.variantId, variants.id), eq(stockLevels.shopId, shopId)))
+      .where(and(eq(variants.id, variantId), eq(variants.shopId, shopId)));
+    if (!row) throw new AppError('NOT_FOUND');
+    return row;
   }
 
   // The ledger of one variant, newest first: why the level is what it is.

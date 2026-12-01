@@ -8,7 +8,7 @@ import { StockDocumentService } from './stock-document.service.js';
 import { StockQueryService } from './stock-query.service.js';
 
 const listDocumentsDto = z.object({
-  type: z.enum(['in', 'out', 'loss', 'stocktake']).optional(), status: z.enum(['held', 'submitted']).optional(),
+  type: z.enum(['in', 'out', 'loss', 'stocktake', 'opening']).optional(), status: z.enum(['held', 'submitted', 'wiped']).optional(),
   page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 const shop = (ctx: RequestContext) => {
@@ -38,6 +38,10 @@ export class StockController {
   @Get('stock/expiring')
   expiring(@Ctx() ctx: RequestContext, @Query(new ZodPipe(expiringDto)) q: z.infer<typeof expiringDto>) {
     return this.stock.expiring(shop(ctx), q.days);
+  }
+  @Get('stock/:variantId')
+  one(@Ctx() ctx: RequestContext, @Id('variantId') variantId: string) {
+    return this.stock.one(shop(ctx), variantId);
   }
   @Get('stock/:variantId/movements')
   movements(@Ctx() ctx: RequestContext, @Id('variantId') variantId: string) {

@@ -12,10 +12,20 @@ export const importRowDto = z.object({
   barcodes: cell, // one or several codes, separated by spaces, commas or semicolons
   packBarcode: cell, packQuantity: cell, packPrice: cell,
   brand: cell, supplierItemCode: cell, shortCode: cell, status: cell,
+  // Opening stock (chapter 24): how much is on the shelf, valued at `cost`; its batch and expiry (YYYY-MM-DD).
+  stock: cell, batch: cell, expiry: cell,
 });
 // A whole file can be checked in one request (so two rows far apart that are the same product
 // are seen); the import itself is sent in parts by the back office.
-export const importDto = z.object({ rows: z.array(importRowDto).min(1).max(50_000) });
+export const importDto = z.object({
+  // The run these rows belong to: made up by the back office, the same for every part of one file.
+  // With it the products made can be found again (and wiped), and all opening stock is one document.
+  importId: z.uuid().optional(),
+  fileName: z.string().trim().max(200).optional(),
+  openingDate: z.iso.date().optional(), // the day the opening stock is dated; today when left out
+  rows: z.array(importRowDto).min(1).max(50_000),
+});
+export type ImportDto = z.infer<typeof importDto>;
 
 export type ImportRow = z.infer<typeof importRowDto>;
 export type ImportField = Exclude<keyof ImportRow, 'row'>;

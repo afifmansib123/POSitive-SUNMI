@@ -22,6 +22,10 @@ export const FIELDS = [
   { field: 'supplierItemCode', word: 'fSupplierCode', aliases: ['supplier item code', 'supplier code', 'supplier sku', 'sku'] },
   { field: 'shortCode', word: 'fShortCode', aliases: ['short code', 'plu', 'quick code'] },
   { field: 'status', word: 'fStatus', aliases: ['status', 'on sale'] },
+  // Opening stock (chapter 24): what is on the shelf, valued at the row's cost.
+  { field: 'stock', word: 'fStock', aliases: ['stock', 'opening stock', 'quantity', 'qty', 'on hand', 'stock quantity', 'স্টক', 'পরিমাণ'] },
+  { field: 'batch', word: 'fBatch', aliases: ['batch', 'batch no', 'lot'] },
+  { field: 'expiry', word: 'fExpiry', aliases: ['expiry', 'expiry date', 'exp', 'best before', 'মেয়াদ'] },
 ] as const;
 export type Field = (typeof FIELDS)[number]['field'];
 export type Mapping = Partial<Record<Field, number>>; // field -> index of the file's column
@@ -127,11 +131,11 @@ export async function readFile(file: File): Promise<string[][]> {
 }
 
 // The template a manager can fill in: the titles this page recognises, and rows that show a
-// product with a carton, a product in two sizes, and one sold by weight.
+// product with a carton, a product in two sizes, and one sold by weight, each with what is on the shelf.
 export const TEMPLATE: string[][] = [
   FIELDS.map((f) => f.aliases[0]),
-  ['Miniket Rice 5 kg', 'মিনিকেট চাল ৫ কেজি', 'Rice', 'pc', 'piece', '', '450.00', '410.00', '8941100000017', '18941100000014', '4', '1750.00', 'Chashi', 'CH-R5', '', 'on sale'],
-  ['T-shirt', 'টি-শার্ট', 'Clothes', 'pc', 'piece', 'Small', '350.00', '220.00', '8941100000048', '', '', '', '', '', '', 'on sale'],
-  ['T-shirt', 'টি-শার্ট', 'Clothes', 'pc', 'piece', 'Large', '380.00', '240.00', '8941100000055', '', '', '', '', '', '', 'on sale'],
-  ['Onion (loose)', 'পেঁয়াজ (খোলা)', 'Vegetables', 'kg', 'weight', '', '85.50', '70.00', '00123', '', '', '', '', '', 'ONION', 'on sale'],
+  ['Miniket Rice 5 kg', 'মিনিকেট চাল ৫ কেজি', 'Rice', 'pc', 'piece', '', '450.00', '410.00', '8941100000017', '18941100000014', '4', '1750.00', 'Chashi', 'CH-R5', '', 'on sale', '40', 'LOT-7', '2027-06-30'],
+  ['T-shirt', 'টি-শার্ট', 'Clothes', 'pc', 'piece', 'Small', '350.00', '220.00', '8941100000048', '', '', '', '', '', '', 'on sale', '7', '', ''],
+  ['T-shirt', 'টি-শার্ট', 'Clothes', 'pc', 'piece', 'Large', '380.00', '240.00', '8941100000055', '', '', '', '', '', '', 'on sale', '3', '', ''],
+  ['Onion (loose)', 'পেঁয়াজ (খোলা)', 'Vegetables', 'kg', 'weight', '', '85.50', '70.00', '00123', '', '', '', '', '', 'ONION', 'on sale', '12.5', '', ''],
 ];

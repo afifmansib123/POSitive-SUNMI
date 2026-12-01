@@ -193,13 +193,16 @@ test('the list to fill in can be downloaded, and comes back in as it went out', 
   const file = path.join(FILES, 'product-list.csv');
   await download.saveAs(file);
   await page.getByTestId('file').setInputFiles(file);
-  await expect(page.getByTestId('file-read')).toHaveText('product-list.csv: 4 rows, 16 columns');
+  await expect(page.getByTestId('file-read')).toHaveText('product-list.csv: 4 rows, 19 columns');
   for (const select of await page.locator('select[data-testid^="match-"]').all()) await expect(select.locator('option:checked')).not.toHaveText('(not in the file)');
   await page.getByTestId('check').click();
   expect(await counts(page, 'will')).toEqual(['add 4 rows as new', 'change 0 that are there', 'find 0 already as the file says', 'leave out 0 rows']);
+  // since chapter 24 the list to fill in also says what is on the shelf: 40 x 410 + 7 x 220 + 3 x 240 + 12.5 x 70
+  await expect(page.getByTestId('will-stock')).toHaveText('bring in opening stock for 4 rows, worth ৳ 19,535.00 at cost');
   await page.getByTestId('import').click();
   await expect(page.getByTestId('imported')).toBeVisible();
   expect(await world.total()).toBe(3);
+  expect(await world.call('GET', '/stock?pageSize=1')).toMatchObject({ total: 4, value: 1_953_500 });
 });
 
 test('an import that is cut off is taken up again, and no row is made twice', async ({ page }) => {

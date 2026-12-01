@@ -308,6 +308,34 @@ after the code, from the code:
   implementation that "validates".
 - The page (`src/lib/sheet.ts`) reads a file and carries cells as text. It judges nothing.
 
+### Stock on the web, opening stock, a wiped trial (chapter 24)
+
+- A stock page only reads what `StockService.move` stored: the level, the average, the balance
+  after a movement. It works out nothing. Quantities are written with their unit.
+- A document written on the web has an id the page makes once (`crypto.randomUUID()` in state)
+  and is sent by `PUT`; anything that changes stock asks once more on its button.
+- An import gives opening stock only to a variant with no stock movement. Never let a list set
+  a level that sales or counts have made: that is a stocktake's work, and it leaves a record.
+- Opening stock goes through `StockService.move` on the run's one `opening` document. A check
+  posts nothing; it counts.
+- `StockService.erase` is the only code that removes rows of the ledger, only for an `opening`
+  document, and only called by the wipe of a run that nothing else has touched. Do not widen it.
+- Every part of one imported file carries the run's id (`importId`). What a run made must be
+  findable by that id, or it cannot be wiped.
+- Run `pnpm typecheck` before `pnpm test:browser`: the build the checks start type-checks the
+  check files, and says only that the server did not start.
+- A guess about why something is slow is tested by measuring. If the number does not move, the
+  change comes out again.
+- A control does nothing before the page's script has taken over: `Field`, `Pick`, `Button` and
+  anything written by hand are disabled until `useReady()` says so. A plain form that needs no
+  script (the search) is not.
+- After many rows written at once the database must look at its tables again
+  (`refreshStatistics` in the import, as a run doubles; never after every part).
+- A slow statement is found by logging (`log_min_duration_statement`), not by adding an index on
+  a guess. An index that did not change a measured time comes out again.
+- A browser check that changes something by a request (the language) waits to see it changed
+  before it opens another address.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

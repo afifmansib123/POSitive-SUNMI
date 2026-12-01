@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { AppError } from '../../common/app-error.js';
 import type { RequestContext } from '../../common/request-context.js';
 import { type Db, InjectDb } from '../../db/db.module.js';
-import { variants } from '../catalogue/product/schemas/product.schema.js';
+import { products, variants } from '../catalogue/product/schemas/product.schema.js';
+import { units } from '../catalogue/unit/schemas/unit.schema.js';
 import { AuditService } from '../platform/audit/audit.service.js';
 import { PushService } from '../platform/push/push.service.js';
 import type { StockDocumentDto } from './dto/stock.dto.js';
@@ -88,8 +89,14 @@ export class StockDocumentService {
     const [doc] = await this.db.select().from(stockDocuments).where(and(eq(stockDocuments.id, id), eq(stockDocuments.shopId, shopId)));
     if (!doc) throw new AppError('NOT_FOUND');
     const { requestHash: _, ...rest } = doc;
-    const lines = await this.db.select().from(stockDocumentLines).where(eq(stockDocumentLines.documentId, id)).orderBy(stockDocumentLines.lineNo);
-    return { ...rest, items: lines };
+    // Each line with what it is called, so a document can be read by a person (chapter 24). A
+    // product deleted since still has its name: rows are marked, never removed.
+    const lines = await this.db
+      .select({ line: stockDocumentLines, name: products.name, nameBn: products.nameBn, variantName: variants.name, unit: units.symbol })
+      .from(stockDocumentLines)
+      .leftJoin(variants, eq(variants.id, stockDocumentLines.variantId)).leftJoin(products, eq(products.id, variants.productId)).leftJoin(units, eq(units.id, products.unitId))
+      .where(eq(stockDocumentLines.documentId, id)).orderBy(stockDocumentLines.lineNo);
+    return { ...rest, items: lines.map(({ line, ...names }) => ({ ...line, ...names })) };
   }
 
   async list(shopId: string, q: { type?: string; status?: string; page: number; pageSize: number }) {

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { mulDiv } from '@positive/pricing';
 import type { Tx } from '../catalogue/catalogue-writer.js';
-import { type MovementType, stockBatches, stockLevels, stockMovements } from './schemas/stock.schema.js';
+import { type MovementType, stockBatches, stockDocumentLines, stockDocuments, stockLevels, stockMovements } from './schemas/stock.schema.js';
 
 export interface Move {
   variantId: string;
@@ -62,6 +62,22 @@ export class StockService {
       out[i] = { variantId: m.variantId, quantity: level!.quantity, avgCost: level!.avgCost, unitCost, wentNegative: m.quantity < 0 && level!.quantity < 0 };
     }
     return out;
+  }
+
+  // The one time rows of the ledger are removed: the opening stock of a trial import, taken back
+  // (chapter 24, WS-030). The caller has made sure nothing else ever moved these variants, so
+  // the level each of them had was this document's alone: it goes back to nothing, and the
+  // movements, batches and lines go. The document stays, marked 'wiped', so its id is not used again.
+  async erase(tx: Tx, shopId: string, documentId: string) {
+    const [doc] = await tx.select({ type: stockDocuments.type }).from(stockDocuments).where(and(eq(stockDocuments.id, documentId), eq(stockDocuments.shopId, shopId))).for('update');
+    if (!doc) return;
+    if (doc.type !== 'opening') throw new Error('only an opening document can be erased');
+    await tx.execute(sql`update stock_levels set quantity = 0, avg_cost = 0, updated_at = clock_timestamp()
+      where shop_id = ${shopId} and variant_id in (select variant_id from stock_movements where document_id = ${documentId})`);
+    await tx.delete(stockBatches).where(and(eq(stockBatches.shopId, shopId), eq(stockBatches.documentId, documentId)));
+    await tx.delete(stockMovements).where(and(eq(stockMovements.shopId, shopId), eq(stockMovements.documentId, documentId)));
+    await tx.delete(stockDocumentLines).where(eq(stockDocumentLines.documentId, documentId));
+    await tx.update(stockDocuments).set({ status: 'wiped', lines: 0, value: 0 }).where(eq(stockDocuments.id, documentId));
   }
 
   // Earliest expiry first, then oldest received; batches without a date last (WS-040 to WS-042).
