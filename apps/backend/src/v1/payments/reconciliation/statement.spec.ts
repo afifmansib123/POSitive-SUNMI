@@ -19,4 +19,9 @@ describe('reading a provider statement', () => {
     expect(error('reference,amount\nA,12.345')).toMatchObject({ line: 2 });
     expect(error('reference,amount,fee\nA,10,x')).toMatchObject({ line: 2 });
   });
+  it('refuses a decimal comma instead of reading a hundred times the amount', () => {
+    expect(error('reference,amount\nA,"450,00"')).toMatchObject({ line: 2, message: 'the amount is not a number like 450.00' });
+    expect(error('reference,amount,fee\nA,450.00,"6,75"')).toMatchObject({ line: 2, message: 'the fee is not a number like 6.75' });
+    expect(parseStatement('reference,amount\nA,"1,25,000.50"')[0]!.amount).toBe(12_500_050); // lakh grouping is still read
+  });
 });

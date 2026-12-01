@@ -1,11 +1,11 @@
+import { parseMoney } from '@positive/pricing';
 import { AppError } from '../../../common/app-error.js';
 import type { SettlementRecord } from '../provider/payment-provider.js';
 
-// "450.00" -> 45000. Read as text, never as a floating-point number.
-function poisha(text: string): number | null {
-  const m = /^(\d{1,10})(?:\.(\d{1,2}))?$/.exec(text.replace(/,/g, ''));
-  return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null;
-}
+// "450.00" -> 45000. Read as text, never as a floating-point number, by the one function that
+// reads amounts (chapter 23). Until then this file had its own, which dropped every comma and so
+// read "450,00", 450 written with a decimal comma, as 45,000.00.
+const poisha = parseMoney;
 
 // One line of CSV into its cells. A cell in double quotes may contain commas: "1,200.50".
 function cells(line: string): string[] {
