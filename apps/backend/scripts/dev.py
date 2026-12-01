@@ -38,6 +38,12 @@ elif cmd == 'methods':
             r = call('POST', '/payment-methods', m, {**h, 'idempotency-key': str(uuid.uuid4())})
             print(m['name'], r.get('error') or 'added')
     print([(m['name'], m['type'], m['feeRate']) for m in items(call('GET', '/payment-methods', headers=h))])
+elif cmd == 'handheld':
+    # the development shop's handheld terminal (chapter 32): made once, found afterwards
+    serial = sys.argv[2] if len(sys.argv) > 2 else 'TEST-V2S-0003'
+    have = [t for t in call('GET', '/terminals', headers=h)['data'] if t['serial'] == serial]
+    t = have[0] if have else call('POST', '/terminals', {'serial': serial, 'name': 'Handheld', 'deviceType': 'handheld'}, {**h, 'idempotency-key': str(uuid.uuid4())})['data']
+    print(json.dumps({k: t[k] for k in ('serial', 'code', 'name', 'deviceType')}))
 elif cmd == 't2':
     if not [t for t in items(call('GET', '/terminals', headers=h)) if t['serial'] == 'TEST-V3-0002']:
         call('POST', '/terminals', {'serial': 'TEST-V3-0002', 'name': 'Handheld two', 'deviceType': 'handheld'}, {**h, 'idempotency-key': str(uuid.uuid4())})

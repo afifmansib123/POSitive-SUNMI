@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ApiError, deviceType } from '../api';
 import * as basket from '../basket';
 import { search, vatChoices, type Found } from '../catalogue';
+import * as floor from '../floor';
 import * as held from '../held';
 import { meta } from '../db';
 import { ERRORS, errorMessage, type ErrorKey } from '@positive/error-codes';
@@ -24,7 +26,7 @@ type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE'
   | { kind: 'abandon'; taken: PaymentEntry[] }
   | { kind: 'find'; approvedBy?: string; invoiceNo?: string } | { kind: 'return'; sale: KnownSale; approvedBy?: string } | { kind: 'returned'; done: Returned } | { kind: 'lend'; permission: basket.Lendable; undo: () => void }
   | { kind: 'edit'; key: string | null } // a discount or a new price, on one line or (key null) on the whole sale
-  | { kind: 'status' } | { kind: 'unprinted' }
+  | { kind: 'status' } | { kind: 'unprinted' } | { kind: 'check' } // the price check: it looks and sells nothing
   | { kind: 'hold' } | { kind: 'held' } | { kind: 'buyer'; thenPay?: boolean } | { kind: 'open' } | { kind: 'weigh'; found: Found }
   | { kind: 'pay'; exchange?: { input: ReturnInput; total: number }; entries?: PaymentEntry[] } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
 
@@ -99,7 +101,7 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
         </Pressable>
         <Button id="till-lang" small label={lang === 'en' ? 'বাংলা' : 'English'} onPress={() => setLang(lang === 'en' ? 'bn' : 'en')} />
         <Button id="till-returns" small label={t('returns')} onPress={() => openReturns()} />
-        <Button id="till-drawer" small label={t('drawer')} onPress={() => setModal(staff.can('OPEN_DRAWER') ? { kind: 'drawer' } : { kind: 'approve', permission: 'OPEN_DRAWER' })} />
+        {deviceType() === 'handheld' ? null : <Button id="till-drawer" small label={t('drawer')} onPress={() => setModal(staff.can('OPEN_DRAWER') ? { kind: 'drawer' } : { kind: 'approve', permission: 'OPEN_DRAWER' })} />}
         <Button id="till-close-shift" small label={t('closeShift')} onPress={() => (b.lines.length ? setError(t('basketNotEmpty')) : setModal(staff.can('SHIFT_CLOSE') ? { kind: 'close' } : { kind: 'approve', permission: 'SHIFT_CLOSE' }))} />
         <Button id="till-lock" small quiet label={t('lock')} onPress={() => (b.lines.length ? setError(t('basketNotEmpty')) : staff.signOut())} />
         <Button id="till-dev" small quiet label="Dev" onPress={onDev} />
@@ -164,6 +166,7 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
             <Button id="till-open-item" small quiet label={t('openItem')} onPress={() => setModal({ kind: 'open' })} />
           </View>
           <View style={s.rowButtons}>
+            <Button id="till-check" small quiet label={t('priceCheck')} onPress={() => setModal({ kind: 'check' })} />
             <Button id="till-order-discount" small quiet label={t('discount')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'edit', key: null })} />
             <Button id="till-empty" small quiet label={t(wide ? 'emptyBasket' : 'emptyShort')} disabled={!b.lines.length} onPress={() => basket.clear()} />
             <Button id="till-reprint" small quiet label={t(wide ? 'reprint' : 'reprintShort')} disabled={!lastSale()} onPress={() => guard(async () => { const last = lastSale(); if (last) { const r = await printSale(last.id); if (!r.ok) throw new Error(`${t('receiptFailed')}: ${r.why}`); } })} />
@@ -179,6 +182,7 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
       {modal?.kind === 'buyer' ? <BuyerSheet now={b.buyer} required={Boolean(modal.thenPay)} onCancel={() => setModal(null)} onSet={(buyer) => { basket.setBuyer(buyer); setModal(buyer && modal.thenPay ? { kind: 'pay' } : null); }} /> : null}
       {modal?.kind === 'open' ? <OpenSheet onCancel={() => setModal(null)} onAdd={(item) => { basket.addOpen(item); setModal(null); }} /> : null}
       {modal?.kind === 'weigh' ? <Quantity title={`${name(modal.found.name, modal.found.nameBn)} · ${money(modal.found.price)} / ${modal.found.unit}`} decimals={3} now={0} onCancel={() => setModal(null)} onSet={(q) => { basket.add(modal.found, undefined, q); setModal(null); }} /> : null}
+      {modal?.kind === 'check' ? <Check onClose={() => setModal(null)} /> : null}
       {modal?.kind === 'status' ? <StatusSheet link={link} onClose={() => setModal(null)} /> : null}
       {modal?.kind === 'unprinted' ? <Unprinted onClose={() => { setModal(null); refresh(); }} /> : null}
       {modal?.kind === 'find' ? <Find key={modal.invoiceNo ?? 'typed'} first={modal.invoiceNo} onCancel={() => setModal(null)} onFound={(sale) => setModal({ kind: 'return', sale, approvedBy: modal.approvedBy })} /> : null}
@@ -738,6 +742,81 @@ function Edit({ line, order, onSet, onCancel }: { line: basket.Line | null; orde
         {has ? <Button id="edit-off" quiet label={t('takeOff')} onPress={() => onSet(line && line.manualPrice !== undefined && !line.discount ? { price: null } : { discount: null })} /> : null}
         <Button id="edit-confirm" big grow label={t('ok')} disabled={!ready} onPress={() => onSet(mode === 'price' ? { price: value } : { discount: { type: mode, value } })} />
       </View>
+    </Sheet>
+  );
+}
+
+// The price check (POS-035, HH-006): scan a thing or find it by name, and see what it costs now
+// and how much of it there is. It sells nothing: while it is open every scan comes here
+// (basket.take) and the basket is not touched. What is shown at once is this terminal's own
+// copy; what the backend adds (the level now, the minimum, the batches) comes when it answers,
+// and when it does not, the sheet says how old its figure is instead of pretending.
+function Check({ onClose }: { onClose: () => void }) {
+  const { t, name, lang } = useWords();
+  const [query, setQuery] = useState('');
+  const [seen, setSeen] = useState<floor.Looked | null>(null);
+  const [unknown, setUnknown] = useState<string | null>(null);
+  const [there, setThere] = useState<floor.AtBackend | 'asking' | 'no answer' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const asked = useRef(0);
+  const show = (found: Found) => {
+    Keyboard.dismiss(); setQuery(''); setUnknown(null); setMessage(null);
+    setSeen(floor.look(found)); setThere('asking');
+    const mine = ++asked.current; // an answer about what was scanned before is not shown under what is on the screen now
+    floor.ask(found.variantId).then((a) => { if (asked.current === mine) setThere(a); }).catch(() => { if (asked.current === mine) setThere('no answer'); });
+  };
+  useEffect(() => {
+    basket.take((scan) => { const found = floor.named(scan); if (found) show(found); else { asked.current++; setSeen(null); setThere(null); setQuery(''); setUnknown(scan.code); } });
+    return () => basket.take(null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const results = useMemo(() => (query.trim().length >= 2 ? search(query.trim(), 6) : []), [query]);
+  const f = seen?.found;
+  const live = there && typeof there === 'object' ? there : null;
+  const soldOut = live ? live.soldOut : seen?.local?.soldOut ?? false;
+  const mark = () => {
+    setBusy(true); setMessage(null);
+    floor.markSoldOut(f!.variantId, !soldOut)
+      .then((now) => { setBusy(false); setThere((x) => (x && typeof x === 'object' ? { ...x, soldOut: now } : x)); })
+      .catch((e) => { setBusy(false); setMessage(e instanceof ApiError && e.error in ERRORS ? errorMessage(e.error as ErrorKey, lang) : t('cNoAnswer')); });
+  };
+  return (
+    <Sheet footer={(
+      <View style={s.rowButtons}>
+        {f && staff.can('SELL') ? <Button id="check-sold-out" quiet label={t(soldOut ? 'cBackOnSale' : 'cMarkSoldOut')} disabled={busy || !live || !floor.canMark()} onPress={mark} /> : null}
+        <Button id="check-close" big grow label={t('done')} onPress={onClose} />
+      </View>
+    )}>
+      <Text style={s.barTitle}>{t('priceCheck')}</Text>
+      <TextInput testID="check-search" style={s.search} value={query} onChangeText={setQuery} placeholder={t('cHint')} placeholderTextColor="#8a93a0" autoCorrect={false} autoCapitalize="none" />
+      {results.map((r, i) => (
+        <Pressable key={r.variantId} testID={`check-result-${i}`} style={s.result} onPress={() => show(r)}>
+          <Text style={[s.resultNo, s.grow]} numberOfLines={1}>{name(r.name, r.nameBn)}{r.variantName ? ` · ${r.variantName}` : ''}</Text><Text style={s.linePrice}>{money(r.price)}</Text>
+        </Pressable>
+      ))}
+      {unknown ? <Text style={[s.notice, s.bad]} testID="check-unknown">{t('notFound')}: {unknown}</Text> : null}
+      {f && seen ? (
+        <>
+          <Text style={s.barTitle} testID="check-name">{name(f.name, f.nameBn)}{f.variantName ? ` · ${f.variantName}` : ''}</Text>
+          <Text style={s.huge} testID="check-price">৳ {money(seen.total)}</Text>
+          <Text style={s.lineSub} testID="check-per">{f.quantity === 1000 ? `/ ${f.unit}` : `/ ${quantity(f.quantity)} ${f.unit}`}</Text>
+          {seen.promotion ? <Text style={[s.notice, s.good]} testID="check-promotion">{t('cPromotion')}: {money(seen.normal)} → {money(seen.now)}</Text> : null}
+          {f.status !== 'on_sale' ? <Text style={[s.notice, s.bad]} testID="check-off">{t('offSale')}</Text> : null}
+          {soldOut ? <Text style={[s.notice, s.bad]} testID="check-sold">{t('cSoldOut')}</Text> : null}
+          <Row label={t('cStockHere')} value={seen.local ? `${quantity(seen.local.quantity)} ${f.unit}` : '–'} id="check-local" />
+          {there === 'asking' ? <Text style={s.lineSub} testID="check-asking">{t('cAsking')}</Text> : null}
+          {there === 'no answer' ? <Text style={s.lineSub} testID="check-offline">{t('cAsOfSync')}</Text> : null}
+          {live ? (
+            <>
+              <Row label={t('cStockNow')} value={`${quantity(live.quantity)} ${f.unit}`} id="check-now" />
+              {live.minStock !== null ? <Row label={t('cMinimum')} value={`${quantity(live.minStock)} ${f.unit}`} id="check-min" /> : null}
+              {live.low ? <Text style={[s.notice, s.bad]} testID="check-low">{t('cLow')}</Text> : null}
+              {live.batches.map((b, i) => <Row key={i} label={`${b.batchNo ?? t('cBatch')}${b.expiry ? ` · ${b.expiry}` : ''}`} value={`${quantity(b.remaining)} ${f.unit}`} id={`check-batch-${i}`} />)}
+            </>
+          ) : null}
+          {message ? <Text style={[s.notice, s.bad]} testID="check-message">{message}</Text> : null}
+        </>
+      ) : !unknown && !results.length ? <Text style={s.hint} testID="check-empty">{t('cEmpty')}</Text> : null}
     </Sheet>
   );
 }

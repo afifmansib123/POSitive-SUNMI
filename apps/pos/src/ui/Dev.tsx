@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { runG1 } from '../bench';
 import { byBarcode, counts, priceLocally } from '../catalogue';
+import { becomeTerminal, deviceType, hasEmployeeToken, terminalSerial } from '../api';
 import { db, meta, one } from '../db';
 import { customerClear, customerTest, drawTest, hardware, printLastSale, printTest } from '../g2';
 import { endShift, moveCash, startShift } from '../drawer';
@@ -107,6 +108,8 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
     'fail-prints': () => { devFailPrints(3); say('PRINTS', 'the next 3 will fail'); },
     'fail-print': () => { devFailPrints(1); say('PRINTS', 'the next 1 will fail'); },
     status: () => say('STATUS', sender.get()),
+    // Who this terminal is, and what the person at it may do here.
+    whoami: () => say('WHOAMI', { serial: terminalSerial(), type: deviceType(), code: meta('terminalCode'), person: staff.session()?.name ?? null, sell: staff.can('SELL'), stockDocuments: staff.can('STOCK_DOCUMENTS'), drawer: staff.can('OPEN_DRAWER'), token: hasEmployeeToken() }),
     'draw-credit': () => step(async () => { const doc = one<{ id: string }>("select id from documents where kind = 'refund' order by seq desc limit 1"); if (doc) say('CREDIT_NOTE_DRAWN', await preview(await creditNoteOf(doc.id))); }),
     expected: () => say('EXPECTED', expectedCash()),
     // As if this terminal had last fetched prices two days ago (OFF-15).
@@ -128,6 +131,8 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
       // A scan made from the computer, for checks nobody is at the gun for: posdev://run/scan-<code>
       // Sign in from the computer, as typing a PIN at the till does: posdev://run/signin-<staff no>-<pin>
       if (name?.startsWith('signin-')) { const [, no, pin] = name.split('-'); const who = staff.staffList().find((p) => p.staffNo === no); return void (who ? staff.signIn(who.id, pin ?? '').then((a) => say('SIGNIN', a.ok ? { name: a.staff.name, permissions: a.staff.permissions.length } : a)) : say('SIGNIN', `no staff ${no}`)); }
+      // This device becomes another terminal of the shop, then fetches as that terminal: posdev://run/terminal-<serial>
+      if (name?.startsWith('terminal-')) return void step(async () => { staff.signOut(); const shop = await becomeTerminal(name.slice(9)); say('TERMINAL', { serial: terminalSerial(), type: deviceType(), code: meta('terminalCode'), shop: shop.code }); await sender.syncAll(); say('STAFF', staff.staffList().length); });
       if (name === 'signout') { staff.signOut(); return say('SIGNIN', 'signed out'); }
       if (name?.startsWith('scan-')) return scanned({ code: name.slice(5), source: 'the computer', at: Date.now() });
       if (name && steps.current[name]) steps.current[name]!(); else if (name) say('ERROR', `no step called ${name}`);

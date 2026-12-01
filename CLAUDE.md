@@ -249,6 +249,23 @@ after the code, from the code:
 - Check scripts use `apps/pos/scripts/ui.sh` and `apps/backend/scripts/dev.py`, and start by
   restarting the app: Fast Refresh dies with the USB forwarding and old code looks like a bug.
 
+### The handheld, and looking without selling (chapter 32)
+
+- Which terminal the app is, and whether a counter or a handheld, is `terminalSerial()`,
+  `deviceType()` and `client()` in `api.ts`. The kind is the backend's (the terminal's row),
+  kept at sign-in. Never guess it from the hardware, and never write `POS_` or `'counter'`.
+- A permission is asked with `staff.can('NAME')`: the prefix is `client()`'s.
+- Stock documents exist on a handheld and in the back office, not at a counter. A cash drawer
+  exists at a counter only.
+- Looking is `floor.ts`: a price is `priceLocally` on a basket of exactly that thing; stock is
+  shown twice, the terminal's copy and the backend's answer, never merged.
+- A sheet that wants the scans takes them with `basket.take` and gives them back when it
+  closes. While it has them the basket is not touched.
+- Something said to the backend from the floor (sold out) never writes the local copy: a fetch
+  brings it.
+- Questions for the customer are written into `HANDOFF.md` and asked together at the end of
+  development (the owner's word, 2026-12-02). Decide the reasonable thing and go on.
+
 ### Hand tests (the owner's rule, 2026-12-01)
 
 - The owner's later word, the same day: the hand tests are done together in a chapter of their

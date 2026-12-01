@@ -100,10 +100,14 @@ export function add(found: Found, from?: { code: string; at: number }, weighed?:
 // that one kind of scan is let through. It never touches the basket.
 let held = false;
 let receiptsWelcome = false;
+// The price check takes every scan while it is open (chapter 32): it looks, and adds nothing.
+let taker: ((s: Scan) => void) | null = null;
+export const take = (to: ((s: Scan) => void) | null) => { taker = to; };
 export const hold = (on: boolean, receipts = false) => { held = on; receiptsWelcome = on && receipts; };
 
 // false: the scan was dropped because the till was busy.
 export function scan(s: Scan): boolean {
+  if (taker) { taker(s); return true; }
   if (held) {
     if (!receiptsWelcome || !parseInvoiceNo(s.code.toUpperCase())) return false;
     set({}, { kind: 'invoice', invoiceNo: s.code.toUpperCase() });

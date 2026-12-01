@@ -170,6 +170,22 @@ const WORDS = {
   lblNotWeighed: ['its item is not sold by weight', 'পণ্যটি ওজনে বিক্রি হয় না'],
   lblNoWeight: ['it carries no weight', 'এতে কোনো ওজন নেই'],
   notSetUp: ['This terminal has not synced yet. It needs a connection once.', 'এই টার্মিনাল এখনো সিঙ্ক হয়নি। একবার সংযোগ প্রয়োজন।'],
+  // The price check and the shop floor (chapter 32)
+  priceCheck: ['Price check', 'দাম দেখুন'],
+  cHint: ['Scan it, or type its name', 'স্ক্যান করুন, অথবা নাম লিখুন'],
+  cEmpty: ['Scan something to see its price and stock. Nothing is added to the sale.', 'দাম ও স্টক দেখতে কিছু স্ক্যান করুন। বিক্রয়ে কিছু যোগ হবে না।'],
+  cPromotion: ['On promotion', 'অফার চলছে'],
+  cSoldOut: ['Marked sold out', 'শেষ হয়ে গেছে বলে চিহ্নিত'],
+  cStockHere: ['Stock at last sync', 'শেষ সিঙ্কে স্টক'],
+  cStockNow: ['Stock now', 'এখন স্টক'],
+  cMinimum: ['Minimum', 'ন্যূনতম'],
+  cLow: ['Low: at or below its minimum', 'কম: ন্যূনতম বা তার নিচে'],
+  cBatch: ['Batch', 'ব্যাচ'],
+  cAsking: ['Asking the backend…', 'ব্যাকএন্ডকে জিজ্ঞেস করা হচ্ছে…'],
+  cAsOfSync: ['No connection: this is the figure of the last sync. Batches are not known here.', 'সংযোগ নেই: এটি শেষ সিঙ্কের হিসাব। ব্যাচ এখানে জানা নেই।'],
+  cMarkSoldOut: ['Mark sold out', 'শেষ বলে চিহ্নিত করুন'],
+  cBackOnSale: ['Back on sale', 'আবার বিক্রয়ে'],
+  cNoAnswer: ['The backend did not answer. Nothing was changed.', 'ব্যাকএন্ড উত্তর দেয়নি। কিছুই পরিবর্তন হয়নি।'],
 } as const;
 export type Word = keyof typeof WORDS;
 export type Lang = 'en' | 'bn';

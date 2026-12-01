@@ -14,6 +14,15 @@ let employeeToken: string | null = null;
 export const setEmployeeToken = (t: string | null) => { employeeToken = t; };
 export const hasEmployeeToken = () => employeeToken !== null;
 
+// Which terminal this is, and what kind (chapter 32). The backend knows a terminal by its serial
+// number and keeps its kind: a counter or a handheld. The kind decides what the people at it may
+// do: a role holds POS_... and HANDHELD_... permissions separately (stock documents exist on a
+// handheld and not at a counter; a cash drawer the other way round).
+// In development the serial is borrowed (config.ts) or set by a step (Dev.tsx: terminal-<serial>).
+export const terminalSerial = () => meta('terminalSerial') ?? DEV.terminalSerial;
+export const deviceType = () => (meta('deviceType') === 'handheld' ? 'handheld' : 'counter');
+export const client = () => (deviceType() === 'handheld' ? 'HANDHELD' : 'POS');
+
 export async function api<T>(path: string, init: { method?: string; body?: unknown; token?: string | null; timeoutMs?: number } = {}): Promise<T> {
   const token = init.token === undefined ? meta('token') : init.token;
   // A request that must not keep a customer waiting is given up after timeoutMs: fetch then
@@ -25,7 +34,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     method: init.method ?? 'GET',
     headers: {
       'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}`, 'x-shop-id': meta('shopId') ?? '', 'x-device-type': 'counter', 'x-terminal-serial': DEV.terminalSerial, ...(employeeToken ? { 'x-employee-token': employeeToken } : {}) } : {}),
+      ...(token ? { authorization: `Bearer ${token}`, 'x-shop-id': meta('shopId') ?? '', 'x-device-type': deviceType(), 'x-terminal-serial': terminalSerial(), ...(employeeToken ? { 'x-employee-token': employeeToken } : {}) } : {}),
     },
     ...(init.body ? { body: JSON.stringify(init.body) } : {}),
   }).finally(() => { if (timer) clearTimeout(timer); });
@@ -46,7 +55,8 @@ export async function signIn() {
   ]);
   // Which terminal this is. Who is at it is not decided here: that is a PIN typed at the till
   // and checked on the device (staff.ts, chapter 17).
-  const terminal = (await api<{ serial: string; code: string }[]>('/terminals')).find((t) => t.serial === DEV.terminalSerial);
+  const terminal = (await api<{ serial: string; code: string; deviceType: 'counter' | 'handheld' }[]>('/terminals')).find((t) => t.serial === terminalSerial());
+  if (!terminal) throw new ApiError('TERMINAL_NOT_BOUND', `the shop has no terminal ${terminalSerial()}`);
   // What prints at the head of every invoice (TAX-01): the shop's name, address and BIN.
   const identity = await api<{ name: string; nameBn: string | null; address: string | null; phone: string | null; bin: string | null }>('/shops/current');
   // If the backend knows an open shift of this terminal and we know none, it is ours from before
@@ -65,9 +75,26 @@ export async function signIn() {
   const open = await api<{ id: string } | null>('/shifts/current');
   await db.executeBatch([
     ...counters,
-    ['insert or replace into meta (key, value) values (?, ?)', ['terminalCode', terminal!.code]],
+    ['insert or replace into meta (key, value) values (?, ?)', ['terminalCode', terminal.code]],
+    ['insert or replace into meta (key, value) values (?, ?)', ['deviceType', terminal.deviceType]],
     ['insert or replace into meta (key, value) values (?, ?)', ['shop', JSON.stringify({ name: identity.name, nameBn: identity.nameBn, address: identity.address, phone: identity.phone, bin: identity.bin })]],
     ...(open && !meta('shiftId') ? [['insert or replace into meta (key, value) values (?, ?)', ['shiftId', open.id]] as [string, string[]]] : []),
   ]);
   return shop;
+}
+
+// Development: this device becomes another terminal of the shop (posdev://run/terminal-<serial>).
+// Invoice numbers belong to a terminal, so its counters start again from what the backend has
+// seen of THAT terminal (signIn raises them), and nothing of the old terminal may be left to
+// send: a document goes out under the serial the app has when it is sent.
+export async function becomeTerminal(serial: string) {
+  if (one<{ n: number }>("select count(*) as n from documents where state = 'pending'")!.n) throw new Error('documents are still waiting to be sent: connect and let them go first');
+  if (meta('shiftId')) throw new Error('a shift is open on this terminal: close it first');
+  await db.executeBatch([
+    ['delete from counters', []],
+    ["delete from meta where key in ('terminalCode', 'deviceType', 'lastShiftId')", []],
+    ['insert or replace into meta (key, value) values (?, ?)', ['terminalSerial', serial]],
+  ]);
+  setEmployeeToken(null);
+  return signIn();
 }

@@ -1,4 +1,4 @@
-import { api, setEmployeeToken } from './api';
+import { api, client, setEmployeeToken } from './api';
 import { db, meta, one, rows } from './db';
 import Native from './native/NativeHardware';
 
@@ -15,7 +15,6 @@ import Native from './native/NativeHardware';
 // can prevent that for a secret this short that must be checkable offline. So nothing here
 // pretends to: the limit of five wrong tries below stops a person guessing at the screen, which
 // is the attack that happens in a shop.
-const CLIENT = 'POS'; // a counter; a handheld's permissions start with HANDHELD_
 const MAX_WRONG = 5;
 const LOCK_MS = 60_000;
 
@@ -38,7 +37,7 @@ export async function syncStaff() {
 // How many rounds the backend asked for (the same for everyone; taken from any proof).
 export const rounds = () => one<{ iterations: number }>('select iterations from staff where iterations is not null limit 1')?.iterations;
 export const staffList = () => rows<Row>("select * from staff where status = 'enabled' order by staff_no").map(staffOf);
-export const holds = (s: Pick<Staff, 'permissions'> | null, permission: string) => Boolean(s?.permissions.includes(`${CLIENT}_${permission}`));
+export const holds = (s: Pick<Staff, 'permissions'> | null, permission: string) => Boolean(s?.permissions.includes(`${client()}_${permission}`)); // POS_ at a counter, HANDHELD_ on a handheld
 
 // ---------- checking a PIN ----------
 export type PinAnswer = { ok: true; staff: Staff } | { ok: false; why: 'wrong' | 'locked' | 'no_proof' | 'unknown'; triesLeft?: number; seconds?: number };
