@@ -258,6 +258,12 @@ after the code, from the code:
   owner says he did it.
 - The message that hands a chapter over ends with the full table.
 
+### A new session
+
+- `HANDOFF.md`, section "For the session that takes over", says how the work is done on the
+  owner's Mac: read it before the first command.
+- A chapter document is built from a template with `scripts/chapter-doc.py`, never pasted by hand.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

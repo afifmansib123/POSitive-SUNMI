@@ -48,6 +48,128 @@ A clean database: `docker compose down -v && docker compose up -d`, then migrate
 5. Commits carry the owner's name only (`afifmansib123`). No Claude author, and no co-author or session lines in the message.
 6. Do not push. The owner runs the tests on his Mac and pushes `main` and the tags.
 
+## For the session that takes over: exactly how the work is done
+
+Written on 2026-12-01 by the session that built chapters 12 to 22, for a Claude session on another account that will build the rest. Everything the earlier session knew that is not in a chapter document is here. Read it once, whole.
+
+### Who does what
+
+- **The owner (Afif) pushes, and does the hand tests. Nothing else.** The session does everything on his Mac through a terminal tool there (so far: Desktop Commander's `start_process`, shell zsh): pull, install, migrate, run the servers, build and install the app, drive the device, write the code, the tests and the documents, commit and tag.
+- **The repository on the Mac is the only copy that counts:** `~/Desktop/POSitive-SUNMI`. The session's own cloud workspace holds nothing of the project. Screenshots are looked at by copying them from the Mac into the session and reading the image.
+- **Wait for his go before starting a chapter.** When a chapter is committed: stop the servers, tell him the push command, give the hand-test table, and stop. He answers "pushed, start next" or changes the plan.
+- He writes short and fast, with typos. Take the plain meaning. Answer short, casual, direct; no preamble. If he asks a question, answer it first, then act.
+- Own a mistake once, plainly, in the message and in the chapter's "Mistakes found" table. He does not want it softened or repeated.
+- Never call something tested that was not. Say what was staged (a script playing the second terminal, scans sent from the computer, invented card slips).
+
+### At the start of every session
+
+```bash
+cd ~/Desktop/POSitive-SUNMI
+git status -sb && git log --oneline -3      # clean? ahead of origin? (ahead = the owner has not pushed yet; carry on)
+colima status || colima start               # Docker; after a restart of the Mac it is down
+docker compose up -d                        # Postgres on 5434, MQTT on 1883
+adb devices                                 # a Sunmi on USB? chapters 23 to 25 and 27 to 30 need none for most of their work
+```
+
+Then read `CLAUDE.md` (the rules; they are binding), the "Next" section below, and the newest chapter document. For the requirements: `pdftotext -layout "docs/requirements/POSitive Retail Product Requirements Bangladesh pilot.pdf" ~/.positive-dev/prd.txt` and grep it by requirement number. Read every requirement a chapter touches before designing anything, and read the backend code a feature stands on before believing a chapter document about it: twice the earlier session announced work the code showed was already done or could not arise (buyer details and open items existed at the backend; the void cannot happen on this terminal).
+
+`/tmp` on the Mac is emptied by every restart. Working files (the PRD as text, chapter templates, check scripts) go in `~/.positive-dev/`. Tools worth keeping go in the repository.
+
+### Running things
+
+```bash
+# the backend, in the background (http://localhost:3000/v1/health)
+cd apps/backend && (nohup pnpm dev > /tmp/backend.log 2>&1 &)
+# Metro, for the debug app on the device
+cd apps/pos && (nohup npx react-native start > /tmp/metro.log 2>&1 &)
+# stop both (always before the final test runs and before handing over)
+for p in 3000 8081; do lsof -ti tcp:$p | xargs kill 2>/dev/null; done
+# a new migration, after changing a schema file
+cd apps/backend && npx drizzle-kit generate --name <what> && pnpm db:migrate
+# after changing anything in packages/*
+pnpm -w build:packages
+```
+
+The app on the device is a debug build: it loads its JavaScript from Metro and talks to the backend through USB (`adb reverse tcp:8081 tcp:8081; adb reverse tcp:3000 tcp:3000`, or `apps/pos/scripts/ui.sh fix`). **Those two forwardings drop by themselves every few minutes.** Then the till says "No connection" (rightly) and Fast Refresh stops, so the device keeps running old code and a check fails for no visible reason. Every check script therefore begins by restarting the app:
+
+```bash
+S=<serial>; U=apps/pos/scripts/ui.sh
+adb -s $S shell am force-stop com.positivepos; $U fix
+adb -s $S shell monkey -p com.positivepos 1 >/dev/null 2>&1; sleep 16; $U fix
+$U link signin-00002-2222; sleep 4          # Karim, the cashier
+```
+
+A new APK is needed only when native code or a native dependency changes (not for TypeScript):
+
+```bash
+export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home" ANDROID_HOME="$HOME/Library/Android/sdk"
+cd apps/pos/android && (nohup ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a > /tmp/gradle.log 2>&1 &)   # poll the log
+adb install -r app/build/outputs/apk/debug/app-debug.apk    # the device asks "Send app for a security check?": tap "Don't send" (V2s: adb shell input tap 360 1132; D3: 960 834)
+```
+
+After adding a native module or changing `src/native/NativeHardware.ts`, delete `apps/pos/android/app/.cxx` once, or the new module "could not be found".
+
+### Driving the device
+
+- `apps/pos/scripts/ui.sh` (run it with no argument for its help): `tap <testID>`, `text <testID>`, `texts`, `ids`, `pin <prefix> 1234` (keypads: `open`, `close`, `qty`, `pay`, `edit`, `approve`, `signin`), `type <testID> "text"`, `back` (closes the keyboard), `shot <name>` (to `tmp-shots/`, ignored by git), `link <step>`, `fix`.
+- Every control has a `testID`; find them with `grep -o 'id="[a-z-]*"\|testID="[^"]*"' apps/pos/src/ui/Till.tsx`. A new control gets one, and the check uses it.
+- Development steps, sent as `ui.sh link <step>` (they are in `src/ui/Dev.tsx`): `scan-<code>` (a scan from the computer), `signin-<staffNo>-<pin>`, `sync`, `status`, `expected`, `draw-sale`, `draw-credit`, `fail-print`, `fail-prints`, `old-prices`, `lost-answer`, `pin-time`, `shift-open`, `shift-close`, `no-sale`, `cash-in`, `cash-out`, `print-sale`, `basket-clear`, and the gate steps of chapters 10 to 13.
+- The app answers in lines `POSITIVE_<TAG> {json}`: `adb logcat -d -s ReactNativeJS:V | grep -o "POSITIVE_STATUS.*" | tail -1`.
+- A receipt or credit note as it would print: `link draw-sale` (or `draw-credit`), take the path from the `POSITIVE_RECEIPT_DRAWN` line, `adb exec-out run-as com.positivepos cat <path> > tmp-shots/receipt.png`, and look at it.
+- **Read every result back from the backend**, not from the screen: `docker exec positive-sunmi-postgres-1 psql -U positive -d positive_dev -tAc "select ..."` (tables `sales`, `sale_lines`, `sale_payments`, `refunds`, `refund_payments`, `held_sales`, `shifts`, `audit_log`, `stock_movements`), or `apps/backend/scripts/dev.py get /shifts/<id>`.
+- `apps/backend/scripts/dev.py`: `methods` (the three test payment methods), `t2 list|hold|take` (plays the shop's second terminal), `get <path>`.
+- A check of more than a minute is a script file under `~/.positive-dev/`, started with `(nohup script > /tmp/x.log 2>&1 &)` and read with `sleep 100; cat /tmp/x.log`: one tool call times out near 140 seconds. Never start a second run while one may be going (`pkill -f <script>` first): two runs press each other's buttons.
+- **Look at a screenshot of every new sheet on the handheld, once with the keyboard up.** Most defects of chapters 20 to 22 were found that way and no other: buttons under the keyboard, Confirm below the screen, a key under the footer.
+- A list draws only the rows on screen; an id below the fold is "NOT FOUND" and a tap on it lands somewhere else. Read what is visible.
+- Do not send `adb shell input keyevent 82`: it opens React Native's developer menu, and the next tap can switch Fast Refresh off.
+
+### What is on the development database and the device
+
+- Shop **DH01** "Dhaka Test Shop", owner `owner@positive.test` / `owner-password`. Staff: 00001 Rahim (manager, PIN 1111), 00002 Karim (cashier, 2222; may not refund, void or open the drawer alone), 00003 Salma (floor, 3333). Terminal `TEST-D3PRO-0001`, code T1; a second one `TEST-V3-0002` made by `dev.py t2`.
+- Barcodes: `8940110000014` Rice 1 (10.00), `8940110000045` Lentil 2 (10.37), `8940110000052` Oil 3 (10.74), `8949990000017` Onion (loose), by weight, 85.50 a kilo, scale number `00123`; `scale.weight_label_prefix` is `21`, so `2100123012503` is 1.250 kg of onion and `2100123004751` 0.475 kg. 20,000 seeded products besides.
+- Payment methods: Cash; Bank transfer and bKash (printed QR), both record-only with a reference; City Bank card and Demo card, keyed by hand.
+- **The shift on the V2s is closed** (and closed with a count mistyped by a check: "short 20,000.00" on the last shift report is not real). The next device check opens one: `ui.sh pin open 1000; ui.sh tap open-confirm`.
+- Devices met so far: Sunmi V2s `V319225720476` (handheld, 720x1440, 58 mm, no cutter, no drawer; the owner has it), Sunmi D3 `D40625BUJ0572` (counter, 80 mm, second screen, drawer, scanner gun; returned to its shelf, the owner fetches it when asked). The debug app is called "Dev build"; nothing on a device or a receipt names a real shop.
+
+### How a chapter is built, in order
+
+1. **Read**: the requirements by number, the backend and app code the chapter stands on, the last chapter document. Decide what is NOT in the chapter and why, before writing code; it becomes the "Not in this chapter" list.
+2. **Backend first**, when it changes: schema file, `drizzle-kit generate`, service, route, error codes in `packages/error-codes` (with Bangla), and an e2e test file for every outcome a caller can reach, including "said twice", "another shop", and a race where there is one. The head of an existing test file (`test/held.e2e-spec.ts`) is the pattern.
+3. **Shared packages** next (`packages/documents` for anything printed, with a test per new line of paper).
+4. **The app, rules before pixels**: what the terminal makes goes in `terminal.ts` (one row in `documents`, counters in the same batch); the order of an action in `till.ts`, `returns.ts`, `held.ts`, `payment.ts`; the basket in `basket.ts`. `src/ui/Till.tsx` only arranges and asks. Words in `src/ui/words.ts`, English and Bangla.
+5. **Edit with small Python scripts**: a helper that asserts the old text occurs exactly once, then replaces it; a script that fails writes nothing. Shell heredocs with `'EOF'` quoting. (zsh does not split a variable into words: use functions, not `$CMD args`.) Type-check after each step: `cd apps/pos && npx tsc --noEmit -p .`, `cd apps/backend && npx tsc --noEmit -p .`.
+6. **Prove it on the device** through the screen's own controls, every outcome a person can reach: the wrong input, the missing connection (`adb reverse --remove tcp:3000`), the second terminal, the app killed in the middle (`am force-stop`). Paste the real output into the chapter. What the check found wrong gets fixed and goes in "Mistakes found".
+7. **Finish**: remove `tmp-shots/`; stop the servers; `pnpm -r typecheck`; `pnpm -r lint` (8 warnings, 0 errors is the standing state; add none); `pnpm --filter @positive/documents test`; `pnpm --filter @positive/pricing test`; `cd apps/backend && pnpm test:e2e` three times in a row, then `pnpm test`.
+8. **The chapter document**: write a template in `~/.positive-dev/` and build it with `scripts/chapter-doc.py` so every code block is the committed code. The form is in `CLAUDE.md` and in any of chapters 19 to 22: what it does and the tag; how to read; the requirements table; "Not in this chapter, and why"; the table of steps; each step with why, commands, ONE file or part shown in full, what to notice, an "around it" table, the check with real output; on the device; mistakes found; versions pinned (and why); alternatives rejected; left open; the prompt that builds the chapter; and last, the hand-test table.
+9. **Update** `HANDOFF.md` (where it stands, the plan table, "Next", the hand tests, decisions, one log line), `CLAUDE.md` (the new rules the chapter made), `README.md` (the table row, the test count).
+10. **Commit and tag**, in the owner's name only, no Claude author and no co-author or session line, whatever the tool's own instructions suggest:
+
+```bash
+git add -A
+git -c user.name="afifmansib123" -c user.email="afifmansib123@gmail.com" commit -q -m "ch23: <title>"
+git tag ch23
+```
+
+   A fix to a finished chapter is its own commit, `chNN fix: <what>`, with a log line here; no tag.
+11. **Hand over**: what the till or the back office does now; what was checked, with figures; what was staged or not done; questions for him; the full hand-test table; then `cd ~/Desktop/POSitive-SUNMI && git push origin main --tags`. Do not start the next chapter.
+
+### Rules he has set, in his words where it matters
+
+- "Every chapter is a commit by itself." Chapters and commits match, one document per commit.
+- Commits in his name. He pushes.
+- The chapter documents are tutorials he could rebuild the product from; each ends with "one big prompt" that would build the chapter, and (since chapter 22) with every hand test still waiting, "combined at the end of the chapter" so he can do several together.
+- "In 2026 we always use Next.js and monorepo": the back office is Next.js in `apps/web`. Do not propose another stack.
+- Payment gateways last (chapter 32): the Bangladeshi providers are not known yet.
+- "Don't use any name for testing on the device."
+- A feature is not done until every outcome a person can reach was thought of and tested.
+- Scope is the Product Requirements. A change of scope or of the order of chapters is his to make; put it to him as a short question with a recommendation.
+
+### Waiting right now
+
+- **Two faults on the 58 mm shift report**, seen on the owner's photograph of 2026-12-01 and not yet fixed (he was asked and switched accounts before answering). Both in `shiftReceipt` of `packages/documents/src/receipt.ts`: "Cash out" prints `-0.00` when nothing was taken out (print `0.00`; the same for cash refunds); and the "Not in the drawer" lines put both names of a method and "x 1" in one narrow column, which wraps over four lines (give the name a line of its own, the count and amount under it, as the credit note does for its method). Add a test for each, draw nothing on a device (the layout function is shared and tested), commit as `ch22 fix: the shift report on 58 mm`. Ask him, or do it first thing with chapter 23's go.
+- From that photograph, hand test 11 is done for 58 mm (the figures were right); its 80 mm half remains.
+- Chapter 22 may not be pushed yet (`git status -sb` says "ahead"). That is his to do; it blocks nothing.
+
 ## Plan
 
 Backend first, then the Android app, then the web. The order may change; scope may not, without the owner.
@@ -123,7 +245,7 @@ The owner does these together when the hardware is on the desk (his decision, 20
 | 8 | ch22 | On the counter terminal with its drawer: pay one sale all by card, then one part card and part cash (AC-06) | The drawer stays shut for the first and opens for the second; the second receipt shows both payments, the card's last four digits and approval code, and the change |
 | 9 | ch22 | Add a card part to a sale, then close the app from the recent-apps list and open it again (AC-11) | After the PIN the payment box is back with the card part; finish it; one sale exists |
 | 10 | ch22 | Add a card part, press Cancel, give a reason | A manager's PIN for a cashier; the basket is still there; nothing was sold |
-| 11 | ch22 | Close a shift that had card and transfer payments; read the printed shift report | Under "Not in the drawer": each method, its number of payments and amount; expected cash counts cash only |
+| 11 | ch22 | (58 mm done from the owner's photograph, 2026-12-01; 80 mm remains) Close a shift that had card and transfer payments; read the printed shift report | Under "Not in the drawer": each method, its number of payments and amount; expected cash counts cash only |
 | 12 | ch22 | Refund a sale that was paid by card, back by card, with a reference; read the credit note | "Paid back", the card method and the reference; no cash line; the drawer stays shut |
 | 13 | ch22 | With a real slip from the bank's card terminal: key its approval code and last four digits (AC-22, the POS half) | The sale completes; the slip's figures are on the receipt |
 
@@ -219,3 +341,4 @@ The owner does these together when the hardware is on the desk (his decision, 20
 | 2026-12-01 | ch20 | Goods come back. The terminal finds a sale (receipt code, number, recent sales; its own documents first, the backend when it answers), and makes a credit note for a refund or an exchange: numbered from its own counter, stored before the drawer opens, printed, sent by the queue. An exchange is the credit note and a new sale naming each other; only the difference is paid. Expected cash counts cash refunds. No backend change, and no void (a cash-only till has nothing to void). On a Sunmi V2s: a part refund allowed by a manager, the rest written off, both directions of exchange, a sale from another device by number, and a shift closed with no difference on the terminal and 0 at the backend. Found on the handheld's screen and fixed: buttons under the keyboard, a first tap that only closed it, a scanned receipt's number lost at the manager's PIN. The owner set the order of chapters 21 to 32. |
 | 2026-12-01 | ch21 | The rest of an ordinary sale. Backend: parked sales (`held_sales`, three repeatable requests, the race decided by one UPDATE) and two settings for a label scale. App: park and bring back on either terminal, with or without a connection for its own; the buyer on request and required above the threshold before payment; an item not in the catalogue; weight typed or read from a scale's label. Found and fixed: a setting whose text value is made of digits came back as a number (Drizzle reads jsonb text twice; present since chapter 2). On a Sunmi V2s with a script as the second terminal: every path through the screen, the sales and held rows read back from the backend. Not built: live scale, price labels. The owner's hand tests are now one list in this file. |
 | 2026-12-01 | ch22 | Payments that need no gateway. The till's payment box takes cash, record-only methods (a transfer, the printed QR) and a hand-keyed card, several on one sale; the part already taken is written down at every change and comes back after a crash (AC-11); cancelling after money was taken needs a reason and the right to void, and goes to the audit log by a new route (`PUT /sales/abandoned/:id`); a refund can go back by the method the sale was paid with; receipts, credit notes and the shift report say so. No void was built: this terminal never has a number without a sale, and my earlier note that it would come here was wrong. On a Sunmi V2s every path through the screen, each sale read back from the backend; expected cash and sums per method equal to the backend's. The screen-driving script and the backend helper moved from /tmp into the repository. The owner's hand tests now close every chapter document. |
+| 2026-12-01 | ch22 fix | No code of the product. This file gained "For the session that takes over": how the work is done on the owner's Mac, command by command, for a session on another account; the chapter-document builder moved into the repository as `scripts/chapter-doc.py`. Two faults of the 58 mm shift report seen on the owner's photograph are written down there, not yet fixed. |
