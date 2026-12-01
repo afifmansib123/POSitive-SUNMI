@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { backend, load } from '@/lib/backend';
 import type { Category, Product, Unit, VatItem } from '@/lib/types';
 import { EditProduct } from '../ProductEditor';
+import { ProductSupplier } from '../ProductSupplier';
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -14,5 +15,12 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     throw new Error(answer.error);
   }
   const lists = { categories: await load<Category[]>('/categories'), units: await load<Unit[]>('/units'), vatItems: await load<VatItem[]>('/vat-items') };
-  return <EditProduct product={answer.data} lists={lists} />;
+  const supplier = await load<{ supplierId: string | null }>(`/products/${answer.data.id}/supplier`);
+  const suppliers = await load<{ id: string; name: string }[]>('/suppliers');
+  return (
+    <>
+      <EditProduct product={answer.data} lists={lists} />
+      <ProductSupplier productId={answer.data.id} current={supplier.supplierId} suppliers={suppliers} />
+    </>
+  );
 }

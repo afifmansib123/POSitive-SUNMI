@@ -79,6 +79,7 @@ export function OrderView({ order: o }: { order: Order }) {
               </tbody>
             </table>
           </div>
+          {edit ? <p className="muted" data-testid="send-back">{t('pSendBack')}: {o.receipts.map((r, i) => <span key={r.id}>{i ? ', ' : ''}<Link href={`/purchasing/returns/new?order=${o.id}&receipt=${r.id}`} data-testid="send-back-link">{when(r.createdAt)}</Link></span>)}</p> : null}
         </section>
       ) : null}
       {edit && o.status === 'sent' ? <Receive order={o} /> : null}

@@ -78,6 +78,13 @@
       "when": 1796146298765,
       "tag": "0010_purchasing",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796151982658,
+      "tag": "0011_supplier_returns_reorder",
+      "breakpoints": true
     }
   ]
 }

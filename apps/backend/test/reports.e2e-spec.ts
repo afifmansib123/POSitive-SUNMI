@@ -318,3 +318,31 @@ describe('a sale and a return for a person to read', () => {
     expect((await call('get', '/sales', other)).body.data.total).toBe(0);
   });
 });
+
+// Chapter 31: the list of what to order reads sale lines for "how fast does it sell".
+describe('what sold in the last 30 days, beside what to order', () => {
+  const soapOnList = async () => (await call('get', '/purchasing/reorder', owner)).body.data.groups.flatMap((g: any) => g.items).find((i: any) => i.variantId === soap);
+
+  it('counts what sales took, whenever in the 30 days they were sold, and divides by 30', async () => {
+    await call('patch', `/stock/${soap}`, owner, { minStock: 1_000_000 }); // far above what is there: soap is low
+    const before = await soapOnList();
+    // the day of trading alone sold 9 soap: 2 + 5 + 1 (yesterday, offline) + 1; a refund takes nothing back from it
+    expect(before.soldLast30).toBeGreaterThanOrEqual(9000);
+    expect(before.dailySales).toBe(Math.round(before.soldLast30 / 30));
+    // the shift of the day is closed by now: a sale made offline is stored as sold all the same
+    await sell([{ variantId: soap, quantity: 3000 }], byCash, { offline: true });
+    const after = await soapOnList();
+    expect(after.soldLast30).toBe(before.soldLast30 + 3000);
+    expect(after.quantity).toBe(before.quantity - 3000);
+    expect(after.dailySales).toBe(Math.round(after.soldLast30 / 30));
+    await call('patch', `/stock/${soap}`, owner, { minStock: null });
+  });
+
+  it('a sale older than 30 days is not counted', async () => {
+    await call('patch', `/stock/${soap}`, owner, { minStock: 1_000_000 });
+    const before = (await soapOnList()).soldLast30;
+    await sell([{ variantId: soap, quantity: 1000 }], byCash, { offline: true, at: new Date(Date.now() - 31 * 86_400_000).toISOString() });
+    expect((await soapOnList()).soldLast30).toBe(before);
+    await call('patch', `/stock/${soap}`, owner, { minStock: null });
+  });
+});

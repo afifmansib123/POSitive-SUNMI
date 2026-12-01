@@ -19,6 +19,7 @@ export const stockLevels = pgTable(
     // Moving average cost of one unit, in poisha. Changed by stock coming in at a cost, by nothing else.
     avgCost: bigint({ mode: 'number' }).notNull().default(0),
     minStock: bigint({ mode: 'number' }), // at or below this the variant is "low"; empty = not watched
+    reorderQuantity: bigint({ mode: 'number' }), // how much is ordered at a time when it is low (WS-060); empty = not said
     soldOut: boolean().notNull().default(false), // marked by hand at the till (POS-038)
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

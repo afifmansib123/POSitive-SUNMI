@@ -112,12 +112,13 @@ export class StockQueryService {
     return { levels, more, cursor: more ? `${last!.updatedAt}|${last!.variantId}` : null, since: more ? (since ?? null) : at.toISOString() };
   }
 
-  // Mark sold out by hand, or set the level below which a variant counts as low.
-  async patch(ctx: RequestContext, variantId: string, patch: { minStock?: number | null; soldOut?: boolean }) {
+  // Mark sold out by hand, set the level below which a variant counts as low, or how much of it
+  // is ordered at a time. What is not sent stays as it is.
+  async patch(ctx: RequestContext, variantId: string, patch: { minStock?: number | null; reorderQuantity?: number | null; soldOut?: boolean }) {
     const shopId = ctx.shopId!;
     const [variant] = await this.db.select({ id: variants.id }).from(variants).where(and(eq(variants.id, variantId), eq(variants.shopId, shopId), isNull(variants.deletedAt)));
     if (!variant) throw new AppError('NOT_FOUND');
-    const set = { ...(patch.minStock !== undefined ? { minStock: patch.minStock } : {}), ...(patch.soldOut !== undefined ? { soldOut: patch.soldOut } : {}), updatedAt: sql`clock_timestamp()` };
+    const set = { ...(patch.minStock !== undefined ? { minStock: patch.minStock } : {}), ...(patch.reorderQuantity !== undefined ? { reorderQuantity: patch.reorderQuantity } : {}), ...(patch.soldOut !== undefined ? { soldOut: patch.soldOut } : {}), updatedAt: sql`clock_timestamp()` };
     const [level] = await this.db.insert(stockLevels).values({ shopId, variantId, ...set }).onConflictDoUpdate({ target: [stockLevels.shopId, stockLevels.variantId], set }).returning();
     await this.audit.record(ctx, { action: 'stock.level', entity: 'variant', entityId: variantId, after: patch });
     if (patch.soldOut !== undefined) this.push.publish(shopId, 'stock.changed', { variantIds: [variantId] });

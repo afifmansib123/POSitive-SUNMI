@@ -417,6 +417,19 @@ after the code, from the code:
 - An order's number is the shop's next, found without locking the shop: the unique constraint
   refuses a second and the loop takes the next.
 
+### Supplier returns and what to order (chapter 31)
+
+- Goods leave to a supplier one way: a stock-out document, with the return's row stored in its
+  transaction (`SupplierReturnService.put`). The amount owed is read from the document's value;
+  no cost comes from a page.
+- The supplier of a product is `product_suppliers`, beside the catalogue. Never a column of
+  `products`: setting it must not raise a revision or reach a terminal.
+- The list of what to order (`ReorderService.suggestions`) only reads. "Low" is the stock
+  list's rule; what sold is stored sale lines over `rangeOf` days; refunds are not taken off.
+- Nothing is suggested while any of it is on a draft or sent order. A draft from the list is
+  made by `PurchasingService.createOrder`, nowhere else.
+- Before naming a tab or a button, look for a check that finds something by that name.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

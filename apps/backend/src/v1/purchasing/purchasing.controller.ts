@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { AppError } from '../../common/app-error.js';
 import { Ctx, Idempotent, type RequestContext, RequirePermission } from '../../common/request-context.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
-import { listOrdersDto, type OrderDto, orderDto, type ReceiveDto, receiveDto, type SupplierDto, supplierDto, type UpdateOrderDto, updateOrderDto, type UpdateSupplierDto, updateSupplierDto, versionDto } from './purchasing.dto.js';
+import { listOrdersDto, listReturnsDto, type OrderDto, orderDto, productSupplierDto, type SupplierReturnDto, supplierReturnDto, type ReceiveDto, receiveDto, type SupplierDto, supplierDto, type UpdateOrderDto, updateOrderDto, type UpdateSupplierDto, updateSupplierDto, versionDto } from './purchasing.dto.js';
 import { PurchasingService } from './purchasing.service.js';
+import { ReorderService } from './reorder.service.js';
+import { SupplierReturnService } from './supplier-return.service.js';
 
 const shop = (ctx: RequestContext) => {
   if (!ctx.shopId) throw new AppError('NO_SHOP_ACCESS');
@@ -16,7 +18,11 @@ const Id = (name = 'id') => Param(name, ParseUUIDPipe);
 // stock coming in, and whoever may write a stock-in may order and receive.
 @Controller()
 export class PurchasingController {
-  constructor(private readonly purchasing: PurchasingService) {}
+  constructor(
+    private readonly purchasing: PurchasingService,
+    private readonly reorder: ReorderService,
+    private readonly returns: SupplierReturnService,
+  ) {}
 
   @Get('suppliers')
   suppliers(@Ctx() ctx: RequestContext) {
@@ -69,5 +75,37 @@ export class PurchasingController {
   @Put('purchase-orders/:id/receipts/:receiptId') @RequirePermission('STOCK_DOCUMENTS')
   receive(@Ctx() ctx: RequestContext, @Id() id: string, @Id('receiptId') receiptId: string, @Body(new ZodPipe(receiveDto)) dto: ReceiveDto) {
     return this.purchasing.receive(ctx, id, receiptId, dto);
+  }
+
+  // ---------- chapter 31: what to order, and goods going back ----------
+
+  @Get('products/:id/supplier')
+  supplierOf(@Ctx() ctx: RequestContext, @Id() id: string) {
+    return this.reorder.supplierOf(shop(ctx), id);
+  }
+  // Whose product it is belongs to the product: the right to edit products.
+  @Put('products/:id/supplier') @RequirePermission('PRODUCTS_EDIT')
+  setSupplier(@Ctx() ctx: RequestContext, @Id() id: string, @Body(new ZodPipe(productSupplierDto)) dto: z.infer<typeof productSupplierDto>) {
+    return this.reorder.setSupplier(ctx, id, dto.supplierId);
+  }
+  @Get('purchasing/reorder')
+  suggestions(@Ctx() ctx: RequestContext) {
+    return this.reorder.suggestions(shop(ctx));
+  }
+  @Post('purchasing/reorder/:supplierId/order') @Idempotent() @RequirePermission('STOCK_DOCUMENTS')
+  draft(@Ctx() ctx: RequestContext, @Id('supplierId') supplierId: string) {
+    return this.reorder.draft(ctx, supplierId);
+  }
+  @Get('supplier-returns')
+  listReturns(@Ctx() ctx: RequestContext, @Query(new ZodPipe(listReturnsDto)) q: z.infer<typeof listReturnsDto>) {
+    return this.returns.list(shop(ctx), q);
+  }
+  @Get('supplier-returns/:id')
+  oneReturn(@Ctx() ctx: RequestContext, @Id() id: string) {
+    return this.returns.get(shop(ctx), id);
+  }
+  @Put('supplier-returns/:id') @RequirePermission('STOCK_DOCUMENTS')
+  putReturn(@Ctx() ctx: RequestContext, @Id() id: string, @Body(new ZodPipe(supplierReturnDto)) dto: SupplierReturnDto) {
+    return this.returns.put(ctx, id, dto);
   }
 }

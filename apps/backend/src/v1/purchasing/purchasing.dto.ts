@@ -26,6 +26,19 @@ export const receiveDto = z.object({
     .refine((lines) => new Set(lines.map((l) => l.lineId)).size === lines.length, { message: 'a line is received twice' }),
 });
 
+// Goods going back: to whom, what, and optionally the delivery they came with. No cost: the
+// stock says what they are worth.
+export const supplierReturnDto = z.object({
+  supplierId: z.uuid(),
+  receiptId: z.uuid().optional(),
+  note: text(150).optional(),
+  lines: z.array(z.object({ variantId: z.uuid(), quantity })).min(1).max(1000)
+    .refine((lines) => new Set(lines.map((l) => l.variantId)).size === lines.length, { message: 'a product is returned twice' }),
+});
+export const listReturnsDto = z.object({ supplierId: z.uuid().optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) });
+export const productSupplierDto = z.object({ supplierId: z.uuid().nullable() });
+
+export type SupplierReturnDto = z.infer<typeof supplierReturnDto>;
 export type SupplierDto = z.infer<typeof supplierDto>;
 export type UpdateSupplierDto = z.infer<typeof updateSupplierDto>;
 export type OrderDto = z.infer<typeof orderDto>;

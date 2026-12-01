@@ -95,6 +95,7 @@ export const ERRORS = {
   SUPPLIER_NAME_TAKEN: { code: '200101', http: 409, en: 'A supplier with this name already exists.', bn: 'এই নামে একজন সরবরাহকারী ইতিমধ্যে আছেন।' },
   SUPPLIER_IN_USE: { code: '200102', http: 409, en: 'This supplier has an order that is still open.', bn: 'এই সরবরাহকারীর একটি অর্ডার এখনও খোলা আছে।' },
   PURCHASE_ORDER_STATE: { code: '200103', http: 409, en: 'The order is not in a state that allows this.', bn: 'অর্ডারটি এখন যে অবস্থায় আছে তাতে এটি করা যায় না।' },
+  NOTHING_TO_ORDER: { code: '200104', http: 409, en: 'Nothing on this list can be ordered now: it is on order already, or no quantity is set.', bn: 'এই তালিকার কিছুই এখন অর্ডার করা যাচ্ছে না: আগেই অর্ডার করা আছে, অথবা পরিমাণ ঠিক করা নেই।' },
   STOCK_INSUFFICIENT: { code: '200001', http: 409, en: 'Not enough stock for this sale.', bn: 'এই বিক্রয়ের জন্য যথেষ্ট স্টক নেই।' },
   STOCK_DOCUMENT_SUBMITTED: { code: '200002', http: 409, en: 'This stock document was already submitted and cannot be changed.', bn: 'এই স্টক ডকুমেন্টটি ইতিমধ্যে জমা হয়েছে, পরিবর্তন করা যাবে না।' },
 } as const satisfies Record<string, ErrorDef>;

@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, index, integer, pgTable, timestamp, unique, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { baseColumns } from '../../../db/columns.js';
-import { variants } from '../../catalogue/product/schemas/product.schema.js';
+import { products, variants } from '../../catalogue/product/schemas/product.schema.js';
 import { employees } from '../../organization/employee/schemas/employee.schema.js';
 import { shops } from '../../organization/shop/schemas/shop.schema.js';
 
@@ -71,4 +71,38 @@ export const purchaseReceipts = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('purchase_receipts_order').on(t.orderId)],
+);
+
+// Which supplier a product is bought from (WS-015; its brand and the supplier's item code are
+// on the product since chapter 3). Beside the catalogue, not in it: no terminal has a use for
+// it, so it is not on the row the feed copies and setting it raises no revision.
+export const productSuppliers = pgTable(
+  'product_suppliers',
+  {
+    productId: uuid().primaryKey().references(() => products.id),
+    shopId: uuid().notNull().references(() => shops.id),
+    supplierId: uuid().notNull().references(() => suppliers.id),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('product_suppliers_supplier').on(t.supplierId)],
+);
+
+// Goods sent back to a supplier (WS-058). The return IS a stock-out document (chapter 8): its
+// id is that document's id, and what left, at what value, is there. This row says to whom it
+// went, under which number, and what the supplier owes for it.
+export const supplierReturns = pgTable(
+  'supplier_returns',
+  {
+    id: uuid().primaryKey(), // = stock_documents.id
+    shopId: uuid().notNull().references(() => shops.id),
+    supplierId: uuid().notNull().references(() => suppliers.id),
+    serial: integer().notNull(),
+    number: varchar({ length: 16 }).notNull(), // SR-000001, counted per shop
+    receiptId: uuid().references(() => purchaseReceipts.id), // the delivery the goods came with, when someone says so
+    amount: bigint({ mode: 'number' }).notNull(), // poisha: the goods at the moving average cost they left at
+    note: varchar({ length: 150 }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdBy: uuid().references(() => employees.id),
+  },
+  (t) => [unique('supplier_returns_shop_serial').on(t.shopId, t.serial), index('supplier_returns_shop').on(t.shopId, t.createdAt)],
 );
