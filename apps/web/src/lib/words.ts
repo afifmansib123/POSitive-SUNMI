@@ -2,7 +2,7 @@ import type { Lang } from './session';
 
 // Every word the back office shows, in English and Bangla (WS-005). A page asks for a word by
 // its key; nothing a person reads is written in a component. `{n}` is filled in by the caller,
-// and `{s}` is the English plural's s: nothing when n is 1.
+// and `{s}` is the English plural's s: nothing when n is 1 (`{ies}`: y or ies).
 // The Bangla is to be corrected by a native reader before a shop sees it.
 export const WORDS = {
   // ----- the frame -----
@@ -439,6 +439,86 @@ export const WORDS = {
   device_handheld: ['Handheld', 'হ্যান্ডহেল্ড'],
   serial: ['Serial number', 'সিরিয়াল নম্বর'],
   appVersion: ['App', 'অ্যাপ'],
+  // ----- promotions (chapter 26) -----
+  promotions: ['Promotions', 'প্রমোশন'],
+  newPromotion: ['New promotion', 'নতুন প্রমোশন'],
+  makePromotion: ['Make the promotion', 'প্রমোশন তৈরি করুন'],
+  noPromotions: ['No promotion here.', 'এখানে কোনো প্রমোশন নেই।'],
+  backToPromotions: ['Back to the promotions', 'প্রমোশনে ফিরুন'],
+  stateAll: ['All', 'সব'],
+  stateRunning: ['Running', 'চলমান'],
+  statePending: ['Not started', 'শুরু হয়নি'],
+  stateFinished: ['Over', 'শেষ'],
+  promotionName: ['Name of the promotion', 'প্রমোশনের নাম'],
+  promotionKind: ['Kind', 'ধরন'],
+  promotionGives: ['Gives', 'যা দেয়'],
+  kindSpecial: ['Special price for named items', 'নির্দিষ্ট আইটেমের বিশেষ দাম'],
+  kindProducts: ['Percentage off named products', 'নির্দিষ্ট পণ্যে শতাংশ ছাড়'],
+  kindCategories: ['Percentage off categories', 'ক্যাটাগরিতে শতাংশ ছাড়'],
+  kindOrder: ['Percentage off the whole sale', 'পুরো বিক্রয়ে শতাংশ ছাড়'],
+  coversPrices: ['{n} special price{s}', '{n}টি বিশেষ দাম'],
+  coversProducts: ['off {n} product{s}', '{n}টি পণ্যে'],
+  coversCategories: ['off {n} categor{ies}', '{n}টি ক্যাটাগরিতে'],
+  coversWholeSale: ['It takes its percentage off every sale, spread over the lines. A line a cashier priced by hand gets none.', 'এটি প্রতিটি বিক্রয় থেকে শতাংশ ছাড় দেয়, লাইনগুলোতে ভাগ করে। ক্যাশিয়ার হাতে দাম দিলে সেই লাইনে ছাড় হয় না।'],
+  startsAt: ['Starts', 'শুরু'],
+  endsAt: ['Ends', 'শেষ'],
+  dhakaTime: ['The shop\'s time (Dhaka)', 'দোকানের সময় (ঢাকা)'],
+  endsHint: ['Empty: until someone ends it', 'খালি: কেউ শেষ না করা পর্যন্ত'],
+  untilEnded: ['until ended', 'শেষ না করা পর্যন্ত'],
+  needMoment: ['Give a day and a time.', 'একটি দিন ও সময় দিন।'],
+  endsBeforeStart: ['It must end after it starts.', 'শুরুর পরে শেষ হতে হবে।'],
+  percentOff: ['Percent off (1 to 99)', 'শতাংশ ছাড় (1 থেকে 99)'],
+  badPromotionPercent: ['A whole number from 1 to 99.', '1 থেকে 99 পর্যন্ত একটি পূর্ণ সংখ্যা।'],
+  priority: ['Order among promotions', 'প্রমোশনের মধ্যে ক্রম'],
+  priorityHint: ['A line gets the one promotion that is best for the customer. When two give the same, the lower number wins.', 'একটি লাইন ক্রেতার জন্য সবচেয়ে ভালো প্রমোশনটি পায়। দুটি সমান হলে ছোট সংখ্যাটি জেতে।'],
+  coveredPrices: ['The items and their special prices', 'আইটেম ও তাদের বিশেষ দাম'],
+  coveredProducts: ['The products it covers', 'যেসব পণ্যে প্রযোজ্য'],
+  coveredCategories: ['The categories it covers', 'যেসব ক্যাটাগরিতে প্রযোজ্য'],
+  nothingCovered: ['Nothing yet. Find a product below.', 'এখনও কিছু নেই। নিচে একটি পণ্য খুঁজুন।'],
+  needCovered: ['Add at least one.', 'অন্তত একটি যোগ করুন।'],
+  needCategories: ['Tick at least one category.', 'অন্তত একটি ক্যাটাগরিতে টিক দিন।'],
+  alreadyCovered: ['It is in the promotion already.', 'এটি ইতিমধ্যে প্রমোশনে আছে।'],
+  findProduct: ['Find a product: its name, short code or barcode', 'পণ্য খুঁজুন: নাম, শর্ট কোড বা বারকোড'],
+  specialPrice: ['Special price', 'বিশেষ দাম'],
+  needSpecialPrice: ['Type the special price.', 'বিশেষ দামটি লিখুন।'],
+  normally: ['normally ৳ {price}', 'সাধারণত ৳ {price}'],
+  takeOut: ['Take out', 'বাদ দিন'],
+  endNow: ['End it now', 'এখনই শেষ করুন'],
+  reallyEnd: ['Really end it?', 'সত্যিই শেষ করবেন?'],
+  runningNote: ['This promotion is running: sales are being priced with it, so it cannot be changed. It can be ended.', 'এই প্রমোশনটি চলছে: এটি দিয়ে বিক্রয়ের দাম ধরা হচ্ছে, তাই বদলানো যায় না। শেষ করা যায়।'],
+  finishedNote: ['This promotion is over. It stays here so that old sales can be explained.', 'এই প্রমোশনটি শেষ। পুরোনো বিক্রয় বোঝার জন্য এটি এখানে থাকে।'],
+  // ----- many prices at once (chapter 26) -----
+  changePrices: ['Change many prices', 'অনেক দাম বদলান'],
+  changePricesIntro: ['Pick the products and what to do to their prices, then look at every new price before anything changes. Pack prices, costs and promotions are not touched.', 'পণ্য ও তাদের দামে কী করতে হবে তা বেছে নিন, তারপর কিছু বদলানোর আগে প্রতিটি নতুন দাম দেখুন। প্যাকের দাম, ক্রয়মূল্য ও প্রমোশনে হাত দেওয়া হয় না।'],
+  whichProducts: ['Which products', 'কোন পণ্য'],
+  nameHas: ['Only those matching (name, short code)', 'শুধু যেগুলো মেলে (নাম, শর্ট কোড)'],
+  whatToDo: ['Their prices are', 'তাদের দাম'],
+  raise: ['raised', 'বাড়ানো হবে'],
+  lower: ['lowered', 'কমানো হবে'],
+  byWhat: ['By', 'কীভাবে'],
+  byPercent: ['a percentage', 'শতাংশ হিসেবে'],
+  byAmount: ['an amount', 'একটি অঙ্ক হিসেবে'],
+  howManyPercent: ['Percent', 'শতাংশ'],
+  howMuch: ['Amount (৳)', 'অঙ্ক (৳)'],
+  badChangePercent: ['A percentage such as 5 or 2.5, above 0.', '5 বা 2.5 এর মতো একটি শতাংশ, 0 এর বেশি।'],
+  badChangeAmount: ['An amount such as 10 or 2.50, above 0.', '10 বা 2.50 এর মতো একটি অঙ্ক, 0 এর বেশি।'],
+  roundPrices: ['New prices are rounded to', 'নতুন দাম রাউন্ড হবে'],
+  roundNot: ['Not rounded', 'রাউন্ড নয়'],
+  round1: ['The nearest 1 taka', 'নিকটতম ১ টাকায়'],
+  round5: ['The nearest 5 taka', 'নিকটতম ৫ টাকায়'],
+  round10: ['The nearest 10 taka', 'নিকটতম ১০ টাকায়'],
+  showNewPrices: ['Show the new prices', 'নতুন দাম দেখান'],
+  willChangePrices: ['{n} price{s} would change', '{n}টি দাম বদলাবে'],
+  leftOutPrices: ['{n} left out by you', '{n}টি আপনি বাদ দিয়েছেন'],
+  stayPrices: ['{n} stay as they are', '{n}টি যেমন আছে তেমন থাকবে'],
+  noPrice: ['{n} would be left with no price and are not changed', '{n}টির কোনো দাম থাকবে না, তাই বদলানো হবে না'],
+  priceNow: ['Price now', 'এখনকার দাম'],
+  priceThen: ['New price', 'নতুন দাম'],
+  changeNPrices: ['Change {n} price{s}', '{n}টি দাম বদলান'],
+  reallyChangePrices: ['Really change {n} price{s}?', 'সত্যিই {n}টি দাম বদলাবেন?'],
+  pricesChanged: ['{n} price{s} changed. Terminals take them at their next sync.', '{n}টি দাম বদলেছে। টার্মিনালগুলো পরের সিঙ্কে এগুলো নেবে।'],
+  pricesMoved: ['Someone changed one of these prices meanwhile. Nothing was changed. Show the new prices again.', 'এর মধ্যে কেউ এই দামগুলোর একটি বদলেছে। কিছুই বদলানো হয়নি। নতুন দাম আবার দেখান।'],
+  tooManyPrices: ['More than {n} prices at once. Pick a category, or a word of the name.', 'একসাথে {n}টির বেশি দাম। একটি ক্যাটাগরি বা নামের একটি শব্দ বেছে নিন।'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type Word = keyof typeof WORDS;
@@ -447,4 +527,4 @@ export const hasWord = (key: string): key is Word => key in WORDS;
 export type Say = (word: Word, fill?: Record<string, string | number>) => string;
 
 export const say = (lang: Lang): Say => (word, fill) =>
-  WORDS[word][lang === 'bn' ? 1 : 0].replace(/\{(\w+)\}/g, (_, k: string) => (k === 's' ? ((fill?.n ?? fill?.rows) === 1 ? '' : 's') : String(fill?.[k] ?? '')));
+  WORDS[word][lang === 'bn' ? 1 : 0].replace(/\{(\w+)\}/g, (_, k: string) => (k === 's' ? ((fill?.n ?? fill?.rows) === 1 ? '' : 's') : k === 'ies' ? (fill?.n === 1 ? 'y' : 'ies') : String(fill?.[k] ?? '')));

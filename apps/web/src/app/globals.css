@@ -84,7 +84,7 @@ progress { width: 100%; height: 10px; }
 .inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .inline input { width: 84px !important; min-height: 32px !important; padding: 4px 8px !important; }
 form.bar input { flex: 1 1 260px; }
-input[type='date'] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; min-height: 38px; }
+input[type='date'], input[type='datetime-local'] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; min-height: 38px; }
 
 /* settings: a sentence above each control, so wider columns than a form of names */
 .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--step); align-items: end; }
@@ -96,6 +96,10 @@ input[type='date'] { width: 100%; padding: 8px 10px; border: 1px solid var(--lin
 /* three narrow columns of ticks: their titles wrap, so all three are on a phone's screen */
 .fold th { white-space: normal; }
 .fold th:not(:first-child) { width: 76px; }
+
+/* a promotion: a day and a time need room for both; a price typed in a table keeps a width */
+.covered .field { min-width: 120px; }
+@media (max-width: 640px) { .grid .moment { grid-column: span 2; } }
 
 /* tables */
 .scroll { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }

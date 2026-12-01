@@ -34,15 +34,38 @@ export class PromotionService {
 
   private withStatus = (p: Promotion) => ({ ...p, status: promotionStatus(p) });
 
+  // `covers`: how many variants, products or categories each names (0 for a whole-order one).
   async list(shopId: string, status?: PromotionStatus) {
     const rows = await this.db.select().from(promotions).where(this.live(shopId)).orderBy(desc(promotions.startsAt), promotions.name);
-    return rows.map(this.withStatus).filter((p) => !status || p.status === status);
+    const counts = await this.db
+      .select({ promotionId: promotionItems.promotionId, n: sql<number>`count(*)::int` })
+      .from(promotionItems)
+      .where(and(eq(promotionItems.shopId, shopId), isNull(promotionItems.deletedAt)))
+      .groupBy(promotionItems.promotionId);
+    const covers = new Map(counts.map((c) => [c.promotionId, c.n]));
+    return rows.map((p) => ({ ...this.withStatus(p), covers: covers.get(p.id) ?? 0 })).filter((p) => !status || p.status === status);
   }
 
+  // One promotion with what it covers, each item with the name a person knows it by. A product
+  // or category that was deleted since is still named: the promotion's history stays readable.
+  // `normalPrice` is the variant's price today, beside the special one.
   async get(shopId: string, id: string) {
     const [promotion] = await this.db.select().from(promotions).where(and(eq(promotions.id, id), this.live(shopId)));
     if (!promotion) throw new AppError('NOT_FOUND');
-    const items = await this.db.select().from(promotionItems).where(and(eq(promotionItems.promotionId, id), isNull(promotionItems.deletedAt)));
+    const items = await this.db
+      .select({
+        id: promotionItems.id, variantId: promotionItems.variantId, productId: promotionItems.productId, categoryId: promotionItems.categoryId, price: promotionItems.price,
+        name: sql<string | null>`coalesce(${products.name}, ${categories.name})`,
+        nameBn: sql<string | null>`coalesce(${products.nameBn}, ${categories.nameBn})`,
+        variantName: variants.name,
+        normalPrice: variants.price,
+      })
+      .from(promotionItems)
+      .leftJoin(variants, eq(variants.id, promotionItems.variantId))
+      .leftJoin(products, sql`${products.id} = coalesce(${promotionItems.productId}, ${variants.productId})`)
+      .leftJoin(categories, eq(categories.id, promotionItems.categoryId))
+      .where(and(eq(promotionItems.promotionId, id), isNull(promotionItems.deletedAt)))
+      .orderBy(sql`coalesce(${products.name}, ${categories.name})`, variants.name);
     return { ...this.withStatus(promotion), items };
   }
 

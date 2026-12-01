@@ -54,3 +54,11 @@ export interface PaymentMethod {
   feeRate: number; feeReturnedOnRefund: boolean; requiresReference: boolean; isSystem: boolean;
 }
 export interface Terminal { id: string; version: number; code: string; name: string; serial: string; deviceType: 'counter' | 'handheld'; appVersion: string | null }
+
+// Promotions (chapters 4 and 26).
+export type PromotionType = 'special_price' | 'product_percent' | 'category_percent' | 'order_percent';
+export interface PromotionItem { id: string; variantId: string | null; productId: string | null; categoryId: string | null; price: number | null; name: string | null; nameBn: string | null; variantName: string | null; normalPrice: number | null }
+export interface Promotion {
+  id: string; version: number; type: PromotionType; name: string; percent: number | null; priority: number; startsAt: string; endsAt: string | null;
+  status: 'pending' | 'running' | 'finished'; covers?: number; items?: PromotionItem[];
+}

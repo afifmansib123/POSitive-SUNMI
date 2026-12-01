@@ -46,13 +46,14 @@ export function Button({ id, children, onClick, kind, disabled, submit }: { id: 
   return <button id={id} data-testid={id} type={submit ? 'submit' : 'button'} className={kind ?? ''} disabled={disabled || !ready} data-waking={(!ready && !disabled) || undefined} onClick={onClick}>{children}</button>;
 }
 
-// Deleting asks once more on the button itself; no dialog of the browser is opened.
-export function Remove({ id, onConfirm, label, disabled }: { id: string; onConfirm: () => void; label?: string; disabled?: boolean }) {
+// Deleting asks once more on the button itself; no dialog of the browser is opened. With `label`
+// and `sure` the same two steps serve anything else that cannot be taken back (ending a promotion).
+export function Remove({ id, onConfirm, label, sure, disabled }: { id: string; onConfirm: () => void; label?: string; sure?: string; disabled?: boolean }) {
   const { t } = useWords();
   const [asked, setAsked] = useState(false);
   return asked ? (
     <span className="confirm">
-      <Button id={`${id}-yes`} kind="danger" disabled={disabled} onClick={() => { setAsked(false); onConfirm(); }}>{t('reallyRemove')}</Button>
+      <Button id={`${id}-yes`} kind="danger" disabled={disabled} onClick={() => { setAsked(false); onConfirm(); }}>{sure ?? t('reallyRemove')}</Button>
       <Button id={`${id}-no`} kind="quiet" onClick={() => setAsked(false)}>{t('cancel')}</Button>
     </span>
   ) : <Button id={id} kind="quiet" disabled={disabled} onClick={() => setAsked(true)}>{label ?? t('remove')}</Button>;

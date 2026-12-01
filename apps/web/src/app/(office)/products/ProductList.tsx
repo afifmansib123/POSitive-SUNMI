@@ -64,6 +64,7 @@ export function ProductList({ list, categories, units, filter }: { list: Paged<P
           <button type="submit" data-testid="find">{t('find')}</button>
         </form>
         <span className="grow" />
+        {edit ? <Link className="button" data-testid="change-prices" href="/products/prices">{t('changePrices')}</Link> : null}
         {edit ? <Link className="button main" data-testid="new-product" href="/products/new">{t('newProduct')}</Link> : null}
       </div>
 

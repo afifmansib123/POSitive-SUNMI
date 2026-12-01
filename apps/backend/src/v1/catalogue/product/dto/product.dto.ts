@@ -74,8 +74,10 @@ export const updateVariantDto = z.object({
   status: status.optional(),
 });
 
+// `was`: the price the sender saw when it worked out the new one. Sent, it must still be the
+// price, or nothing at all is changed (the back office's batch price change, chapter 26).
 export const batchPriceDto = z.object({
-  items: z.array(z.object({ variantId: z.uuid(), price: money })).min(1).max(1000),
+  items: z.array(z.object({ variantId: z.uuid(), price: money, was: money.optional() })).min(1).max(5000),
 });
 export const batchStatusDto = z.object({ productIds: z.array(z.uuid()).min(1).max(1000), status });
 

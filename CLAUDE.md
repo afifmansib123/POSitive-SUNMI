@@ -356,6 +356,23 @@ after the code, from the code:
   backend. A check that reads in the instant after a click fails on a slow machine.
 - A test must not look for a short pattern in text that holds random hex (ids, salts, hashes).
 
+### Promotions and many prices on the web (chapter 26)
+
+- Whether a promotion runs is the backend's `status`. No page compares a date with a clock.
+- A promotion that has started is shown without a field that can be typed in. To change one:
+  end it and make a new one (chapter 4's rule, now also the page's).
+- A moment is typed in the shop's time and sent with Dhaka's offset (`fromDhaka` in
+  `src/lib/prices.ts`), never in the browser's zone. A "now" a page starts from is passed from
+  the server page, not worked out while drawing.
+- Many prices at once: the page works out each new price once (`newPrice`), shows it, and sends
+  the amounts with the price each replaces (`was`). The backend does no arithmetic on them and
+  changes nothing if one moved. Never send "raise by 5%" to the backend.
+- `newPrice` is a calculator for an edit, not a rule of a sale: it stays in `apps/web`. What is
+  not a price (nothing, or less) is null and is never sent.
+- A number in a comment is measured first ("slow", "fast" and "enough" are numbers too).
+- Every backend test file has its own e-mails and shop codes: all files share one database.
+- A check never asserts "if the request worked". It asserts, or the line is not there.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

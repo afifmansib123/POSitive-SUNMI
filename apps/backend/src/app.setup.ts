@@ -13,6 +13,9 @@ export function setupApp(app: INestApplication) {
   // would not add its own, leaving every other route without a body.
   const wholeList = json({ limit: '24mb' });
   app.use('/v1/products/import', (req: Request, res: Response, next: NextFunction) => wholeList(req, res, next));
+  // 5,000 prices changed at once (chapter 26) are about 500 kB.
+  const priceList = json({ limit: '2mb' });
+  app.use('/v1/products/batch/price', (req: Request, res: Response, next: NextFunction) => priceList(req, res, next));
   app.useGlobalFilters(new AppErrorFilter());
   app.useGlobalInterceptors(new EnvelopeInterceptor());
   app.enableShutdownHooks();
