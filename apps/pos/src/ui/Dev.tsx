@@ -3,6 +3,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import { runG1 } from '../bench';
 import { byBarcode, counts, priceLocally } from '../catalogue';
 import { becomeTerminal, deviceType, hasEmployeeToken, terminalSerial } from '../api';
+import * as floor from '../floor';
 import { db, meta, one } from '../db';
 import { customerClear, customerTest, drawTest, hardware, printLastSale, printTest } from '../g2';
 import { endShift, moveCash, startShift } from '../drawer';
@@ -108,6 +109,9 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
     'fail-prints': () => { devFailPrints(3); say('PRINTS', 'the next 3 will fail'); },
     'fail-print': () => { devFailPrints(1); say('PRINTS', 'the next 1 will fail'); },
     status: () => say('STATUS', sender.get()),
+    // Drawn, not printed, to be looked at from the computer: the label of rice, and the summary of the last stock document stored.
+    'draw-label': () => step(async () => { const looked = floor.lookAt('8940110000014'); if (looked) say('LABEL_DRAWN', await preview(await floor.labelOf(looked))); }),
+    'draw-summary': () => step(async () => { const sent = floor.last(); say('SUMMARY_DRAWN', sent ? await preview(await floor.summaryOf(sent)) : 'nothing was stored since the app started'); }),
     // Who this terminal is, and what the person at it may do here.
     whoami: () => say('WHOAMI', { serial: terminalSerial(), type: deviceType(), code: meta('terminalCode'), person: staff.session()?.name ?? null, sell: staff.can('SELL'), stockDocuments: staff.can('STOCK_DOCUMENTS'), drawer: staff.can('OPEN_DRAWER'), token: hasEmployeeToken() }),
     'draw-credit': () => step(async () => { const doc = one<{ id: string }>("select id from documents where kind = 'refund' order by seq desc limit 1"); if (doc) say('CREDIT_NOTE_DRAWN', await preview(await creditNoteOf(doc.id))); }),

@@ -12,6 +12,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
 import com.google.zxing.qrcode.QRCodeWriter
 import org.json.JSONObject
 
@@ -86,6 +87,21 @@ object ReceiptRenderer {
             override fun draw(c: Canvas, top: Float) {
               val left = (width - side) / 2f
               for (y in 0 until m.height) for (x in 0 until m.width) if (m.get(x, y)) c.drawRect(left + x * dot, top + 8 + y * dot, left + (x + 1) * dot, top + 8 + (y + 1) * dot, p)
+            }
+          }
+        }
+        "barcode" -> {
+          // Code 128 (chapter 34: a shelf label). Every bar is a whole number of dots wide, or a
+          // scanner misreads it; the widest such that fits the paper, at most three dots.
+          val m = MultiFormatWriter().encode(b.getString("value"), BarcodeFormat.CODE_128, 0, 1, mapOf(EncodeHintType.MARGIN to 0))
+          val dot = minOf(3, maxOf(1, (width - 40) / m.width))
+          val h = b.optInt("height", 70)
+          val p = Paint().apply { color = Color.BLACK }
+          pieces += object : Piece {
+            override val height = h + 12
+            override fun draw(c: Canvas, top: Float) {
+              val left = (width - m.width * dot) / 2f
+              for (x in 0 until m.width) if (m.get(x, 0)) c.drawRect(left + x * dot, top + 6, left + (x + 1) * dot, top + 6 + h, p)
             }
           }
         }

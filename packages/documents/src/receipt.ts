@@ -12,6 +12,7 @@ export type Block =
   | { t: 'cols'; cells: { text: string; w: number; align?: Align; bold?: boolean }[]; size?: Size }
   | { t: 'rule'; dashed?: boolean }
   | { t: 'qr'; value: string; px?: number }
+  | { t: 'barcode'; value: string; height?: number } // bars a scanner reads (Code 128), as wide as whole dots allow
   | { t: 'feed'; lines: number };
 export interface Receipt { paper: 58 | 80; blocks: Block[] }
 
@@ -363,5 +364,71 @@ export function shiftReceipt(d: ShiftReceiptData, o: ReceiptOptions): Receipt {
   b.push({ t: 'rule' });
   b.push({ t: 'feed', lines: 2 });
   b.push({ t: 'text', text: `${w('signature')}: ______________________` });
+  return { paper: o.paper, blocks: b };
+}
+
+// ---------- stock, on the handheld's paper (chapter 34) ----------
+
+// The summary of a document about stock (HH-015; section 7.2: "summary on the handheld"): what
+// kind, who wrote it where and when, each line, the value at cost. It formats and arranges what
+// the backend answered; it adds nothing up.
+export interface StockSummaryData {
+  shop: { name: string; nameBn?: string | null };
+  kind: 'in' | 'out' | 'loss' | 'stocktake' | 'receipt' | 'supplier_return';
+  number?: string | null; // the order's number, or the return's
+  party?: string | null; // the supplier
+  at: string; terminal: string; person: string; reason?: string | null;
+  // difference: a count's correction. short: what an order still waits for of that line.
+  lines: { name: string; nameBn?: string | null; quantity: number; unit: string; unitCost?: number | null; difference?: number | null; short?: number | null }[];
+  value: number; // at cost; for goods going back, what the supplier owes
+}
+const STOCK_WORDS = {
+  in: ['Stock in', 'স্টক ইন'], out: ['Stock out', 'স্টক আউট'], loss: ['Loss', 'ক্ষতি'], stocktake: ['Stocktake', 'স্টক গণনা'],
+  receipt: ['Goods received', 'পণ্য গ্রহণ'], supplier_return: ['Return to supplier', 'সরবরাহকারীকে ফেরত'],
+  order: ['Order', 'অর্ডার'], number: ['Number', 'নম্বর'], supplier: ['Supplier', 'সরবরাহকারী'],
+  date: ['Date', 'তারিখ'], terminal: ['Terminal', 'টার্মিনাল'], by: ['By', 'কর্মী'], reason: ['Reason', 'কারণ'],
+  value: ['Value at cost', 'ক্রয়মূল্যে মূল্য'], owed: ['Owed by the supplier', 'সরবরাহকারীর কাছে পাওনা'],
+  short: ['still to come', 'এখনও বাকি'], difference: ['difference', 'পার্থক্য'], signature: ['Signature', 'স্বাক্ষর'],
+} as const;
+
+export function stockSummaryReceipt(d: StockSummaryData, o: ReceiptOptions): Receipt {
+  const w = (key: keyof typeof STOCK_WORDS) => (o.language === 'en' ? STOCK_WORDS[key][0] : o.language === 'bn' ? STOCK_WORDS[key][1] : `${STOCK_WORDS[key][1]} / ${STOCK_WORDS[key][0]}`);
+  const named = (en: string, bn?: string | null) => (o.language === 'en' || !bn ? en : o.language === 'bn' ? bn : `${bn}\n${en}`);
+  const money = (n: number) => formatMoney(n, o);
+  const pair = (left: string, right: string, bold = false, size?: Size, leftShare = 50): Block => ({ t: 'cols', size, cells: [{ text: left, w: leftShare, bold }, { text: right, w: 100 - leftShare, align: 'right', bold }] });
+  const b: Block[] = [];
+  b.push({ t: 'text', text: named(d.shop.name, d.shop.nameBn), align: 'center', bold: true, size: 'l' });
+  b.push({ t: 'text', text: w(d.kind), align: 'center', bold: true });
+  b.push({ t: 'rule' });
+  if (d.number) b.push(pair(w(d.kind === 'receipt' ? 'order' : 'number'), d.number, true, undefined, 40));
+  if (d.party) b.push(pair(w('supplier'), d.party, false, undefined, 40));
+  b.push(pair(w('date'), formatDhaka(d.at, o), false, undefined, 40));
+  b.push(pair(w('terminal'), d.terminal, false, undefined, 40));
+  b.push(pair(w('by'), d.person, false, undefined, 40));
+  if (d.reason) b.push(pair(w('reason'), d.reason, false, undefined, 40));
+  b.push({ t: 'rule', dashed: true });
+  for (const l of d.lines) {
+    b.push({ t: 'text', text: named(l.name, l.nameBn) });
+    const amount = `  ${formatQuantity(l.quantity, o)} ${l.unit}${l.unitCost != null ? ` x ${money(l.unitCost)}` : ''}`;
+    const note = l.short ? `${w('short')} ${formatQuantity(l.short, o)}` : l.difference ? `${w('difference')} ${l.difference > 0 ? '+' : '-'}${formatQuantity(Math.abs(l.difference), o)}` : '';
+    b.push(pair(amount, note, false, 's'));
+  }
+  b.push({ t: 'rule' });
+  b.push(pair(w(d.kind === 'supplier_return' ? 'owed' : 'value'), money(d.value), true, undefined, 60));
+  b.push({ t: 'feed', lines: 2 });
+  b.push({ t: 'text', text: `${w('signature')}: ______________` });
+  return { paper: o.paper, blocks: b };
+}
+
+// A label for a shelf (HH-007, WS-029): the name, what a customer pays, and the barcode. Blocks,
+// like everything printed: a label printer prints the same picture on its own roll.
+export interface LabelData { name: string; nameBn?: string | null; price: number; unit?: string | null; code: string | null }
+export function shelfLabel(d: LabelData, o: ReceiptOptions): Receipt {
+  const b: Block[] = [];
+  b.push({ t: 'text', text: o.language === 'en' || !d.nameBn ? d.name : o.language === 'bn' ? d.nameBn : `${d.nameBn}\n${d.name}`, align: 'center', bold: true, size: 'l' });
+  b.push({ t: 'text', text: `৳ ${formatMoney(d.price, o)}`, align: 'center', bold: true, size: 'xl' });
+  if (d.unit) b.push({ t: 'text', text: `/ ${d.unit}`, align: 'center', size: 's' });
+  if (d.code) { b.push({ t: 'barcode', value: d.code, height: 70 }); b.push({ t: 'text', text: d.code, align: 'center', size: 's' }); }
+  b.push({ t: 'feed', lines: 2 });
   return { paper: o.paper, blocks: b };
 }

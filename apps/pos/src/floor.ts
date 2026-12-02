@@ -1,7 +1,10 @@
+import { shelfLabel, stockSummaryReceipt, type Receipt } from '@positive/documents';
 import { api, hasEmployeeToken } from './api';
 import { byBarcode, byLabel, priceLocally, type Found } from './catalogue';
-import { one } from './db';
-import type { Scan } from './hardware';
+import { meta, one } from './db';
+import type { Sent } from './floordoc';
+import { print, printerInfo, type Scan } from './hardware';
+import { receiptOptions } from './receipt';
 import * as sender from './sender';
 
 // The shop floor: what a thing costs and how much of it there is, without selling it
@@ -69,3 +72,32 @@ export async function markSoldOut(variantId: string, soldOut: boolean) {
   sender.round(true, true).catch(() => {});
   return level.soldOut;
 }
+
+// ---------- on paper (chapter 34) ----------
+
+// The summary of a stored stock document, for this device's paper (HH-015). Everything on it is
+// what the backend answered when it stored the document (floordoc.Sent).
+export async function summaryOf(sent: Sent): Promise<Receipt> {
+  const paper = (await printerInfo()).paper ?? 58;
+  return stockSummaryReceipt({
+    shop: JSON.parse(meta('shop') ?? '{}'), kind: sent.kind, number: sent.number, party: sent.party, at: sent.at,
+    terminal: meta('terminalCode') ?? '', person: meta('employeeName') ?? '', reason: sent.reason, lines: sent.lines, value: sent.value,
+  }, receiptOptions(paper));
+}
+// The last one stored, so that it can be drawn again for a look (Dev.tsx: draw-summary).
+let lastSent: Sent | null = null;
+export const remember = (sent: Sent) => { lastSent = sent; };
+export const last = () => lastSent;
+export const printSummary = async (sent: Sent) => print(await summaryOf(sent));
+
+// A label for the shelf, after a scan (HH-007): the name, what a customer pays now, and the
+// thing's own barcode (the one that sells a single piece). On the built-in printer it comes out
+// on receipt paper; a label printer takes the same blocks.
+export async function labelOf(l: Looked): Promise<Receipt> {
+  const paper = (await printerInfo()).paper ?? 58;
+  const code = one<{ code: string }>('select code from barcodes where variant_id = ? and quantity = 1000 order by length(code), code limit 1', [l.found.variantId])?.code ?? null;
+  return shelfLabel({ name: `${l.found.name}${l.found.variantName && l.found.variantName !== l.found.name ? ` · ${l.found.variantName}` : ''}`, nameBn: l.found.nameBn, price: l.total, unit: l.found.unit, code }, receiptOptions(paper));
+}
+export const printLabel = async (l: Looked) => print(await labelOf(l), false);
+export const lookAt = (code: string) => { const found = byBarcode(code); return found ? look(found) : null; };
+

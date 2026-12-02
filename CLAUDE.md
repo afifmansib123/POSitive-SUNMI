@@ -277,6 +277,18 @@ after the code, from the code:
 - A count on hold is at the backend; `resume` reads it back. The device's copy is a convenience.
 - A field keeps a label when it is filled: a placeholder is not one.
 
+### Orders, returns and paper on the handheld (chapter 34)
+
+- Goods against an order and goods back to a supplier are two kinds of `floordoc.ts`'s one
+  document. Against an order only the order's lines can arrive; a line with nothing did not come.
+- What an order still waits for is read from the backend's answer, never subtracted on the device.
+- What a stock document or a label looks like on paper is a function in
+  `packages/documents/src/receipt.ts` returning blocks, with tests (`stockSummaryReceipt`,
+  `shelfLabel`). A barcode is the block `{ t: 'barcode' }`; its bars are whole dots wide.
+- A summary is printed from what was stored (`floordoc.Sent`), when a person asks for it.
+- A device check puts the forwarding back (`ui.sh fix`) before every part: when it drops, the
+  debug app loses Metro and draws the till afresh, and an open sheet is gone.
+
 ### What the hand tests of 2026-12-02 taught
 
 - A terminal may not remember its shift (installed again, replaced). At closing it asks the

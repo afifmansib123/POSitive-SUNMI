@@ -219,6 +219,24 @@ const WORDS = {
   fOnHold: ['Counts on hold', 'হোল্ডে থাকা গণনা'],
   fOnHoldShort: ['on hold', 'হোল্ডে'],
   fHeldUnknown: ['No connection: counts on hold cannot be listed.', 'সংযোগ নেই: হোল্ডে থাকা গণনা দেখানো যাচ্ছে না।'],
+  // Chapter 34: against an order, back to a supplier, on paper
+  fReceipt: ['Against an order', 'অর্ডারের বিপরীতে'],
+  fReturn: ['Back to a supplier', 'সরবরাহকারীকে ফেরত'],
+  fWhichOrder: ['Which order has arrived?', 'কোন অর্ডার এসেছে?'],
+  fWhichSupplier: ['Back to whom?', 'কাকে ফেরত?'],
+  fNoOrders: ['No order is out. Orders are written and sent in the back office.', 'কোনো অর্ডার পাঠানো নেই। অর্ডার ব্যাক অফিসে লেখা ও পাঠানো হয়।'],
+  fNoSuppliers: ['No suppliers yet. They are kept in the back office.', 'এখনও কোনো সরবরাহকারী নেই। ব্যাক অফিসে রাখা হয়।'],
+  fNotOnOrder: ['not on this order', 'এই অর্ডারে নেই'],
+  fNeedsConnection: ['This needs a connection.', 'এর জন্য সংযোগ দরকার।'],
+  fWhyBack: ['Why it goes back (optional)', 'কেন ফেরত যাচ্ছে (ঐচ্ছিক)'],
+  fOrder: ['Order', 'অর্ডার'],
+  fNumber: ['Number', 'নম্বর'],
+  fSupplier: ['Supplier', 'সরবরাহকারী'],
+  fOwed: ['Owed by the supplier', 'সরবরাহকারীর কাছে পাওনা'],
+  fShortLines: ['Lines still short', 'যে লাইনে এখনও বাকি'],
+  fStillToCome: ['still to come', 'এখনও বাকি'],
+  fPrint: ['Print', 'প্রিন্ট'],
+  cLabel: ['Label', 'লেবেল'],
 } as const;
 export type Word = keyof typeof WORDS;
 export type Lang = 'en' | 'bn';
