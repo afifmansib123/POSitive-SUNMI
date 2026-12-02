@@ -30,7 +30,7 @@ type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE'
   | { kind: 'hold' } | { kind: 'held' } | { kind: 'buyer'; thenPay?: boolean } | { kind: 'open' } | { kind: 'weigh'; found: Found }
   | { kind: 'pay'; exchange?: { input: ReturnInput; total: number }; entries?: PaymentEntry[] } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
 
-export function Till({ onDev, onStale }: { onDev: () => void; synced: number; onStale: () => Promise<void> }) {
+export function Till({ onDev, synced, onStale }: { onDev: () => void; synced: number; onStale: () => Promise<void> }) {
   const { t, name, lang } = useWords();
   const b = useSyncExternalStore(basket.subscribe, basket.get);
   const me = useSyncExternalStore(staff.subscribe, staff.session);
@@ -41,6 +41,10 @@ export function Till({ onDev, onStale }: { onDev: () => void; synced: number; on
   const [modal, setModal] = useState<Modal>(null);
   const [tick, setTick] = useState(0); // raised when something outside React's sight changed (a shift, a print)
   const refresh = () => setTick((n) => n + 1);
+  // A sync has finished: what the till read from the database as it was drawn may be older than
+  // what is there now. Seen on a terminal installed again in the middle of a shift: the backend's
+  // open shift had been taken up, and the screen still asked to open one.
+  useEffect(() => { setTick((n) => n + 1); }, [synced]);
   const [error, setError] = useState<string | null>(null);
   const guard = async (work: () => Promise<void>) => { try { setError(null); await work(); } catch (e) { setError((e as Error).message); } refresh(); };
 

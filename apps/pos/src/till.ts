@@ -116,9 +116,31 @@ export async function startShift(float: number) { const id = await openShift(flo
 export interface Closed { id: string; counted: number; expected: number | null; difference: number | null; printed: boolean; why?: string }
 // The cashier counts the drawer and types the figure WITHOUT being shown what is expected; only
 // then is the shift closed and the difference shown and printed.
+// A shift this terminal did not open (the app was installed again, the device was replaced):
+// its own documents hold neither the float nor the sales made before. The backend has them
+// (ShiftService.summary works out the same figures as expectedCash, chapter 5), so it is asked,
+// once, when the shift is closed. Only when nothing of this terminal is still waiting to be
+// sent: otherwise the backend's sum would miss it. No answer, and the report says what it
+// knows: the count.
+type Figures = Omit<NonNullable<ReturnType<typeof expectedCash>>, 'drawerOpenedByHand'> & { drawerOpenedByHand: number | null };
+async function figuresAtBackend(id: string): Promise<{ figures: Figures; openedAt: string } | null> {
+  if (one<{ n: number }>("select count(*) as n from documents where state = 'pending'")!.n) return null;
+  const s = await api<{ openedAt: string; openingFloat: number; sales: number; cashSales: number; cashRefunds: number; cashIn: number; cashOut: number; expectedCash: number; byMethod: { method: string; name: string; payments: number; gross: number }[] }>(`/shifts/${id}`, { timeoutMs: 4000 });
+  return {
+    openedAt: s.openedAt,
+    figures: {
+      float: s.openingFloat, sales: s.sales, cashSales: s.cashSales, refunds: 0, cashRefunds: s.cashRefunds, cashIn: s.cashIn, cashOut: s.cashOut, drawerOpenedByHand: null, expected: s.expectedCash,
+      others: s.byMethod.filter((m) => m.method !== 'cash').map((m) => ({ name: m.name, nameBn: null, payments: m.payments, amount: m.gross })),
+    },
+  };
+}
+
 export async function endShift(counted: number, approvedBy?: string): Promise<Closed> {
-  const mine = expectedCash();
-  const opened = one<{ made_at: string }>("select made_at from documents where kind = 'shift' and id = ?", [meta('shiftId') ?? '']);
+  const shiftId = meta('shiftId') ?? '';
+  const known = expectedCash();
+  const asked = known ? null : await figuresAtBackend(shiftId).catch(() => null);
+  const mine: Figures | null = known ?? asked?.figures ?? null;
+  const opened = one<{ made_at: string }>("select made_at from documents where kind = 'shift' and id = ?", [shiftId]) ?? (asked ? { made_at: asked.openedAt } : undefined);
   const id = await closeShift(counted, approvedBy);
   await clearCustomer();
   const paper = (await printerInfo()).paper ?? 80;
