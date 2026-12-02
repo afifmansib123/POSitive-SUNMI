@@ -4,6 +4,7 @@ import { ApiError, deviceType } from '../api';
 import * as basket from '../basket';
 import { search, vatChoices, type Found } from '../catalogue';
 import * as floor from '../floor';
+import * as floordoc from '../floordoc';
 import * as held from '../held';
 import { meta } from '../db';
 import { ERRORS, errorMessage, type ErrorKey } from '@positive/error-codes';
@@ -27,6 +28,7 @@ type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE'
   | { kind: 'find'; approvedBy?: string; invoiceNo?: string } | { kind: 'return'; sale: KnownSale; approvedBy?: string } | { kind: 'returned'; done: Returned } | { kind: 'lend'; permission: basket.Lendable; undo: () => void }
   | { kind: 'edit'; key: string | null } // a discount or a new price, on one line or (key null) on the whole sale
   | { kind: 'status' } | { kind: 'unprinted' } | { kind: 'check' } // the price check: it looks and sells nothing
+  | { kind: 'floor' } // stock documents by scan, on a handheld
   | { kind: 'hold' } | { kind: 'held' } | { kind: 'buyer'; thenPay?: boolean } | { kind: 'open' } | { kind: 'weigh'; found: Found }
   | { kind: 'pay'; exchange?: { input: ReturnInput; total: number }; entries?: PaymentEntry[] } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
 
@@ -171,6 +173,7 @@ export function Till({ onDev, synced, onStale }: { onDev: () => void; synced: nu
           </View>
           <View style={s.rowButtons}>
             <Button id="till-check" small quiet label={t('priceCheck')} onPress={() => setModal({ kind: 'check' })} />
+            {staff.can('STOCK_DOCUMENTS') ? <Button id="till-floor" small quiet label={floordoc.get() ? `${t('fFloor')} ·` : t('fFloor')} onPress={() => setModal({ kind: 'floor' })} /> : null}
             <Button id="till-order-discount" small quiet label={t('discount')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'edit', key: null })} />
             <Button id="till-empty" small quiet label={t(wide ? 'emptyBasket' : 'emptyShort')} disabled={!b.lines.length} onPress={() => basket.clear()} />
             <Button id="till-reprint" small quiet label={t(wide ? 'reprint' : 'reprintShort')} disabled={!lastSale()} onPress={() => guard(async () => { const last = lastSale(); if (last) { const r = await printSale(last.id); if (!r.ok) throw new Error(`${t('receiptFailed')}: ${r.why}`); } })} />
@@ -187,6 +190,7 @@ export function Till({ onDev, synced, onStale }: { onDev: () => void; synced: nu
       {modal?.kind === 'open' ? <OpenSheet onCancel={() => setModal(null)} onAdd={(item) => { basket.addOpen(item); setModal(null); }} /> : null}
       {modal?.kind === 'weigh' ? <Quantity title={`${name(modal.found.name, modal.found.nameBn)} · ${money(modal.found.price)} / ${modal.found.unit}`} decimals={3} now={0} onCancel={() => setModal(null)} onSet={(q) => { basket.add(modal.found, undefined, q); setModal(null); }} /> : null}
       {modal?.kind === 'check' ? <Check onClose={() => setModal(null)} /> : null}
+      {modal?.kind === 'floor' ? <Floor onClose={() => setModal(null)} /> : null}
       {modal?.kind === 'status' ? <StatusSheet link={link} onClose={() => setModal(null)} /> : null}
       {modal?.kind === 'unprinted' ? <Unprinted onClose={() => { setModal(null); refresh(); }} /> : null}
       {modal?.kind === 'find' ? <Find key={modal.invoiceNo ?? 'typed'} first={modal.invoiceNo} onCancel={() => setModal(null)} onFound={(sale) => setModal({ kind: 'return', sale, approvedBy: modal.approvedBy })} /> : null}
@@ -832,6 +836,154 @@ function Check({ onClose }: { onClose: () => void }) {
           {message ? <Text style={[s.notice, s.bad]} testID="check-message">{message}</Text> : null}
         </>
       ) : !unknown && !results.length ? <Text style={s.hint} testID="check-empty">{t('cEmpty')}</Text> : null}
+    </Sheet>
+  );
+}
+
+// The shop floor (HH-002, HH-004, HH-008): a stock document written by scanning. What is being
+// written, what is wrong with it and how it is sent are floordoc.ts; this arranges and asks.
+// While it is open every scan comes here, and the sale in the basket is not touched.
+const FLOOR_KINDS: Record<floordoc.Kind, Word> = { in: 'fIn', out: 'fOut', loss: 'fLoss', stocktake: 'fCount' };
+const FLOOR_PROBLEMS: Record<floordoc.Problem, Word> = { no_lines: 'fNoLines', reason: 'fNeedReason', quantity: 'fNeedQuantity', cost: 'fNeedCost', expiry: 'fBadExpiry' };
+function Floor({ onClose }: { onClose: () => void }) {
+  const { t, name, lang } = useWords();
+  const d = useSyncExternalStore(floordoc.subscribe, floordoc.get);
+  const [query, setQuery] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null); // the line whose figures are being typed
+  const [asked, setAsked] = useState<null | 'send' | 'discard'>(null);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<floordoc.Stored | null>(null);
+  const [held, setHeld] = useState<{ id: string; lines: number; createdAt: string }[] | null>(null);
+  const said = (e: unknown) => (e instanceof ApiError ? (e.error in ERRORS ? errorMessage(e.error as ErrorKey, lang) : e.message) : t('fNotSent'));
+  const take = (found: Found) => {
+    Keyboard.dismiss(); setQuery(''); setMessage(null); setAsked(null);
+    const line = floordoc.add(found);
+    if (!line) return;
+    if (floordoc.get()?.kind === 'in' && line.unitCost === null) floordoc.offerCost(found.variantId).catch(() => {});
+    if (line.decimals === 3 && line.quantity === 0) setEditing(line.variantId); // weighed: its quantity is typed
+  };
+  useEffect(() => {
+    basket.take((scan) => { if (!floordoc.get()) return; const found = floor.named(scan); if (found) take(found); else setMessage(`${t('notFound')}: ${scan.code}`); });
+    return () => basket.take(null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Counts on hold, asked for when nothing is being written.
+  useEffect(() => { if (!d && !sent) floordoc.heldCounts().then(setHeld).catch(() => setHeld(null)); }, [d, sent]);
+  const results = useMemo(() => (query.trim().length >= 2 ? search(query.trim(), 5) : []), [query]);
+  const go = (hold: boolean) => {
+    setBusy(true); setMessage(null); setAsked(null);
+    floordoc.send(hold).then((stored) => { setBusy(false); if (hold) setMessage(t('fHeldNow')); else setSent(stored); }).catch((e) => { setBusy(false); setMessage(said(e)); });
+  };
+
+  if (sent) {
+    const differ = sent.items.filter((l) => l.difference !== null && l.difference !== 0);
+    return (
+      <Sheet>
+        <Text style={s.barTitle} testID="floor-sent">{t(FLOOR_KINDS[sent.type as floordoc.Kind] ?? 'fFloor')} · {t('fStored')}</Text>
+        <Row label={t('fLines')} value={String(sent.lines)} id="floor-sent-lines" />
+        <Row label={t('fValue')} value={`৳ ${money(Math.abs(sent.value))}`} id="floor-sent-value" />
+        {sent.type === 'stocktake' ? <Row label={t('fDiffer')} value={String(differ.length)} id="floor-sent-differ" /> : null}
+        {differ.slice(0, 6).map((l, i) => <Row key={l.variantId} label={name(l.name ?? '?', l.nameBn)} value={`${l.difference! > 0 ? '+' : '−'}${quantity(Math.abs(l.difference!))} ${l.unit ?? ''}`} id={`floor-differ-${i}`} />)}
+        <Button id="floor-done" big label={t('done')} onPress={() => setSent(null)} />
+      </Sheet>
+    );
+  }
+  if (!d) {
+    return (
+      <Sheet footer={<View style={s.rowButtons}><Button id="floor-close" big grow label={t('close')} onPress={onClose} /></View>}>
+        <Text style={s.barTitle}>{t('fFloor')}</Text>
+        <View style={s.rowButtons}>
+          {(['in', 'out', 'loss', 'stocktake'] as const).map((k) => <Button key={k} id={`floor-${k}`} label={t(FLOOR_KINDS[k])} onPress={() => { setMessage(null); floordoc.start(k); }} />)}
+        </View>
+        {held === null ? <Text style={s.lineSub} testID="floor-held-unknown">{t('fHeldUnknown')}</Text> : held.length ? <Text style={s.label}>{t('fOnHold')}</Text> : null}
+        {(held ?? []).map((h, i) => (
+          <Pressable key={h.id} testID={`floor-held-${i}`} style={s.result} onPress={() => { setBusy(true); floordoc.resume(h.id).then(() => setBusy(false)).catch((e) => { setBusy(false); setMessage(said(e)); }); }}>
+            <Text style={[s.resultNo, s.grow]}>{t('fCount')} · {clock(h.createdAt)}</Text><Text style={s.linePrice}>{h.lines}</Text>
+          </Pressable>
+        ))}
+        {message ? <Text style={[s.notice, s.bad]} testID="floor-message">{message}</Text> : null}
+      </Sheet>
+    );
+  }
+  const line = editing ? d.lines.find((l) => l.variantId === editing) : undefined;
+  if (line) return <FloorLine key={line.variantId} kind={d.kind} line={line} onDone={() => setEditing(null)} />;
+  const wrong = floordoc.problems(d);
+  return (
+    <Sheet footer={(
+      <View style={s.rowButtons}>
+        {asked === 'discard' ? (
+          <><Button id="floor-discard-yes" label={t('fReallyDiscard')} disabled={busy} onPress={() => { floordoc.discard(); setAsked(null); setMessage(null); }} /><Button id="floor-ask-no" quiet label={t('cancel')} onPress={() => setAsked(null)} /></>
+        ) : asked === 'send' ? (
+          <><Button id="floor-send-yes" big grow label={t('fReallySend')} disabled={busy} onPress={() => go(false)} /><Button id="floor-ask-no" quiet label={t('cancel')} onPress={() => setAsked(null)} /></>
+        ) : (
+          <>
+            <Button id="floor-back" quiet label={t('close')} disabled={busy} onPress={onClose} />
+            <Button id="floor-discard" quiet label={t('fDiscard')} disabled={busy} onPress={() => setAsked('discard')} />
+            {d.kind === 'stocktake' ? <Button id="floor-hold" label={t('hold')} disabled={busy || !d.lines.length} onPress={() => go(true)} /> : null}
+            <Button id="floor-send" big grow label={t('fSend')} disabled={busy} onPress={() => { Keyboard.dismiss(); if (wrong.length) setMessage(t(FLOOR_PROBLEMS[wrong[0]!])); else { setMessage(null); setAsked('send'); } }} />
+          </>
+        )}
+      </View>
+    )}>
+      <Text style={s.barTitle} testID="floor-title">{t(FLOOR_KINDS[d.kind])} · {d.lines.length}{d.held ? ` · ${t('fOnHoldShort')}` : ''}</Text>
+      <TextInput testID="floor-search" style={s.search} value={query} onChangeText={setQuery} placeholder={t('cHint')} placeholderTextColor="#8a93a0" autoCorrect={false} autoCapitalize="none" />
+      {results.map((r, i) => (
+        <Pressable key={r.variantId} testID={`floor-result-${i}`} style={s.result} onPress={() => take(r)}>
+          <Text style={[s.resultNo, s.grow]} numberOfLines={1}>{name(r.name, r.nameBn)}{r.variantName && r.variantName !== r.name ? ` · ${r.variantName}` : ''}</Text>
+        </Pressable>
+      ))}
+      {d.kind === 'out' || d.kind === 'loss' ? <TextInput testID="floor-reason" style={s.search} value={d.reason} onChangeText={floordoc.setReason} placeholder={t('fWhy')} placeholderTextColor="#8a93a0" maxLength={200} /> : null}
+      {message ? <Text style={[s.notice, s.bad]} testID="floor-message">{message}</Text> : null}
+      {d.lines.length === 0 ? <Text style={s.hint} testID="floor-empty">{t('fScan')}</Text> : null}
+      {/* the newest on top; a long count shows its last lines, and says how many there are */}
+      {d.lines.slice(0, 8).map((l, i) => (
+        <Pressable key={l.variantId} testID={`floor-line-${i}`} style={s.line} onPress={() => { Keyboard.dismiss(); setEditing(l.variantId); }}>
+          <View style={s.grow}>
+            <Text style={[s.lineName, s.flat]} numberOfLines={1} testID={`floor-line-${i}-name`}>{name(l.name, l.nameBn)}</Text>
+            {d.kind === 'in' ? <Text style={s.lineSub} testID={`floor-line-${i}-cost`}>{l.unitCost === null ? t('fNoCost') : `৳ ${money(l.unitCost)}`}{l.batchNo ? ` · ${l.batchNo}` : ''}{l.expiry ? ` · ${l.expiry}` : ''}</Text> : null}
+          </View>
+          <View style={s.qty}><Text style={s.qtyText} testID={`floor-line-${i}-qty`}>{quantity(l.quantity)}</Text></View>
+        </Pressable>
+      ))}
+      {d.lines.length > 8 ? <Text style={s.lineSub} testID="floor-more">+ {d.lines.length - 8}</Text> : null}
+    </Sheet>
+  );
+}
+
+// One line's figures: how much, and for goods coming in what one cost, the batch and the expiry.
+function FloorLine({ kind, line, onDone }: { kind: floordoc.Kind; line: floordoc.Line; onDone: () => void }) {
+  const { t, name } = useWords();
+  const [qty, setQty] = useState('');
+  const [cost, setCost] = useState(line.unitCost === null ? '' : money(line.unitCost).replace(/,/g, ''));
+  const [batch, setBatch] = useState(line.batchNo);
+  const [expiry, setExpiry] = useState(line.expiry);
+  const done = () => {
+    Keyboard.dismiss();
+    floordoc.change(line.variantId, {
+      ...(qty ? { quantity: parse(qty, 3) } : {}),
+      ...(kind === 'in' ? { unitCost: cost.trim() ? parse(cost.trim(), 2) : null, batchNo: batch, expiry: expiry.trim() } : {}),
+    });
+    onDone();
+  };
+  return (
+    <Sheet footer={(
+      <View style={s.rowButtons}>
+        <Button id="floor-line-remove" quiet label={t('remove')} onPress={() => { floordoc.remove(line.variantId); onDone(); }} />
+        <Button id="floor-line-ok" big grow label={t('ok')} onPress={done} />
+      </View>
+    )}>
+      <Text style={s.barTitle} testID="floor-line-title">{name(line.name, line.nameBn)}</Text>
+      {kind === 'in' ? (
+        <>
+          <Text style={s.label}>{t('fCostOfOne')}</Text>
+          <TextInput testID="floor-cost" style={s.search} value={cost} onChangeText={(v) => setCost(v.replace(/[^0-9.]/g, ''))} placeholder={t('fCostOfOne')} placeholderTextColor="#8a93a0" keyboardType="decimal-pad" />
+          <TextInput testID="floor-batch" style={s.search} value={batch} onChangeText={setBatch} placeholder={t('fBatch')} placeholderTextColor="#8a93a0" maxLength={40} autoCapitalize="characters" autoCorrect={false} />
+          <TextInput testID="floor-expiry" style={s.search} value={expiry} onChangeText={(v) => setExpiry(v.replace(/[^0-9-]/g, '').slice(0, 10))} placeholder={t('fExpiry')} placeholderTextColor="#8a93a0" keyboardType="numbers-and-punctuation" maxLength={10} />
+        </>
+      ) : null}
+      <Text style={s.label}>{t(kind === 'stocktake' ? 'fCounted' : 'quantity')} ({line.unit})</Text>
+      <Text style={s.huge} testID="floor-qty">{qty || quantity(line.quantity)}</Text>
+      <Keypad id="floorqty" value={qty} onChange={setQty} decimals={line.decimals} />
     </Sheet>
   );
 }

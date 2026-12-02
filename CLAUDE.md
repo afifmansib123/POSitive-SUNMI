@@ -266,6 +266,17 @@ after the code, from the code:
 - Questions for the customer are written into `HANDOFF.md` and asked together at the end of
   development (the owner's word, 2026-12-02). Decide the reasonable thing and go on.
 
+### Stock documents on the handheld (chapter 33)
+
+- A stock document being written is `floordoc.ts`: one at a time, kept in `meta` at every
+  change, with an id made when it is started. A screen calls it and decides nothing.
+- It is sent by the person, with their PIN token, when there is a connection
+  (`PUT /stock-documents/:id`). It is never a row of `documents`: the queue is for what the
+  terminal makes offline.
+- Not sent is not lost: the draft stays until the backend has stored it or a person discards it.
+- A count on hold is at the backend; `resume` reads it back. The device's copy is a convenience.
+- A field keeps a label when it is filled: a placeholder is not one.
+
 ### What the hand tests of 2026-12-02 taught
 
 - A terminal may not remember its shift (installed again, replaced). At closing it asks the

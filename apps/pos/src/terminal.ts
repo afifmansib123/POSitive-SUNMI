@@ -9,7 +9,7 @@ import { db, meta, one, rows } from './db';
 // So there is no online way and offline way of making a sale. There is one way: write it here,
 // completely, and let outbox.ts carry it to the backend whenever it can.
 
-const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+export const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
   const r = Math.floor(Math.random() * 16);
   return (c === 'x' ? r : (r % 4) + 8).toString(16);
 });
