@@ -24,7 +24,7 @@ if (existing) {
       .returning();
     const [shop] = await tx
       .insert(schema.shops)
-      .values({ code: 'DH01', name: 'Dhaka Test Shop', nameBn: 'ঢাকা টেস্ট শপ', address: 'Dhanmondi, Dhaka', phone: '01700000001', bin: '0000000000001' })
+      .values({ code: 'DH01', name: 'GPOS Feature and Drivers Test', nameBn: null, address: null, phone: '01700000001', bin: '0000000000001' })
       .returning();
     await tx.insert(schema.accountShops).values({ accountId: owner!.id, shopId: shop!.id, isOwner: true });
     await insertDefaultUnits(tx, shop!.id);

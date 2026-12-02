@@ -116,8 +116,8 @@ after the code, from the code:
   sale. `markPrinted` is called only after the printer said the paper is out.
 - What is printed about a stored sale is read from the stored document, never worked out again.
 - The invoice number is never converted to Bangla numerals.
-- Development builds carry no product name on the device ("Dev build") and test paper names no
-  real shop. Steps of the development screen are started with `posdev://run/<step>`, never by
+- The test shop and the debug build are both called "GPOS Feature and Drivers Test" (the owner's
+  word, 2026-12-02; before that the build was "Dev build"). Test paper names no real shop. Steps of the development screen are started with `posdev://run/<step>`, never by
   tapping at coordinates.
 - After adding a native module or changing `codegenConfig`: delete `android/app/.cxx` once.
 - A scan reaches the app only as the `onScan` event of `src/hardware.ts`, whatever read it. Never
@@ -265,6 +265,19 @@ after the code, from the code:
   brings it.
 - Questions for the customer are written into `HANDOFF.md` and asked together at the end of
   development (the owner's word, 2026-12-02). Decide the reasonable thing and go on.
+
+### What the hand tests of 2026-12-02 taught
+
+- A terminal may not remember its shift (installed again, replaced). At closing it asks the
+  backend for the figures (`figuresAtBackend` in `till.ts`), only when nothing of its own waits
+  to be sent. `expectedCash` and `ShiftService.summary` must still say the same.
+- The till reads the database as it draws: it draws again when a sync has finished (`synced`).
+- A button says what it opens. A figure that can be changed can be tapped.
+- Money goes back the way it came: a sale paid without cash offers that route first, at the
+  sale's own figure. The cash-rounded figure is shown for cash only.
+- A credit note has the head of the invoice it corrects.
+- Paper is the owner's. Check a layout with `draw-sale` / `draw-credit`, stop prints with
+  `fail-prints`, and print only what a person must hold.
 
 ### Hand tests (the owner's rule, 2026-12-01)
 

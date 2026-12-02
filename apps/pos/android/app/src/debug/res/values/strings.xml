@@ -1,4 +1,4 @@
 <resources>
     <!-- A development build carries no product name: it may sit on a borrowed or shared device. -->
-    <string name="app_name">Dev build</string>
+    <string name="app_name">GPOS Feature and Drivers Test</string>
 </resources>
