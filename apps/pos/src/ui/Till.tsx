@@ -162,7 +162,7 @@ export function Till({ onDev, synced, onStale }: { onDev: () => void; synced: nu
             <Text style={wide ? s.total : s.totalNarrow} testID="till-due">৳ {money(due)}</Text>
           </View>
           {b.buyer ? <Row label={t('buyer')} value={b.buyer.name} id="till-buyer-name" /> : null}
-          <Button id="till-pay" big label={t('cash')} disabled={!b.lines.length} onPress={() => setModal(basket.buyerRequired() ? { kind: 'buyer', thenPay: true } : { kind: 'pay' })} />
+          <Button id="till-pay" big label={t('pay')} disabled={!b.lines.length} onPress={() => setModal(basket.buyerRequired() ? { kind: 'buyer', thenPay: true } : { kind: 'pay' })} />
           <View style={s.rowButtons}>
             <Button id="till-hold" small quiet label={t('hold')} disabled={!b.lines.length} onPress={() => setModal({ kind: 'hold' })} />
             <Button id="till-held" small quiet label={parkedHere ? `${t('held')} · ${parkedHere}` : t('held')} onPress={() => setModal({ kind: 'held' })} />
@@ -309,14 +309,18 @@ function Pay({ total, initial, old, onEntries, onPay, onCancel }: { total: numbe
                   <Text style={[s.rowLabel, s.grow]} testID="pay-received">{t('received')} ৳ {text || '0'}</Text>
                   <Text style={s.rowValue} testID="pay-change">{t('change')} {change !== null ? `৳ ${money(change)}` : '—'}</Text>
                 </View>
-              ) : <Row label={t('amountWord')} value={`৳ ${text || money(st.left)}`} id="pay-received" />}
+              ) : <Pressable testID="pay-amount" disabled={part} onPress={() => { Keyboard.dismiss(); setPart(true); }}><Row label={part ? t('amountWord') : `${t('amountWord')} · ${t('tapToChange')}`} value={`৳ ${text || money(st.left)}`} id="pay-received" /></Pressable>}
             </>
           ) : (
             <>
               <Text style={s.label}>{cash ? t('toPay') : t('leftToPay')}</Text>
               <Text style={s.huge} testID="pay-due">৳ {money(due)}</Text>
               <Text style={s.label}>{cash ? t('received') : t('amountWord')}</Text>
-              <Text style={s.huge} testID="pay-received">৳ {text || (cash ? '0' : money(st.left))}</Text>
+              {/* The amount of a card or a transfer is all that is left, and can be tapped to type another (hand test of 2026-12-02: the button for it was not found). */}
+              <Pressable testID="pay-amount" disabled={cash || part} onPress={() => { Keyboard.dismiss(); setPart(true); }}>
+                <Text style={s.huge} testID="pay-received">৳ {text || (cash ? '0' : money(st.left))}</Text>
+                {!cash && !part ? <Text style={s.lineSub} testID="pay-amount-hint">{t('tapToChange')}</Text> : null}
+              </Pressable>
               {cash ? <Text style={s.label}>{t('change')}</Text> : null}
               {cash ? <Text style={[s.huge, change === null && s.muted]} testID="pay-change">{change !== null ? `৳ ${money(change)}` : '—'}</Text> : null}
             </>
@@ -620,12 +624,18 @@ function Return({ sale, hasBasket, onRefund, onExchange, onCancel }: { sale: Kno
   // A whole unit at a time, or whatever is left of a line sold by weight.
   const step = (l: KnownSale['lines'][number], by: number) => setPicked((p) => ({ ...p, [l.lineId]: Math.max(0, Math.min(left(l), (p[l.lineId] ?? 0) + by)) }));
   const nothing = sale.lines.every((l) => left(l) === 0);
+  // Paid with no cash at all, by one method: the money goes back the way it came, and that is
+  // the main button, at the sale's own figure (only cash is rounded). Cash stays possible.
+  const main = routes.length === 1 && sale.payments.every((p) => p.type !== 'cash') ? routes[0]! : null;
+  const backBy = (r: (typeof routes)[number]) => { Keyboard.dismiss(); setBusy(true); onRefund({ ...input, payBy: { methodId: r.methodId, reference: reference.trim() } }); };
   return (
     <Sheet footer={
       <View style={s.rowButtons}>
         <Button id="return-cancel" quiet label={t('cancel')} disabled={busy} onPress={onCancel} />
         {hasBasket ? <Button id="return-exchange" label={t('exchangeFor')} disabled={!ready} onPress={() => { setBusy(true); onExchange(input); }} /> : null}
-        <Button id="return-refund" big grow label={t('refundCash')} disabled={!ready} onPress={() => { setBusy(true); onRefund(input); }} />
+        {main
+          ? <Button id="return-by-0" big grow label={`${t('backBy')} ${name(main.name, main.nameBn)}`} disabled={!ready || !reference.trim()} onPress={() => backBy(main)} />
+          : <Button id="return-refund" big grow label={t('refundCash')} disabled={!ready} onPress={() => { setBusy(true); onRefund(input); }} />}
       </View>
     }>
       <Text style={s.barTitle} testID="return-title">{sale.invoiceNo} · {clock(sale.at)}</Text>
@@ -650,13 +660,14 @@ function Return({ sale, hasBasket, onRefund, onExchange, onCancel }: { sale: Kno
         {RETURN_REASONS.map((r) => <Button key={r} id={`return-reason-${r}`} small quiet={reason !== t(r)} label={t(r)} onPress={() => setReason(t(r))} />)}
       </View>
       <TextInput testID="return-reason" style={s.search} value={reason} onChangeText={setReason} placeholder={t('reasonNeeded')} placeholderTextColor="#8a93a0" maxLength={200} />
-      <Row label={t('refundTotal')} value={`৳ ${money(cashDue(total))}`} id="return-total" />
+      <Row label={t('refundTotal')} value={`৳ ${money(main ? total : cashDue(total))}`} id="return-total" />
       {quote ? <Row label={quote.rest > 0 ? t('customerPays') : t('giveBack')} value={`৳ ${money(quote.rest > 0 ? quote.rest : quote.cashBack)}`} id="return-exchange-difference" /> : null}
       {routes.length ? (
         <>
           <TextInput testID="return-reference" style={s.search} value={reference} onChangeText={setReference} placeholder={t('refundReference')} placeholderTextColor="#8a93a0" maxLength={80} autoCapitalize="characters" autoCorrect={false} />
           <View style={s.rowButtons}>
-            {routes.map((r, i) => <Button key={r.methodId} id={`return-by-${i}`} small label={`${t('backBy')} ${name(r.name, r.nameBn)}`} disabled={!ready || !reference.trim()} onPress={() => { Keyboard.dismiss(); setBusy(true); onRefund({ ...input, payBy: { methodId: r.methodId, reference: reference.trim() } }); }} />)}
+            {main ? <Button id="return-refund" small quiet label={t('refundCash')} disabled={!ready} onPress={() => { setBusy(true); onRefund(input); }} />
+              : routes.map((r, i) => <Button key={r.methodId} id={`return-by-${i}`} small label={`${t('backBy')} ${name(r.name, r.nameBn)}`} disabled={!ready || !reference.trim()} onPress={() => backBy(r)} />)}
           </View>
         </>
       ) : null}
