@@ -1,5 +1,6 @@
 import { api, ApiError } from './api';
 import { db, one, rows } from './db';
+import { answerText } from './terminal';
 
 // Carries what the terminal made to the backend: oldest first, one at a time (OFF-06).
 //
@@ -26,9 +27,9 @@ export async function upload(max = 5000): Promise<UploadReport> {
   const pending = rows<{ seq: number; path: string; body: string }>("select seq, path, body from documents where state = 'pending' order by seq limit ?", [max]);
   for (const doc of pending) {
     try {
-      const answer = await api<{ flags?: { code: string }[] }>(doc.path, { method: 'PUT', body: JSON.parse(doc.body), timeoutMs: SEND_TIMEOUT_MS });
+      const answer = await api<{ flags?: { code: string }[]; storeCredit?: { used?: number; issued?: number; balanceAfter: number } | null }>(doc.path, { method: 'PUT', body: JSON.parse(doc.body), timeoutMs: SEND_TIMEOUT_MS });
       // Stored. If the backend flagged it, the flags are kept with it; the document is as it was.
-      db.executeSync("update documents set state = 'sent', sent_at = ?, answer = ? where seq = ?", [new Date().toISOString(), JSON.stringify(answer.flags ?? []), doc.seq]);
+      db.executeSync("update documents set state = 'sent', sent_at = ?, answer = ? where seq = ?", [new Date().toISOString(), answerText(answer), doc.seq]);
       report.sent++;
     } catch (e) {
       if (e instanceof ApiError && !WAIT.includes(e.error)) {

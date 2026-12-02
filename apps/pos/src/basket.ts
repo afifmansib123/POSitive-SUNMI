@@ -1,4 +1,4 @@
-import { parseInvoiceNo } from '@positive/documents';
+import { isCustomerCode, parseInvoiceNo } from '@positive/documents';
 import { checkDiscountLimits, type Cart, type CartLine, type Discount, type PricingResult } from '@positive/pricing';
 import { byBarcode, byLabel, byVariant, priceLocally, type Found } from './catalogue';
 import { one } from './db';
@@ -18,6 +18,9 @@ import * as staff from './staff';
 // `own`: never merged with another line of the same item (a weighed pack is its own line).
 export interface OpenItem { name: string; price: number; vatItemId?: string }
 export interface Buyer { name: string; bin: string }
+// The customer the sale is made to (chapter 36). `creditBalance` is what the backend said when
+// it was last asked: it is shown, and it limits what the payment box offers; the backend decides.
+export interface Customer { id: string; code: string; name: string; phone: string; creditBalance: number }
 export interface Line { key: string; found: Found; packBarcodeId?: string; quantity: number; discount?: Discount; manualPrice?: number; open?: OpenItem; own?: boolean }
 export type Notice =
   | { kind: 'added'; name: string; nameBn?: string | null; code?: string; ms?: number }
@@ -25,6 +28,7 @@ export type Notice =
   | { kind: 'weigh'; found: Found } // a weighed item was picked: it needs its weight before it is a line
   | { kind: 'label'; problem: 'check_digit' | 'unknown_item' | 'not_weighed' | 'no_weight'; code: string } // a scale label that cannot be read as an item and a weight
   | { kind: 'invoice'; invoiceNo: string } // the code on a receipt was scanned: someone is bringing something back
+  | { kind: 'customer'; code: string } // a customer's card was scanned: the till asks the backend who it is
   | { kind: 'off_sale'; name: string; nameBn?: string | null };
 // What a cashier may not do alone, and a manager can allow for this one sale (chapter 5).
 export type Lendable = 'DISCOUNT_OVER_LIMIT' | 'PRICE_CHANGE';
@@ -32,6 +36,7 @@ export interface Basket {
   lines: Line[];
   discount?: Discount; // on the whole order, given by the cashier
   buyer?: Buyer; // printed on the invoice; required above the shop's threshold (TAX-04)
+  customer?: Customer; // whom the sale is made to; may be set before anything is scanned
   result: PricingResult | null;
   notice: Notice | null;
   approvals: Partial<Record<Lendable, string>>; // permission -> the manager who allowed it
@@ -62,7 +67,8 @@ function set(next: Partial<Basket>, notice: Notice | null = null) {
   // items that were found and on sale, so the engine leaves none out.
   const result = merged.lines.length ? priceLocally(cart(merged)) : null;
   // An empty basket is a new sale: no discount and no manager's go-ahead carries over.
-  state = merged.lines.length ? { ...merged, result, notice } : { lines: [], result: null, notice, approvals: {} };
+  // The customer stays while the basket is being filled: they may be named before the first scan.
+  state = merged.lines.length ? { ...merged, result, notice } : { lines: [], result: null, notice, approvals: {}, ...(merged.customer ? { customer: merged.customer } : {}) };
   listeners.forEach((l) => l());
 }
 
@@ -113,13 +119,15 @@ export function scan(s: Scan): boolean {
     set({}, { kind: 'invoice', invoiceNo: s.code.toUpperCase() });
     return true;
   }
-  // A product's own barcode first; then a label from the scale; then the code on a receipt.
+  // A product's own barcode first; then a label from the scale; then the code on a receipt;
+  // then a customer's card (C0000123: it can be none of the three before it).
   const hit = byBarcode(s.code);
   if (hit) { add(hit, { code: s.code, at: s.at }); return true; }
   const label = byLabel(s.code);
   if (label && 'found' in label) add(label.found, { code: s.code, at: s.at }, label.found.quantity);
   else if (label) set({}, { kind: 'label', problem: label.problem, code: s.code });
   else if (parseInvoiceNo(s.code.toUpperCase())) set({}, { kind: 'invoice', invoiceNo: s.code.toUpperCase() });
+  else if (isCustomerCode(s.code.toUpperCase())) set({}, { kind: 'customer', code: s.code.toUpperCase() });
   else set({}, { kind: 'not_found', code: s.code });
   return true;
 }
@@ -134,7 +142,8 @@ export const remove = (key: string) => setQuantity(key, 0);
 export const setLineDiscount = (key: string, discount: Discount | null) => change(key, ({ discount: _old, ...l }) => (discount && discount.value > 0 ? { ...l, discount } : l));
 export const setLinePrice = (key: string, price: number | null) => change(key, ({ manualPrice: _old, ...l }) => (price !== null ? { ...l, manualPrice: price } : l));
 export const setOrderDiscount = (discount: Discount | null) => { const { discount: _old, ...rest } = state; state = rest; set(discount && discount.value > 0 ? { discount } : {}); };
-export const clear = () => set({ lines: [] });
+// A finished or emptied sale takes its customer with it: the next one starts with nobody.
+export const clear = () => { const { customer: _gone, ...rest } = state; state = rest; set({ lines: [] }); };
 
 // An item that is not in the catalogue: a name, a price for one, and the VAT it carries
 // (left out: the shop's regime decides, as the engine does for any item without one).
@@ -148,6 +157,11 @@ export function addOpen(item: OpenItem, quantity = 1000) {
 // threshold (TAX-04). The backend asks the same question with the same setting when the sale arrives.
 export const setBuyer = (buyer: Buyer | null) => { const { buyer: _old, ...rest } = state; state = buyer ? { ...rest, buyer } : rest; listeners.forEach((l) => l()); };
 export const validBin = (bin: string) => /^\d{13}$/.test(bin);
+
+// ---------- the customer ----------
+// Who the sale is made to (POS-056). Looking a customer up is customers.ts, which needs the
+// backend; the basket only holds who was found. null takes them off the sale.
+export const setCustomer = (customer: Customer | null) => { const { customer: _old, ...rest } = state; state = customer ? { ...rest, customer } : rest; listeners.forEach((l) => l()); };
 export function buyerRequired(b: Basket = state) {
   return Boolean(b.result) && b.result!.totals.total > setting('tax.buyer_details_threshold', 2_500_000) && !b.buyer;
 }
@@ -155,8 +169,10 @@ export function buyerRequired(b: Basket = state) {
 // ---------- parking ----------
 // What a parked basket is: what the cashier put in. No prices and no go-aheads: whoever brings
 // it back prices it with the prices of that moment, and asks a manager again if it needs one.
-export interface Parked { cart: Cart; buyer?: Buyer }
-export const parked = (b: Basket = state): Parked => ({ cart: cart(b), ...(b.buyer ? { buyer: b.buyer } : {}) });
+// `customer` rides along for a payment in progress that the app must find again (chapter 22). A
+// basket parked for later is stored without one (held.ts keeps the cart and the buyer).
+export interface Parked { cart: Cart; buyer?: Buyer; customer?: Customer }
+export const parked = (b: Basket = state): Parked => ({ cart: cart(b), ...(b.buyer ? { buyer: b.buyer } : {}), ...(b.customer ? { customer: b.customer } : {}) });
 // Put a parked basket back. An item this terminal no longer has, or that is no longer on sale,
 // is left out and counted: the cashier is told, the rest is sold.
 export function unpark(p: Parked): { missing: number } {
@@ -172,7 +188,7 @@ export function unpark(p: Parked): { missing: number } {
     });
   }
   state = { lines: [], result: null, notice: null, approvals: {} };
-  set({ lines, ...(p.cart.discount ? { discount: p.cart.discount } : {}), ...(p.buyer ? { buyer: p.buyer } : {}) });
+  set({ lines, ...(p.cart.discount ? { discount: p.cart.discount } : {}), ...(p.buyer ? { buyer: p.buyer } : {}), ...(p.customer ? { customer: p.customer } : {}) });
   return { missing };
 }
 // Price again without changing anything: after a sync brought new prices.

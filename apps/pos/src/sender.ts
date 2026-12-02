@@ -104,6 +104,24 @@ export const refresh = () => set();
 // A document was just made: do not wait for the clock. (And do not wait for this, either.)
 export const kick = () => { set(); round(true).catch(() => {}); };
 
+// Send what waits and come back when nothing waits any more, when there is no connection, or
+// when `maxMs` have passed: whichever is first. For the one case where a paper wants a figure
+// from the backend's answer (a credit note given as store credit); it never holds up a sale.
+// It goes through round() like everything else, so there are never two senders.
+export async function settle(maxMs: number) {
+  const until = Date.now() + maxMs;
+  let tried = false;
+  while (Date.now() < until) {
+    if (!running) {
+      set();
+      if (status.waiting === 0 || (tried && status.online === false)) return;
+      tried = true;
+      round(true).catch(() => {});
+    }
+    await new Promise<void>((ok) => setTimeout(ok, 150));
+  }
+}
+
 // Who wants to know that a sync has finished (the screens, to draw again).
 export const listen = (synced: () => void) => { onSynced = synced; };
 

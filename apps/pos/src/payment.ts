@@ -8,10 +8,12 @@ import type { PaymentEntry } from './terminal';
 //
 // Only methods that need nobody's answer are offered: cash, record-only (a transfer, the shop's
 // printed QR: PAY-04) and a card keyed on the bank's own terminal (PAY-05a). A method that
-// needs the payment provider is not shown until chapter 32.
-export interface Method { id: string; type: 'cash' | 'record' | 'card_manual'; name: string; nameBn: string | null; requiresReference: number }
+// needs the payment provider is not shown until its chapter.
+// Store credit (chapter 36) needs the backend's answer too, but it is the shop's own: it is
+// shown, and `entryFor` says when it cannot be used.
+export interface Method { id: string; type: 'cash' | 'record' | 'card_manual' | 'store_credit'; name: string; nameBn: string | null; requiresReference: number }
 export const methods = () =>
-  rows<Method>("select id, type, name, name_bn as nameBn, requires_reference as requiresReference from payment_methods where enabled = 1 and type in ('cash', 'record', 'card_manual') order by sort_order, name");
+  rows<Method>("select id, type, name, name_bn as nameBn, requires_reference as requiresReference from payment_methods where enabled = 1 and type in ('cash', 'record', 'card_manual', 'store_credit') order by sort_order, name");
 const unit = () => JSON.parse(one<{ value: string }>("select value from settings where key = 'payment.cash_rounding_unit'")?.value ?? '100') as number;
 
 // Where a payment stands. `cashDue`: what the drawer must receive if the rest is paid in cash.
@@ -26,7 +28,16 @@ export function standing(total: number, entries: PaymentEntry[]) {
 
 // What the cashier typed for the payment being added.
 export interface Typed { amount?: number; tendered?: number; reference?: string; approvalCode?: string; last4?: string }
-export type Problem = 'nothing' | 'too_much' | 'not_whole' | 'reference' | 'approval' | 'last4' | 'cash_twice';
+export type Problem = 'nothing' | 'too_much' | 'not_whole' | 'reference' | 'approval' | 'last4' | 'cash_twice'
+  | 'no_customer' | 'no_connection' | 'not_with_approval' | 'not_in_exchange' | 'no_credit' | 'not_enough_credit' | 'credit_twice';
+// What paying with store credit depends on, beyond the keys: who the sale is made to and what
+// they hold, and whether the backend can be asked about this sale now.
+//   customer    the customer on the basket, with the balance the backend last said
+//   canAsk      the backend answers and knows who is at the till (a PIN token)
+//   approved    the sale carries a manager's go-ahead given at this terminal: such a sale is
+//               not asked (till.ts), so it cannot spend credit
+//   exchange    the second half of an exchange is not asked either
+export interface CreditContext { customer?: { creditBalance: number } | null; canAsk: boolean; approved?: boolean; exchange?: boolean }
 
 // The payment those keys make, against what is left to pay; or why they do not make one yet.
 //   cash    enough for the rest: it settles the rest (rounded for the drawer) and the surplus is change.
@@ -34,7 +45,10 @@ export type Problem = 'nothing' | 'too_much' | 'not_whole' | 'reference' | 'appr
 //           only the last of a sale's money can be rounded.
 //   other   the amount typed (left out: all that is left), never more than is left: nobody
 //           gives change from a card.
-export function entryFor(method: Method, left: number, typed: Typed, entries: PaymentEntry[] = []): { entry: PaymentEntry } | { problem: Problem } {
+//   store credit   the amount typed (left out: as much of what is left as the customer holds);
+//           never more than is left, never more than they hold, once per sale, and only when
+//           there is a customer and the backend can be asked. Every "no" has its own reason.
+export function entryFor(method: Method, left: number, typed: Typed, entries: PaymentEntry[] = [], credit: CreditContext = { canAsk: false }): { entry: PaymentEntry } | { problem: Problem } {
   if (method.type === 'cash') {
     if (entries.some((e) => e.type === 'cash')) return { problem: 'cash_twice' };
     const t = typed.tendered ?? 0;
@@ -42,6 +56,20 @@ export function entryFor(method: Method, left: number, typed: Typed, entries: Pa
     if (t >= left + cashRounding(left, unit())) return { entry: { type: 'cash', methodId: method.id, amount: left, tendered: t } };
     if (t % unit() !== 0) return { problem: 'not_whole' };
     return { entry: { type: 'cash', methodId: method.id, amount: t, tendered: t } };
+  }
+  if (method.type === 'store_credit') {
+    if (credit.exchange) return { problem: 'not_in_exchange' };
+    if (!credit.customer) return { problem: 'no_customer' };
+    if (credit.approved) return { problem: 'not_with_approval' };
+    if (!credit.canAsk) return { problem: 'no_connection' };
+    if (entries.some((e) => e.type === 'store_credit')) return { problem: 'credit_twice' };
+    const has = credit.customer.creditBalance;
+    if (has <= 0) return { problem: 'no_credit' };
+    const wanted = typed.amount ?? Math.min(left, has);
+    if (wanted <= 0) return { problem: 'nothing' };
+    if (wanted > left) return { problem: 'too_much' };
+    if (wanted > has) return { problem: 'not_enough_credit' };
+    return { entry: { type: 'store_credit', methodId: method.id, amount: wanted } };
   }
   const amount = typed.amount ?? left;
   if (amount <= 0) return { problem: 'nothing' };

@@ -302,6 +302,30 @@ after the code, from the code:
 - Paper is the owner's. Check a layout with `draw-sale` / `draw-credit`, stop prints with
   `fail-prints`, and print only what a person must hold.
 
+### Customers and store credit at the till (chapter 36)
+
+- Only `src/customers.ts` asks the backend about customers. They are never copied to the
+  terminal; a sale never needs one and never waits for one.
+- The basket holds the customer (`basket.setCustomer`). Their `creditBalance` there is what
+  the backend last said: it limits what is offered, it decides nothing.
+- Whether store credit may pay is `entryFor(..., credit)` in `payment.ts`, with a reason for
+  every no. A screen shows the reason; it never decides.
+- A sale that spends store credit is asked first (`ask`) or refused before a number is taken.
+  When the ask gets no answer the sale is stored as sold, like every sale. Never undo a sale
+  because no answer came: the request may have arrived.
+- A balance on paper is the backend's answer, kept with the document (`answerText`) and read
+  with `creditAnswer(id)`. Never add or subtract a balance on the terminal. No answer yet:
+  the paper says the balance follows.
+- A return as store credit is `refund({ asCredit })`: recorded, then `sender.settle` for at
+  most a few seconds, then the paper. Only for a sale that has a customer.
+- A scan is tried as: a product's barcode, a scale label, a receipt's code, a customer's card.
+- Buttons of a sheet with more than one field stand in its `footer`: under two fields the
+  handheld's keyboard covers them.
+- In a check: a development link wakes the app, and waking makes the sender look. Send no
+  link between stopping the backend and the tap that depends on it. The first field typed
+  after the app starts is typed key by key (a burst loses keys while the debug build draws).
+  A button's test id has no text: find a method's place in the box from the backend's list.
+
 ### Hand tests (the owner's rule, 2026-12-01)
 
 - The owner's later word, the same day: the hand tests are done together in a chapter of their
@@ -497,7 +521,8 @@ after the code, from the code:
   route of that type (the SALE must have the customer) or by an adjustment with a reason.
   It is never sold.
 - Spending needs the backend. An offline sale that arrives paid with store credit is stored
-  as sold, flagged, and takes the credit even below zero. The till must never make one.
+  as sold, flagged, and takes the credit even below zero. The till offers store credit
+  only while the backend answers, and asks before it sells (chapter 36).
 - A phone number is stored as `normalisePhone` gives it; a card code as `formatCustomerCode`
   (`packages/documents`). Both sides use these and nothing else.
 - A customer belongs to the shop in `customers.shop_id` until the second shop exists; an entry

@@ -3,6 +3,8 @@
 
   dev.py get /shifts/<id>            GET a path as the owner and print the answer
   dev.py methods                     make sure the shop has a transfer, a printed-QR and a card method
+  dev.py credit [poisha]             make sure the shop has a store credit method and the customer Amina Begum
+                                     (01712345678); with a figure, bring her store credit to exactly that
   dev.py t2 list                     as the shop's second terminal: what is parked
   dev.py t2 hold "<name>" [stranger] park a basket there (with an item unknown to the first terminal)
   dev.py t2 take "<name>"            take a parked basket there
@@ -44,6 +46,17 @@ elif cmd == 'handheld':
     have = [t for t in call('GET', '/terminals', headers=h)['data'] if t['serial'] == serial]
     t = have[0] if have else call('POST', '/terminals', {'serial': serial, 'name': 'Handheld', 'deviceType': 'handheld'}, {**h, 'idempotency-key': str(uuid.uuid4())})['data']
     print(json.dumps({k: t[k] for k in ('serial', 'code', 'name', 'deviceType')}))
+elif cmd == 'credit':
+    # chapter 36: what a check of store credit at the till needs to find at the backend
+    post = lambda path, body: call('POST', path, body, {**h, 'idempotency-key': str(uuid.uuid4())})
+    if not [m for m in items(call('GET', '/payment-methods', headers=h)) if m['type'] == 'store_credit']:
+        print('method:', post('/payment-methods', {'type': 'store_credit', 'name': 'Store credit', 'nameBn': 'স্টোর ক্রেডিট', 'feeRate': 0}).get('error') or 'added')
+    found = [c for c in items(call('GET', '/customers?q=01712345678', headers=h)) if c['phone'] == '01712345678']
+    c = found[0] if found else post('/customers', {'name': 'Amina Begum', 'phone': '01712345678'})['data']
+    if len(sys.argv) > 2 and int(sys.argv[2]) != c['creditBalance']:
+        r = post('/customers/%s/credit' % c['id'], {'amount': int(sys.argv[2]) - c['creditBalance'], 'reason': 'Set for a check on a device'})
+        c['creditBalance'] = r['data']['balance'] if r.get('ok') else r.get('error')
+    print(json.dumps({k: c[k] for k in ('id', 'code', 'name', 'phone', 'creditBalance')}))
 elif cmd == 't2':
     if not [t for t in items(call('GET', '/terminals', headers=h)) if t['serial'] == 'TEST-V3-0002']:
         call('POST', '/terminals', {'serial': 'TEST-V3-0002', 'name': 'Handheld two', 'deviceType': 'handheld'}, {**h, 'idempotency-key': str(uuid.uuid4())})

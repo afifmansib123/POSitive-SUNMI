@@ -3,6 +3,7 @@ import type { Cart, PricingResult } from '@positive/pricing';
 import { meta, one, rows } from './db';
 import { printerInfo } from './hardware';
 import { detail } from './payment';
+import { creditAnswer } from './terminal';
 
 // From a sale stored on this terminal to its receipt.
 //
@@ -18,7 +19,7 @@ export const receiptOptions = (paper: 58 | 80): ReceiptOptions => ({
   grouping: setting('format.grouping', 'lakh'),
 });
 
-interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }>; payments: { methodId?: string; exchangeRefundId?: string; amount: number; rounding?: number; tendered?: number; change?: number; reference?: string; approvalCode?: string; last4?: string }[]; buyer?: { name: string; bin: string } }
+interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }>; payments: { methodId?: string; exchangeRefundId?: string; amount: number; rounding?: number; tendered?: number; change?: number; reference?: string; approvalCode?: string; last4?: string }[]; buyer?: { name: string; bin: string }; customer?: { name: string; phone: string } }
 
 export function saleData(documentId: string, reprint = false): SaleReceiptData {
   const doc = one<{ body: string }>("select body from documents where id = ? and kind = 'sale'", [documentId]);
@@ -30,12 +31,18 @@ export function saleData(documentId: string, reprint = false): SaleReceiptData {
      where v.id in (${sale.result.lines.map(() => '?').join(', ')})`, sale.result.lines.map((l) => l.variantId ?? '')).map((n) => [n.id, n]));
   const methods = new Map(rows<{ id: string; name: string; nameBn: string | null }>('select id, name, name_bn as nameBn from payment_methods').map((m) => [m.id, m]));
   const t = sale.result.totals;
+  const creditIds = new Set(rows<{ id: string }>("select id from payment_methods where type = 'store_credit'").map((m) => m.id));
+  const creditUsed = sale.payments.reduce((a, p) => a + (p.methodId && creditIds.has(p.methodId) ? p.amount : 0), 0);
   return {
     shop: { name: shop.name ?? meta('shopCode') ?? '', nameBn: shop.nameBn, address: shop.address, phone: shop.phone, bin: shop.bin },
     invoiceNo: sale.invoiceNo,
     at: sale.cart.at,
     cashier: meta('employeeName'),
     buyer: sale.buyer ?? null,
+    // Whom it was sold to, as the sale itself says; and, when store credit was spent, what the
+    // backend answered is left. Not answered yet: the receipt says so and prints no figure.
+    customer: sale.customer ? { name: sale.customer.name, phone: sale.customer.phone } : null,
+    storeCredit: creditUsed ? { used: creditUsed, balanceAfter: creditAnswer(documentId)?.balanceAfter ?? null } : null,
     pricesIncludeVat: sale.result.pricesIncludeVat,
     lines: sale.result.lines.map((l) => {
       const n = l.variantId ? names.get(l.variantId) : undefined;

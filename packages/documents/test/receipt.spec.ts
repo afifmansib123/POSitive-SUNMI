@@ -219,3 +219,45 @@ describe('payments that are not cash (chapter 22)', () => {
     expect(words(shiftReceipt(shift, options({ language: 'en' })).blocks)).toContain('Cash out | -500.00');
   });
 });
+
+// Chapter 36: a customer on the sale, and store credit on paper (WS-081).
+describe('store credit on paper', () => {
+  const amina = { name: 'Amina Begum', phone: '01712345678' };
+  it('a receipt names the customer and, when credit was used, says what is left', () => {
+    const r = saleReceipt({ ...sale, customer: amina, storeCredit: { used: 3000, balanceAfter: 1000 }, payments: [{ name: 'Store credit', nameBn: 'স্টোর ক্রেডিট', amount: 3000 }, ...sale.payments] }, options({ language: 'en' }));
+    const text = words(r.blocks);
+    expect(text).toContain('Customer | Amina Begum\n01712345678');
+    expect(text).toContain('Store credit | 30.00');
+    expect(text).toContain('Store credit left | 10.00');
+  });
+  it('a receipt printed before the backend answered says so, and prints no figure it does not know', () => {
+    const text = words(saleReceipt({ ...sale, customer: amina, storeCredit: { used: 3000, balanceAfter: null } }, options({ language: 'en' })).blocks);
+    expect(text).toContain('Store credit: the balance follows when the till is connected');
+    expect(text).not.toContain('Store credit left');
+  });
+  it('a sale to a customer without store credit says nothing about credit; a sale without a customer names none', () => {
+    expect(words(saleReceipt({ ...sale, customer: amina }, options({ language: 'en' })).blocks)).not.toContain('Store credit');
+    expect(words(saleReceipt(sale, options({ language: 'en' })).blocks)).not.toContain('Customer');
+  });
+  it('a balance below zero is printed as it is', () => {
+    expect(words(saleReceipt({ ...sale, storeCredit: { used: 1500, balanceAfter: -500 } }, options({ language: 'en' })).blocks)).toContain('Store credit left | -5.00');
+  });
+  it('a credit note given as store credit: no cash, the customer, and what they hold now, on both papers', () => {
+    for (const paper of [80, 58] as const) {
+      const text = words(creditNoteReceipt({ ...note, cash: 4000, rounding: 0, credit: 0, customer: amina, storeCredit: { issued: 4000, balanceAfter: 4000 } }, options({ paper, language: 'en' })).blocks);
+      expect(text).toContain('Customer | Amina Begum\n01712345678');
+      expect(text).toContain('Given as store credit | 40.00');
+      expect(text).toContain('Store credit now | 40.00');
+      expect(text).not.toContain('Paid back');
+    }
+  });
+  it('a credit note printed before the backend answered gives the credit and no balance; in Bangla too', () => {
+    const en = words(creditNoteReceipt({ ...note, cash: 4000, rounding: 0, credit: 0, customer: amina, storeCredit: { issued: 4000, balanceAfter: null } }, options({ language: 'en' })).blocks);
+    expect(en).toContain('Given as store credit | 40.00');
+    expect(en).toContain('The balance follows when the till is connected');
+    expect(en).not.toContain('Store credit now');
+    const bn = words(creditNoteReceipt({ ...note, cash: 4000, rounding: 0, credit: 0, customer: amina, storeCredit: { issued: 4000, balanceAfter: 4000 } }, options({ language: 'bn', numerals: 'bangla' })).blocks);
+    expect(bn).toContain('স্টোর ক্রেডিট হিসেবে দেওয়া | ৪০.০০');
+    expect(bn).toContain('০১৭১২৩৪৫৬৭৮');
+  });
+});

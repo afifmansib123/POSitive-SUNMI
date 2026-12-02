@@ -25,6 +25,20 @@ function store(kind: string, id: string, path: string, body: object, number: str
     : ["insert into documents (id, kind, path, body, number, made_at, state, answer, sent_at) values (?, ?, ?, ?, ?, ?, 'sent', ?, ?)", [id, kind, path, JSON.stringify(body), number, now, sentAnswer, now]]]);
 }
 
+// What is kept of the backend's answer to a document. Nearly always its flags, as a list. When
+// the answer says what the document did to a customer's store credit (chapter 36), that is kept
+// too: a receipt and a credit note print the balance, and they print only what is stored.
+type CreditAnswer = { used?: number; issued?: number; balanceAfter: number };
+export const answerText = (a: { flags?: unknown[]; storeCredit?: CreditAnswer | null }) =>
+  JSON.stringify(a.storeCredit ? { flags: a.flags ?? [], storeCredit: a.storeCredit } : a.flags ?? []);
+// The balance the backend answered for a stored document; null when it has not answered (yet).
+export function creditAnswer(documentId: string): CreditAnswer | null {
+  const d = one<{ state: string; answer: string | null }>('select state, answer from documents where id = ?', [documentId]);
+  if (!d || d.state !== 'sent' || !d.answer) return null;
+  const a = JSON.parse(d.answer) as unknown;
+  return a && !Array.isArray(a) && typeof a === 'object' && 'storeCredit' in a ? (a as { storeCredit: CreditAnswer }).storeCredit : null;
+}
+
 export async function openShift(openingFloat: number) {
   const id = uuid();
   await store('shift', id, `/shifts/${id}`, { employeeId: need('employeeId'), offline: true, openedAt: new Date().toISOString(), openingFloat }, null,
@@ -94,10 +108,14 @@ export class Refused extends Error {
 //   cash          rounded to the shop's smallest coin; the only one that gives change
 //   record        the cashier writes down that it happened: a transfer, the shop's printed QR
 //   card_manual   keyed on the bank's own terminal; the slip's approval code and last four digits
+//   store_credit  the customer's own credit, held by the backend (chapter 36): no money moves
 export type PaymentEntry =
   | { type: 'cash'; methodId: string; amount: number; tendered: number }
   | { type: 'record'; methodId: string; amount: number; reference?: string }
-  | { type: 'card_manual'; methodId: string; amount: number; approvalCode: string; last4: string };
+  | { type: 'card_manual'; methodId: string; amount: number; approvalCode: string; last4: string }
+  | { type: 'store_credit'; methodId: string; amount: number };
+// The customer a sale is made to (chapter 36), as the basket holds them.
+export interface SaleCustomer { id: string; code: string; name: string; phone: string }
 
 export interface SaleExtras {
   tendered?: number; // what the customer handed over; left out, the next whole hundred taka
@@ -106,6 +124,7 @@ export interface SaleExtras {
   approvals?: { permission: string; approvedBy: string }[]; // a manager's go-ahead, checked on this terminal
   names?: Record<string, { name: string; nameBn?: string | null }>; // what each line is called on the receipt
   buyer?: { name: string; bin: string }; // on the invoice: on request, and required above the threshold (TAX-04)
+  customer?: SaleCustomer; // whom the sale is made to; needed for a payment by store credit
   // Ask the backend first, when it can be asked: see below.
   ask?: { timeoutMs: number };
   // The second half of an exchange (chapter 20): the id this sale must have, because the credit
@@ -125,6 +144,14 @@ export interface SaleExtras {
 //   no answer     no connection, or not within the time a customer should wait. The sale is
 //                 made as it always was: stored here as sold (offline: true), sent later.
 // Whichever it is, the sale exists on this terminal before the drawer opens or anything prints.
+//
+// Store credit (chapter 36). The balance is the backend's, so a sale that spends it MUST be
+// asked: without `ask` it is refused here, before a number is taken. The backend then takes the
+// credit or refuses the sale (STORE_CREDIT_INSUFFICIENT), and its answer says what is left.
+// One case remains: the question went out and no answer came back. The customer is at the till
+// and the request may have arrived, so the rule is the rule of every sale: it is stored here as
+// sold and sent later. If the first try did arrive, the later one is that same sale. If it did
+// not, the backend stores it as a sale paid offline, takes the credit and flags it.
 export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras: SaleExtras = {}) {
   const at = new Date();
   const cart: Cart = Array.isArray(lines) ? { at: at.toISOString(), lines: lines.map((l, i) => ({ id: `L${i + 1}`, ...l })) } : { ...lines, at: at.toISOString() };
@@ -145,11 +172,16 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
   if (entries.reduce((a, e) => a + e.amount, 0) !== rest) throw new Error('the payments do not add up to the amount to pay');
   if (entries.some((e) => e.amount <= 0)) throw new Error('a payment of nothing');
   if (entries.filter((e) => e.type === 'cash').length > 1) throw new Error('cash is taken once per sale');
+  const fromCredit = entries.filter((e) => e.type === 'store_credit');
+  if (fromCredit.length > 1) throw new Error('store credit is taken once per sale');
+  if (fromCredit.length && !extras.customer) throw new Refused('STORE_CREDIT_NEEDS_CUSTOMER', 'store credit needs a customer on the sale');
+  if (fromCredit.length && (!extras.ask || extras.exchange)) throw new Refused('PAYMENT_NEEDS_CONNECTION', 'store credit needs the backend to answer');
   // Only the cash part is rounded, and only cash gives change (chapter 6).
   let rounding = 0, due = 0, given = 0;
   const paid = entries.map((e) => {
     if (e.type === 'record') return { methodId: e.methodId, amount: e.amount, ...(e.reference ? { reference: e.reference } : {}) };
     if (e.type === 'card_manual') return { methodId: e.methodId, amount: e.amount, approvalCode: e.approvalCode, last4: e.last4 };
+    if (e.type === 'store_credit') return { methodId: e.methodId, amount: e.amount };
     rounding = cashRounding(e.amount, unit);
     due = e.amount + rounding; // what the drawer must receive
     given = e.tendered;
@@ -174,14 +206,16 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
     ...(extras.approvals?.length ? { approvals: extras.approvals } : {}),
     ...(extras.names ? { names: extras.names } : {}),
     ...(extras.buyer ? { buyer: extras.buyer } : {}),
+    // `customer` is for this terminal's own use (the receipt, a later return); the backend reads the id.
+    ...(extras.customer ? { customerId: extras.customer.id, customer: extras.customer } : {}),
   });
   const counter: [string, (string | number)[]] = ["insert or replace into counters (kind, fiscal_year, value) values ('invoice', ?, ?)", [fy, serial]];
 
   let asked: 'stored' | 'no answer' | 'not asked' = 'not asked';
   if (extras.ask) {
     try {
-      const answer = await api<{ flags?: unknown[] }>(`/sales/${id}`, { method: 'PUT', body: body(false), timeoutMs: extras.ask.timeoutMs });
-      await store('sale', id, `/sales/${id}`, body(false), invoiceNo, [counter], JSON.stringify(answer.flags ?? []));
+      const answer = await api<{ flags?: unknown[]; storeCredit?: CreditAnswer | null }>(`/sales/${id}`, { method: 'PUT', body: body(false), timeoutMs: extras.ask.timeoutMs });
+      await store('sale', id, `/sales/${id}`, body(false), invoiceNo, [counter], answerText(answer));
       asked = 'stored';
     } catch (e) {
       if (e instanceof ApiError) throw new Refused(e.error, e.message);
@@ -189,7 +223,8 @@ export async function makeCashSale(lines: Cart | Omit<CartLine, 'id'>[], extras:
     }
   }
   if (asked !== 'stored') await store('sale', id, `/sales/${id}`, body(true), invoiceNo, [counter]);
-  return { id, invoiceNo, total, rounding, due, tendered: given, change: given - due, asked, cash: due > 0 || given > 0 };
+  const spent = fromCredit.reduce((a, e) => a + e.amount, 0);
+  return { id, invoiceNo, total, rounding, due, tendered: given, change: given - due, asked, cash: due > 0 || given > 0, credit: spent ? { used: spent, balanceAfter: creditAnswer(id)?.balanceAfter ?? null } : null };
 }
 
 // ---------- a parked sale ----------
@@ -232,7 +267,8 @@ export async function abandonPayment(reason: string, total: number, taken: Payme
 // backend sent. Each line carries what the sale RECORDED and how much of it has come back already.
 export interface KnownLine extends RecordedLine { lineId: string; name: string; nameBn?: string | null; unit?: string | null; returned: number }
 // `payments`: how it was paid, so the money can go back the same way (an exchange credit is not listed).
-export interface KnownSale { id: string; invoiceNo: string; at: string; pricesIncludeVat: boolean; total: number; lines: KnownLine[]; local: boolean; payments: { methodId: string; type: string; name: string; nameBn?: string | null; amount: number }[] }
+// `customer`: whom it was sold to, if anyone: store credit can be given only to them.
+export interface KnownSale { id: string; invoiceNo: string; at: string; pricesIncludeVat: boolean; total: number; lines: KnownLine[]; local: boolean; customer?: SaleCustomer | null; payments: { methodId: string; type: string; name: string; nameBn?: string | null; amount: number }[] }
 export interface RefundPick { lineId: string; quantity: number }
 export interface RefundInput {
   sale: KnownSale;
@@ -242,6 +278,8 @@ export interface RefundInput {
   approvedBy?: string; // the manager who allowed it, when the person at the till may not refund
   // Paid back another way than from the drawer: the method, and the reference of the transfer or reversal.
   payBy?: { methodId: string; reference: string };
+  // Not paid out at all: given as store credit to the sale's customer, by this method of the shop (POS-132).
+  asCredit?: { methodId: string };
   // An exchange: this much of the refund is not paid out but is a credit towards that new sale.
   exchange?: { saleId: string; credit: number };
 }
@@ -264,6 +302,7 @@ export async function makeRefund(input: RefundInput) {
   const { lines, totals } = refundAmounts(input.sale, input.picks);
   if (!lines.length) throw new Error('nothing was picked to return');
   if (!input.reason.trim()) throw new Error('say why');
+  if (input.asCredit && !input.sale.customer) throw new Error('store credit needs a customer on the sale');
   const cash = one<{ id: string }>("select id from payment_methods where type = 'cash'")!.id;
   const unit = JSON.parse(one<{ value: string }>("select value from settings where key = 'payment.cash_rounding_unit'")!.value) as number;
   const credit = input.exchange?.credit ?? 0;
@@ -282,13 +321,15 @@ export async function makeRefund(input: RefundInput) {
     totals: { amount: totals.amount, base: totals.base, sd: totals.sd, vat: totals.vat, total: totals.total },
     payments: [
       ...(credit ? [{ exchangeSaleId: input.exchange!.saleId, amount: credit }] : []),
-      ...(inCash && input.payBy ? [{ methodId: input.payBy.methodId, amount: inCash, rounding: 0, reference: input.payBy.reference }] : inCash ? [{ methodId: cash, amount: inCash, rounding }] : []),
+      ...(inCash && input.asCredit ? [{ methodId: input.asCredit.methodId, amount: inCash, rounding: 0 }]
+        : inCash && input.payBy ? [{ methodId: input.payBy.methodId, amount: inCash, rounding: 0, reference: input.payBy.reference }] : inCash ? [{ methodId: cash, amount: inCash, rounding }] : []),
     ],
     ...(input.approvedBy ? { approvals: [{ permission: 'REFUND', approvedBy: input.approvedBy }] } : {}),
     // For this terminal's own use (the printed credit note); the backend does not read them.
+    ...(input.asCredit ? { customer: input.sale.customer } : {}),
     invoiceNo: input.sale.invoiceNo, names: Object.fromEntries(lines.map((l) => [l.lineId, { name: l.name, nameBn: l.nameBn ?? null, unit: l.unit ?? null }])),
   }, creditNoteNo, [["insert or replace into counters (kind, fiscal_year, value) values ('credit_note', ?, ?)", [fy, serial]]]);
-  return { id, creditNoteNo, total: totals.total, credit, cashBack: input.payBy ? 0 : inCash + rounding, rounding, paidBack: inCash };
+  return { id, creditNoteNo, total: totals.total, credit, cashBack: input.payBy || input.asCredit ? 0 : inCash + rounding, rounding, paidBack: inCash, asCredit: input.asCredit ? inCash : 0 };
 }
 
 // The receipt. Printing comes in chapter 13; what matters already is the ORDER: the sale is

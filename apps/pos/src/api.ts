@@ -23,7 +23,7 @@ export const terminalSerial = () => meta('terminalSerial') ?? DEV.terminalSerial
 export const deviceType = () => (meta('deviceType') === 'handheld' ? 'handheld' : 'counter');
 export const client = () => (deviceType() === 'handheld' ? 'HANDHELD' : 'POS');
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown; token?: string | null; timeoutMs?: number } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: unknown; token?: string | null; timeoutMs?: number; key?: string } = {}): Promise<T> {
   const token = init.token === undefined ? meta('token') : init.token;
   // A request that must not keep a customer waiting is given up after timeoutMs: fetch then
   // throws, which is "no answer" to the caller, exactly as with no connection at all.
@@ -34,6 +34,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     method: init.method ?? 'GET',
     headers: {
       'content-type': 'application/json',
+      // A creating route is safe to repeat by a key the caller makes up (chapter 2).
+      ...(init.key ? { 'idempotency-key': init.key } : {}),
       ...(token ? { authorization: `Bearer ${token}`, 'x-shop-id': meta('shopId') ?? '', 'x-device-type': deviceType(), 'x-terminal-serial': terminalSerial(), ...(employeeToken ? { 'x-employee-token': employeeToken } : {}) } : {}),
     },
     ...(init.body ? { body: JSON.stringify(init.body) } : {}),

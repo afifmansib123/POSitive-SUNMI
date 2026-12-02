@@ -91,6 +91,9 @@ const WORDS = {
   change: ['Change', 'ফেরত'],
   reprint: ['REPRINT', 'পুনর্মুদ্রণ'],
   thanks: ['Thank you', 'ধন্যবাদ'],
+  customer: ['Customer', 'গ্রাহক'],
+  creditLeft: ['Store credit left', 'বাকি স্টোর ক্রেডিট'],
+  creditLater: ['Store credit: the balance follows when the till is connected', 'স্টোর ক্রেডিট: সংযোগ এলে ব্যালেন্স জানা যাবে'],
 } as const;
 type Word = keyof typeof WORDS;
 
@@ -102,6 +105,10 @@ export interface SaleReceiptData {
   at: string; // ISO time of the sale
   cashier?: string | null;
   buyer?: { name: string; bin?: string | null } | null;
+  // The customer the sale was made to (chapter 36), and what it did to their store credit.
+  // `balanceAfter` is what the backend answered; null when it has not answered yet.
+  customer?: { name: string; phone?: string | null } | null;
+  storeCredit?: { used: number; balanceAfter: number | null } | null;
   pricesIncludeVat: boolean;
   lines: { name: string; nameBn?: string | null; quantity: number; unit?: string | null; price: number; per: number; gross: number; discount: number; total: number }[];
   totals: { gross: number; discount: number; base: number; sd: number; vat: number; total: number };
@@ -139,6 +146,7 @@ export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
   b.push(pair(w('date'), formatDhaka(d.at, o), false, undefined, 36));
   if (d.cashier) b.push(pair(w('cashier'), d.cashier, false, undefined, 36));
   if (d.buyer) b.push(pair(w('buyer'), d.buyer.bin ? `${d.buyer.name}\n${w('bin')}: ${d.buyer.bin}` : d.buyer.name, false, undefined, 36));
+  if (d.customer) b.push(pair(w('customer'), d.customer.phone ? `${d.customer.name}\n${digits(d.customer.phone, o)}` : d.customer.name, false, undefined, 36));
   b.push({ t: 'rule' });
 
   // The lines (TAX-03): description, quantity, value.
@@ -178,6 +186,14 @@ export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
     if (p.tendered !== undefined && p.tendered !== p.amount + (p.rounding ?? 0)) { b.push(pair(`  ${w('received')}`, money(p.tendered))); b.push(pair(`  ${w('change')}`, money(p.change ?? 0))); }
   }
 
+  // WS-081: when store credit was used, the receipt says what is left. The figure is the
+  // backend's; a receipt printed before the backend answered says so instead of guessing.
+  if (d.storeCredit) {
+    b.push({ t: 'rule', dashed: true });
+    if (d.storeCredit.balanceAfter === null) b.push({ t: 'text', text: w('creditLater'), size: 's' });
+    else b.push(pair(w('creditLeft'), money(d.storeCredit.balanceAfter), true));
+  }
+
   if (d.qr) { b.push({ t: 'feed', lines: 1 }); b.push({ t: 'qr', value: d.qr, px: wide ? 180 : 150 }); }
   b.push({ t: 'text', text: d.footer ?? w('thanks'), align: 'center' });
   return { paper: o.paper, blocks: b };
@@ -200,6 +216,10 @@ export interface CreditNoteData {
   rounding: number;
   // Paid back another way than from the drawer (chapter 22): the method, and the reference of the transfer or reversal.
   method?: { name: string; nameBn?: string | null; reference?: string | null } | null;
+  // Given as store credit instead of money (chapter 36): to whom, and the balance the backend
+  // answered (null: it has not answered yet).
+  customer?: { name: string; phone?: string | null } | null;
+  storeCredit?: { issued: number; balanceAfter: number | null } | null;
   reprint?: boolean;
 }
 
@@ -223,6 +243,10 @@ const CN_WORDS = {
   rounding: ['Rounding', 'রাউন্ডিং'],
   reprint: ['REPRINT', 'পুনর্মুদ্রণ'],
   signature: ['Customer signature', 'ক্রেতার স্বাক্ষর'],
+  customer: ['Customer', 'গ্রাহক'],
+  asCredit: ['Given as store credit', 'স্টোর ক্রেডিট হিসেবে দেওয়া'],
+  creditNow: ['Store credit now', 'এখন স্টোর ক্রেডিট'],
+  creditLater: ['The balance follows when the till is connected', 'সংযোগ এলে ব্যালেন্স জানা যাবে'],
 } as const;
 
 export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt {
@@ -249,6 +273,7 @@ export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt
   b.push(pair(w('date'), formatDhaka(d.at, o)));
   if (d.cashier) b.push(pair(w('cashier'), d.cashier));
   b.push(pair(w('reason'), d.reason));
+  if (d.customer) b.push(pair(w('customer'), d.customer.phone ? `${d.customer.name}\n${digits(d.customer.phone, o)}` : d.customer.name));
   b.push({ t: 'rule' });
   b.push({ t: 'cols', size: 's', cells: [{ text: w('item'), w: 60, bold: true }, { text: w('amount'), w: 40, align: 'right', bold: true }] });
   b.push({ t: 'rule', dashed: true });
@@ -264,7 +289,12 @@ export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt
   b.push(pair(w('total'), money(d.totals.total), true, 'l', wideLabel));
   b.push({ t: 'rule' });
   if (d.credit) b.push(pair(w('credit'), money(d.credit)));
-  if (d.cash && d.method) {
+  if (d.storeCredit) {
+    // Nothing is paid out: the customer holds it as credit, and the slip says how much they hold now.
+    b.push(pair(w('asCredit'), money(d.storeCredit.issued), true, undefined, wideLabel));
+    if (d.storeCredit.balanceAfter === null) b.push({ t: 'text', text: `  ${w('creditLater')}`, size: 's' });
+    else b.push(pair(w('creditNow'), money(d.storeCredit.balanceAfter), true, undefined, wideLabel));
+  } else if (d.cash && d.method) {
     // The method on a line of its own: its two names beside the amount do not fit 58 mm.
     b.push(pair(w('paidBack'), money(d.cash), true, undefined, wideLabel));
     b.push({ t: 'text', text: `  ${named(d.method.name, d.method.nameBn).replace('\n', ' / ')}${d.method.reference ? ` · ${d.method.reference}` : ''}`, size: 's' });

@@ -42,9 +42,16 @@ export async function mirror(b = basket.get()) {
   });
 }
 
+// Can this sale be shown to the backend before it is made? Only then may it spend store credit.
+// It needs someone the backend knows to be at the till (a PIN token, which is only there when
+// the backend answered at sign-in), and no manager's go-ahead given at this terminal: such a
+// sale is not asked about.
+export const canAsk = (b = basket.get()) => hasEmployeeToken() && !basket.approvals(b).length;
+
 // ---------- a sale ----------
 // `cash`: some of it was cash (the drawer opened, there may be change).
-export interface Paid { id: string; invoiceNo: string; total: number; due: number; tendered: number; change: number; cash: boolean; drawer: boolean; printed: boolean; why?: string; asked: 'stored' | 'no answer' | 'not asked' }
+// `credit`: store credit was spent: how much, and what the backend said is left (null: it has not answered).
+export interface Paid { id: string; invoiceNo: string; total: number; due: number; tendered: number; change: number; cash: boolean; drawer: boolean; printed: boolean; why?: string; asked: 'stored' | 'no answer' | 'not asked'; credit: { used: number; balanceAfter: number | null } | null }
 export const payCash = (tendered: number) => pay(tendered);
 // `how`: the payments from the payment box, or a number: all of it in cash, this much handed over.
 export async function pay(how: PaymentEntry[] | number): Promise<Paid> {
@@ -55,9 +62,9 @@ export async function pay(how: PaymentEntry[] | number): Promise<Paid> {
   // A sale that carries a manager's go-ahead is not asked about: online the backend wants a
   // one-time authorisation made at that moment, and the go-ahead was given at this terminal.
   const b = basket.get();
-  const ask = hasEmployeeToken() && !basket.approvals(b).length ? { timeoutMs: requestTimeoutMs() } : undefined;
+  const ask = canAsk(b) ? { timeoutMs: requestTimeoutMs() } : undefined;
   if (basket.buyerRequired(b)) throw new Error('this invoice needs the buyer\'s name and BIN');
-  const sale = await makeCashSale(basket.cart(b), { approvals: basket.approvals(b), names: basket.names(b), buyer: b.buyer, ask, ...(typeof how === 'number' ? { tendered: how } : { payments: how }) });
+  const sale = await makeCashSale(basket.cart(b), { approvals: basket.approvals(b), names: basket.names(b), buyer: b.buyer, customer: b.customer ? { id: b.customer.id, code: b.customer.code, name: b.customer.name, phone: b.customer.phone } : undefined, ask, ...(typeof how === 'number' ? { tendered: how } : { payments: how }) });
   clearPending(); // the money that was being held is a sale now
   basket.clear();
   // The drawer opens when cash is part of it, at once: the customer is holding it out.
@@ -68,8 +75,8 @@ export async function pay(how: PaymentEntry[] | number): Promise<Paid> {
   const printed = await printSale(sale.id, PRINT_TRIES);
   send();
   // One line for the record: how long the customer waited for the answer and for the paper (OFF-16).
-  console.log(`POSITIVE_PAID ${JSON.stringify({ invoiceNo: sale.invoiceNo, asked: sale.asked, receiptStartedMs: printed.startedAt ? printed.startedAt - t0 : null, printed: printed.ok, tries: printed.tries })}`);
-  return { id: sale.id, invoiceNo: sale.invoiceNo, total: sale.total, due: sale.due, tendered: sale.tendered, change: sale.change, cash: sale.cash, drawer: drawer.ok, printed: printed.ok, why: printed.why, asked: sale.asked };
+  console.log(`POSITIVE_PAID ${JSON.stringify({ invoiceNo: sale.invoiceNo, asked: sale.asked, ...(sale.credit ? { credit: sale.credit } : {}), receiptStartedMs: printed.startedAt ? printed.startedAt - t0 : null, printed: printed.ok, tries: printed.tries })}`);
+  return { id: sale.id, invoiceNo: sale.invoiceNo, total: sale.total, due: sale.due, tendered: sale.tendered, change: sale.change, cash: sale.cash, drawer: drawer.ok, printed: printed.ok, why: printed.why, asked: sale.asked, credit: sale.credit };
 }
 
 // Print a stored sale. Marked printed only when the printer said the paper is out; printed
