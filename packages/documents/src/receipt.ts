@@ -204,6 +204,7 @@ export interface CreditNoteData {
 
 const CN_WORDS = {
   title: ['VAT Credit Note', 'ভ্যাট ক্রেডিট নোট'],
+  bin: ['BIN', 'বিআইএন'],
   number: ['Credit note', 'ক্রেডিট নোট নং'],
   against: ['For invoice', 'চালান নং'],
   date: ['Date', 'তারিখ'],
@@ -227,13 +228,18 @@ export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt
   const w = (key: keyof typeof CN_WORDS) => (o.language === 'en' ? CN_WORDS[key][0] : o.language === 'bn' ? CN_WORDS[key][1] : `${CN_WORDS[key][1]} / ${CN_WORDS[key][0]}`);
   const named = (en: string, bn?: string | null) => (o.language === 'en' || !bn ? en : o.language === 'bn' ? bn : `${bn}\n${en}`);
   const money = (n: number) => formatMoney(n, o);
-  const pair = (left: string, right: string, bold = false, size?: Size): Block => ({ t: 'cols', size, cells: [{ text: left, w: 58, bold }, { text: right, w: 42, align: 'right', bold }] });
+  const pair = (left: string, right: string, bold = false, size?: Size, leftShare = 58): Block => ({ t: 'cols', size, cells: [{ text: left, w: leftShare, bold }, { text: right, w: 100 - leftShare, align: 'right', bold }] });
+  // On 80 mm a bold label in two languages has room for one line when the amount beside it gets
+  // less of the width (seen on paper, 2026-12-02: "Total returned" and "Paid back in cash" broke in two).
+  const wideLabel = o.paper === 80 ? 74 : 58;
   // A number never breaks in two: a line of its own (as on the 58 mm sales receipt).
   const numbered = (label: string, no: string): Block[] => [{ t: 'text', text: label, bold: true }, { t: 'text', text: no, bold: true, align: 'right' }];
   const b: Block[] = [];
   b.push({ t: 'text', text: named(d.shop.name, d.shop.nameBn), align: 'center', bold: true, size: 'l' });
   if (d.shop.address) b.push({ t: 'text', text: d.shop.address, align: 'center', size: 's' });
-  if (d.shop.bin) b.push({ t: 'text', text: `BIN: ${d.shop.bin}`, align: 'center' });
+  // the same head as the invoice it corrects: phone, and the BIN under its two names
+  if (d.shop.phone) b.push({ t: 'text', text: digits(d.shop.phone, o), align: 'center', size: 's' });
+  if (d.shop.bin) b.push({ t: 'text', text: `${w('bin')}: ${digits(d.shop.bin, o)}`, align: 'center' });
   b.push({ t: 'text', text: w('title'), align: 'center', bold: true });
   if (d.reprint) b.push({ t: 'text', text: w('reprint'), align: 'center', bold: true });
   b.push({ t: 'rule' });
@@ -254,15 +260,15 @@ export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt
   if (d.totals.sd) b.push(pair(w('sd'), `-${money(d.totals.sd)}`));
   b.push(pair(w('vat'), `-${money(d.totals.vat)}`));
   b.push({ t: 'rule', dashed: true });
-  b.push(pair(w('total'), money(d.totals.total), true, 'l'));
+  b.push(pair(w('total'), money(d.totals.total), true, 'l', wideLabel));
   b.push({ t: 'rule' });
   if (d.credit) b.push(pair(w('credit'), money(d.credit)));
   if (d.cash && d.method) {
     // The method on a line of its own: its two names beside the amount do not fit 58 mm.
-    b.push(pair(w('paidBack'), money(d.cash), true));
+    b.push(pair(w('paidBack'), money(d.cash), true, undefined, wideLabel));
     b.push({ t: 'text', text: `  ${named(d.method.name, d.method.nameBn).replace('\n', ' / ')}${d.method.reference ? ` · ${d.method.reference}` : ''}`, size: 's' });
   } else if (d.cash) {
-    b.push(pair(w('cash'), money(d.cash + d.rounding), true));
+    b.push(pair(w('cash'), money(d.cash + d.rounding), true, undefined, wideLabel));
     if (d.rounding) b.push(pair(`  ${w('rounding')}`, `${d.rounding > 0 ? '+' : '-'}${money(Math.abs(d.rounding))}`, false, 's'));
   }
   b.push({ t: 'feed', lines: 2 });

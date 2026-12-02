@@ -148,6 +148,17 @@ describe('the credit note', () => {
     // Both numbers on a line of their own, on either paper: they must not break in two.
     for (const paper of [58, 80] as const) for (const no of [note.creditNoteNo, note.invoiceNo]) expect(creditNoteReceipt(note, options({ paper })).blocks).toContainEqual({ t: 'text', text: no, bold: true, align: 'right' });
   });
+  it('has the head of the invoice it corrects: the phone, and the BIN under both its names', () => {
+    const blocks = creditNoteReceipt({ ...note, shop: { ...note.shop, phone: '01700000001' } }, options({ paper: 80 })).blocks;
+    expect(blocks).toContainEqual({ t: 'text', text: '01700000001', align: 'center', size: 's' });
+    expect(blocks).toContainEqual({ t: 'text', text: 'বিআইএন / BIN: 0012345678901', align: 'center' });
+    expect(words(creditNoteReceipt(note, options({ language: 'en' })).blocks)).toContain('BIN: 0012345678901');
+  });
+  it('on 80 mm gives its bold labels the width for one line; on 58 mm they keep theirs', () => {
+    const shares = (paper: 58 | 80) => creditNoteReceipt(note, options({ paper })).blocks.flatMap((b) => (b.t === 'cols' && b.cells[0]!.bold && b.cells.length === 2 && /Total returned|Paid back/.test(b.cells[0]!.text) ? [b.cells.map((c) => c.w)] : []));
+    expect(shares(80)).toEqual([[74, 26], [74, 26]]);
+    expect(shares(58)).toEqual([[58, 42], [58, 42]]);
+  });
   it('shows what an exchange used, what was paid back, and the cash rounding', () => {
     const text = words(creditNoteReceipt({ ...note, exchange: true, credit: 4000, cash: 3026, rounding: -26, totals: { ...note.totals, total: 7026 } }, options({ language: 'en' })).blocks);
     expect(text).toContain('Used for the exchange | 40.00');
