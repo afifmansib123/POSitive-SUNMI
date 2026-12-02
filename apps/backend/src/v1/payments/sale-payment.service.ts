@@ -36,12 +36,13 @@ export class SalePaymentService {
     private readonly provider: ProviderPaymentService,
   ) {}
 
-  async prepare(shopId: string, sale: { id: string; offline: boolean }, payments: PaymentInput[], wrong: (error: ErrorKey, flag: SaleFlag) => void) {
-    if (!payments.length) return { rows: [], attach: [] as string[], credits: [] as string[] };
+  async prepare(shopId: string, sale: { id: string; offline: boolean; customerId: string | null }, payments: PaymentInput[], wrong: (error: ErrorKey, flag: SaleFlag) => void) {
+    if (!payments.length) return { rows: [], attach: [] as string[], credits: [] as string[], storeCredit: 0 };
     const methods = await this.db.select().from(paymentMethods).where(and(eq(paymentMethods.shopId, shopId), inArray(paymentMethods.id, [...new Set(payments.flatMap((p) => (p.methodId ? [p.methodId] : [])))])));
     const unit = (await this.settings.all(shopId)).find((s) => s.key === 'payment.cash_rounding_unit')!.value as number;
     const attach: string[] = [];
     const credits: string[] = []; // exchange credits this sale takes up
+    let storeCredit = 0; // what the sale spends of its customer's store credit
 
     const rows = [];
     for (const [i, p] of payments.entries()) {
@@ -72,6 +73,16 @@ export class SalePaymentService {
         if (p.rounding !== 0 || p.tendered !== undefined || p.change !== undefined) wrong('SALE_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { ...where, reason: 'only cash is rounded, tendered and given change' } });
         if (type === 'record' && method!.requiresReference && !p.reference) wrong('PAYMENT_DETAILS_MISSING', { code: 'payment_details_missing', detail: { ...where, missing: 'reference' } });
         if (type === 'card_manual' && (!p.approvalCode || !p.last4)) wrong('PAYMENT_DETAILS_MISSING', { code: 'payment_details_missing', detail: { ...where, missing: 'approvalCode, last4' } });
+        if (type === 'store_credit') {
+          // Chapter 35. The credit is the customer's, so there must be one; and the balance is
+          // the backend's, so this cannot be decided offline. Whether the balance covers it is
+          // not asked here: it is settled by the one UPDATE inside the sale's transaction.
+          if (!sale.customerId) wrong('STORE_CREDIT_NEEDS_CUSTOMER', { code: 'store_credit_no_customer', detail: where });
+          else {
+            if (sale.offline) wrong('PAYMENT_NEEDS_CONNECTION', { code: 'payment_needs_connection', detail: where });
+            storeCredit += p.amount;
+          }
+        }
         if (method && PROVIDER_TYPES.includes(method.type)) {
           // The provider collected this money, so the backend must have seen it happen. That cannot be offline.
           if (sale.offline) wrong('PAYMENT_NEEDS_CONNECTION', { code: 'payment_needs_connection', detail: where });
@@ -93,7 +104,7 @@ export class SalePaymentService {
         feeRate, expectedFee: fee, net: p.amount - fee,
       });
     }
-    return { rows, attach, credits };
+    return { rows, attach, credits, storeCredit };
   }
 
   // Inside the sale's transaction: the exchange credit is used up by this sale, and by no other.

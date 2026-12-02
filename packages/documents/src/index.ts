@@ -56,3 +56,4 @@ export function creditNoteNoFits(creditNoteNo: string, shopCode: string, termina
 
 // What is printed around those numbers: the receipt, as data (chapter 13).
 export * from './receipt.js';
+export * from './customer.js';

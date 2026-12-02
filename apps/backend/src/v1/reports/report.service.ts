@@ -144,6 +144,29 @@ export class ReportService {
     return { from: range.from, to: range.to, rows, totals: { gross: sum('gross'), fee: sum('fee'), net: sum('net'), refunded: sum('refunded'), feeReturned: sum('feeReturned'), expected: sum('expected') } };
   }
 
+  // ----- store credit (WS-081) -----
+  // What the shop owes its customers NOW, and what was given and spent within the range.
+  // Both are read: the balances from the customers, the movements from the ledger.
+  async storeCredit(shopId: string, range: Range) {
+    const [now] = await this.rows<{ outstanding: number; customers: number }>(sql`
+      select coalesce(sum(credit_balance), 0)::float8 as outstanding, count(*) filter (where credit_balance <> 0)::int as customers
+      from customers where shop_id = ${shopId}`);
+    const moved = await this.rows<{ type: string; entries: number; amount: number }>(sql`
+      select type, count(*)::int as entries, sum(amount)::float8 as amount from store_credit_entries
+      where shop_id = ${shopId} and at >= ${range.start} and at < ${range.end} group by 1`);
+    const of = (type: string) => moved.find((m) => m.type === type) ?? { entries: 0, amount: 0 };
+    const holders = await this.rows<{ id: string; code: string; name: string; phone: string; balance: number }>(sql`
+      select id, code, name, phone, credit_balance::float8 as balance from customers
+      where shop_id = ${shopId} and credit_balance <> 0 order by credit_balance desc, name limit 50`);
+    return {
+      from: range.from, to: range.to, outstanding: now!.outstanding, customers: now!.customers,
+      issued: { entries: of('refund').entries, amount: of('refund').amount },
+      used: { entries: of('sale').entries, amount: -of('sale').amount },
+      adjusted: { entries: of('adjustment').entries, amount: of('adjustment').amount },
+      holders,
+    };
+  }
+
   // ----- the VAT report (TAX-07) -----
   // Sales and VAT by rate, credit notes by rate, and the documents themselves in the order of
   // each terminal's numbers, so that a gap can be seen. A voided number is in the list, marked void.

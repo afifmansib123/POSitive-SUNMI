@@ -9,8 +9,10 @@ import { shops } from '../../../organization/shop/schemas/shop.schema.js';
 //   card_manual      keyed on the bank's own card terminal; approval code and last four digits typed in
 //   qr_dynamic       a QR code for the exact amount, from the payment provider
 //   card_integrated  the amount is sent to the card terminal through the acquirer
-// The first three work with no connection. The last two need the provider.
-export const METHOD_TYPES = ['cash', 'record', 'card_manual', 'qr_dynamic', 'card_integrated'] as const;
+//   store_credit     the customer's own credit, held by the backend (chapter 35). No money moves.
+// The first three work with no connection. The provider's two need the provider; store credit
+// needs the backend, because only the backend knows the balance.
+export const METHOD_TYPES = ['cash', 'record', 'card_manual', 'qr_dynamic', 'card_integrated', 'store_credit'] as const;
 export type MethodType = (typeof METHOD_TYPES)[number];
 export const PROVIDER_TYPES: readonly MethodType[] = ['qr_dynamic', 'card_integrated'];
 
@@ -39,6 +41,8 @@ export const paymentMethods = pgTable(
   (t) => [
     uniqueIndex('payment_methods_shop_name').on(t.shopId, sql`lower(${t.name})`).where(sql`${t.deletedAt} is null`),
     index('payment_methods_shop_rev').on(t.shopId, t.rev, t.id),
+    // A shop has one store credit method or none.
+    uniqueIndex('payment_methods_store_credit').on(t.shopId).where(sql`${t.type} = 'store_credit' and ${t.deletedAt} is null`),
   ],
 );
 

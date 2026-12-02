@@ -18,6 +18,7 @@ const named = (name: string | null, variantName: string | null) => `${name ?? '?
 
 export function SaleView({ sale: s }: { sale: Sale }) {
   const { t, money, when, name, rate } = useWords();
+  const signed = (poisha: number) => `${poisha < 0 ? '-' : ''}${money(Math.abs(poisha))}`; // a balance may be below zero (an offline sale)
   const type = (method: string) => (hasWord(`type_${method}`) ? t(`type_${method}` as Word) : method);
   const lines: Table = {
     id: 'lines', title: t('sLines'), head: [t('colName'), t('rQuantity'), t('colPrice'), t('rGross'), t('rDiscount'), t('rValue'), t('rRate'), t('rVatCol'), t('rTotal'), t('rCameBack')],
@@ -46,6 +47,8 @@ export function SaleView({ sale: s }: { sale: Sale }) {
           <div className="field"><span>{t('rWhen')}</span><output data-testid="sale-when">{when(s.soldAt)}</output></div>
           <div className="field"><span>{t('deviceCode')}</span><output data-testid="sale-terminal">{s.terminalCode ?? ''}{s.terminalName ? ` · ${s.terminalName}` : ''}</output></div>
           <div className="field"><span>{t('sSoldBy')}</span><output data-testid="sale-by">{s.employeeName ? `${s.employeeName}${s.staffNo ? ` (${s.staffNo})` : ''}` : t('sUnknownEmployee')}</output></div>
+          {s.customer ? <div className="field"><span>{t('cuCustomer')}</span><output><Link href={`/customers/${s.customer.id}`} data-testid="sale-customer">{s.customer.name}</Link> · {s.customer.phone}</output></div> : null}
+          {s.storeCredit ? <div className="field"><span>{t('cuCreditUsed')}</span><output data-testid="sale-credit">{t('cuCreditLeft', { amount: money(s.storeCredit.used), balance: signed(s.storeCredit.balanceAfter) })}</output></div> : null}
           {s.buyerName || s.buyerBin ? <div className="field"><span>{t('rBuyer')}</span><output data-testid="sale-buyer">{s.buyerName ?? ''}{s.buyerBin ? ` · ${t('rBin')} ${s.buyerBin}` : ''}</output></div> : null}
         </div>
         {s.offline ? <Notice id="sale-offline" bad={false}>{t('sOfflineNote')}</Notice> : null}
@@ -68,6 +71,7 @@ const STATUS: Record<string, Word> = { done: 'sPaidBack', pending: 'sPending', f
 
 export function ReturnView({ refund: r }: { refund: Refund }) {
   const { t, money, when, name } = useWords();
+  const signed = (poisha: number) => `${poisha < 0 ? '-' : ''}${money(Math.abs(poisha))}`; // a balance may be below zero (an offline sale)
   const type = (method: string) => (hasWord(`type_${method}`) ? t(`type_${method}` as Word) : method);
   const lines: Table = {
     id: 'lines', title: t('sCameBack'), head: [t('colName'), t('rQuantity'), t('sGoods'), t('rVatCol'), t('rTotal')],
@@ -92,6 +96,8 @@ export function ReturnView({ refund: r }: { refund: Refund }) {
           <div className="field"><span>{t('rAgainst')}</span><output><Link href={`/sales/${r.saleId}`} data-testid="return-sale">{r.invoiceNo}</Link></output></div>
           <div className="field"><span>{t('deviceCode')}</span><output>{r.terminalCode ?? ''}{r.terminalName ? ` · ${r.terminalName}` : ''}</output></div>
           <div className="field"><span>{t('sTakenBackBy')}</span><output data-testid="return-by">{r.employeeName ?? t('sUnknownEmployee')}</output></div>
+          {r.customer ? <div className="field"><span>{t('cuCustomer')}</span><output><Link href={`/customers/${r.customer.id}`} data-testid="return-customer">{r.customer.name}</Link> · {r.customer.phone}</output></div> : null}
+          {r.storeCredit ? <div className="field"><span>{t('cuCreditGiven')}</span><output data-testid="return-credit">{t('cuCreditNow', { amount: money(r.storeCredit.issued), balance: signed(r.storeCredit.balanceAfter) })}</output></div> : null}
           <div className="field long"><span>{t('rReason')}</span><output data-testid="return-reason">{r.reason ?? ''}</output></div>
         </div>
         {r.flagged ? <Notice id="return-flags" bad>{t('sFlagged')}: {r.flags.map((f) => f.code).join(', ')}</Notice> : null}

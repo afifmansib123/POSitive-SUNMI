@@ -41,6 +41,10 @@ export class ReportsController {
     const range = rangeOf(q.from, q.to);
     return q.format === 'csv' ? this.reports.vatCsv(shop(ctx), range) : this.reports.vat(shop(ctx), range);
   }
+  @Get('store-credit') @RequirePermission('REPORTS_VIEW')
+  storeCredit(@Ctx() ctx: RequestContext, @Query(new ZodPipe(rangeDto)) q: RangeQuery) {
+    return this.reports.storeCredit(shop(ctx), rangeOf(q.from, q.to));
+  }
   @Get('attention') @RequirePermission('REPORTS_VIEW')
   attention(@Ctx() ctx: RequestContext, @Query(new ZodPipe(rangeDto)) q: RangeQuery) {
     return this.reports.attention(shop(ctx), rangeOf(q.from, q.to));

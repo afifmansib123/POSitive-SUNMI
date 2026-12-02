@@ -184,7 +184,8 @@ test('roles: made with what it may do and its limits, changed, deleted; a change
   await page.getByTestId('tab-roles').click();
   await expect(page.getByTestId('role')).toHaveCount(4);
   await expect(page.getByTestId('role-shop_manager-count')).toHaveText(`${everything} of ${everything} allowed`);
-  await expect(page.getByTestId('role-cashier-count')).toHaveText(`5 of ${everything} allowed`);
+  // five until chapter 35, which lets a cashier add a customer at the till (POS and handheld)
+  await expect(page.getByTestId('role-cashier-count')).toHaveText(`7 of ${everything} allowed`);
   // a permission is offered only where it exists: nobody sells from the back office
   await page.getByTestId('role-cashier-open').click();
   await expect(page.getByTestId('role-cashier-POS_SELL')).toBeChecked();

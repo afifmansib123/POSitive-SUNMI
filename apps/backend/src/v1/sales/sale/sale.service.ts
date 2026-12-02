@@ -8,6 +8,8 @@ import type { RequestContext } from '../../../common/request-context.js';
 import { type Db, InjectDb } from '../../../db/db.module.js';
 import { uniqueViolation } from '../../catalogue/catalogue-writer.js';
 import { products, variants } from '../../catalogue/product/schemas/product.schema.js';
+import { customers, storeCreditEntries } from '../../customers/schemas/customer.schema.js';
+import { StoreCreditService } from '../../customers/store-credit.service.js';
 import { permissionCode } from '../../identity/permission/permissions.js';
 import { PinService } from '../../identity/pin/pin.service.js';
 import { shops } from '../../organization/shop/schemas/shop.schema.js';
@@ -46,6 +48,7 @@ export class SaleService {
     private readonly salePayments: SalePaymentService,
     private readonly providerPayments: ProviderPaymentService,
     private readonly stock: StockService,
+    private readonly storeCredit: StoreCreditService,
   ) {}
 
   // PUT /sales/:id - the terminal hands over a sale it priced, numbered and took payment for.
@@ -109,6 +112,17 @@ export class SaleService {
       salespersonId = null;
     }
 
+    // The customer, if one was attached (chapter 35). An offline sale that names a customer the
+    // backend does not know is stored without one, and says so.
+    let customerId = dto.customerId ?? null;
+    if (customerId) {
+      const [customer] = await this.db.select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), eq(customers.shopId, shopId), isNull(customers.deletedAt)));
+      if (!customer) {
+        wrong('CUSTOMER_NOT_FOUND', { code: 'customer_unknown', detail: { customerId } });
+        customerId = null;
+      }
+    }
+
     // 4. The clock
     const skew = soldAt.getTime() - Date.now();
     if (!dto.offline && Math.abs(skew) > MAX_CLOCK_SKEW_MS) throw new AppError('PRICING_CLOCK_SKEW', { serverTime: new Date().toISOString() });
@@ -134,7 +148,7 @@ export class SaleService {
     //    Their amounts must add up to it; what each one needs beyond that depends on its method.
     const paid = dto.payments.reduce((a, p) => a + p.amount, 0);
     if (paid !== result.totals.total) wrong('SALE_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { total: result.totals.total, paid } });
-    const payments = await this.salePayments.prepare(shopId, { id, offline: dto.offline }, dto.payments, wrong);
+    const payments = await this.salePayments.prepare(shopId, { id, offline: dto.offline, customerId }, dto.payments, wrong);
 
     // 8. Are the prices the current ones? The same engine, on the backend's own data.
     const current = await this.pricing.price(shopId, cart).catch((e) => {
@@ -192,6 +206,14 @@ export class SaleService {
           else if (oversell.policy === 'block') throw new AppError('STOCK_INSUFFICIENT', { short });
           else if (oversell.policy === 'pin' && !oversell.allowed) throw new OversellNeedsApproval(short);
         }
+        // Store credit (chapter 35): taken here, with the sale, or not at all. Online the one
+        // statement in change() refuses when the balance does not cover it, and the whole sale
+        // is undone. A sale that was already paid offline is stored as sold: the credit is taken
+        // even below zero, and the manager is told. The customer's row is the last one locked.
+        if (payments.storeCredit) {
+          const balance = await this.storeCredit.change(tx, { shopId, customerId: customerId!, type: 'sale', amount: -payments.storeCredit, at: soldAt, saleId: id, employeeId, mayGoBelowZero: dto.offline });
+          if (balance < 0) all.push({ code: 'store_credit_overdrawn', detail: { balance } });
+        }
         await tx.insert(sales).values({
           id, shopId, terminalId: terminal.id, shiftId: shift.id, employeeId, salespersonId,
           invoiceNo: dto.invoiceNo, fiscalYear: number.fiscalYear, serial: number.serial, invoiceRepeat,
@@ -199,7 +221,7 @@ export class SaleService {
           gross: t.gross, promotionDiscount: t.promotionDiscount, manualDiscount: t.manualDiscount, orderDiscount: t.orderDiscount,
           orderPromotionDiscount: t.orderPromotionDiscount, orderManualDiscount: t.orderManualDiscount, orderPromotionId: t.orderPromotionId,
           amount: t.amount, base: t.base, sd: t.sd, vat: t.vat, total: t.total, vatSummary: t.byVat, orderDiscountGiven: cart.discount ?? null,
-          buyerName: dto.buyer?.name ?? null, buyerBin: dto.buyer?.bin ?? null, note: dto.note ?? null, approvals: dto.approvals,
+          customerId, buyerName: dto.buyer?.name ?? null, buyerBin: dto.buyer?.bin ?? null, note: dto.note ?? null, approvals: dto.approvals,
           flagged: all.length > 0, flags: all, requestHash,
         });
         await tx.insert(saleLines).values(
@@ -311,11 +333,17 @@ export class SaleService {
       .select({ saleLineId: refundLines.saleLineId, quantity: sql<number>`sum(${refundLines.quantity})::int`, total: sql<number>`sum(${refundLines.total})::bigint`.mapWith(Number) })
       .from(refundLines).where(eq(refundLines.saleId, sale.id)).groupBy(refundLines.saleLineId);
     const returned = (lineId: string) => back.find((b) => b.saleLineId === lineId)?.quantity ?? 0;
+    // The customer, and what this sale did to their store credit (chapter 35): the receipt
+    // prints the balance that was left. Asked only for a sale that has a customer.
+    const [customer] = sale.customerId ? await this.db.select({ id: customers.id, code: customers.code, name: customers.name, phone: customers.phone }).from(customers).where(eq(customers.id, sale.customerId)) : [];
+    const [credit] = sale.customerId ? await this.db.select({ amount: storeCreditEntries.amount, balanceAfter: storeCreditEntries.balanceAfter }).from(storeCreditEntries).where(eq(storeCreditEntries.saleId, sale.id)) : [];
     return {
       ...rest,
       refunded: back.reduce((a, b) => a + b.total, 0),
       lines: lines.map((l) => ({ ...l, returned: returned(l.id) })),
       payments,
+      customer: customer ?? null,
+      storeCredit: credit ? { used: -credit.amount, balanceAfter: credit.balanceAfter } : null,
     };
   }
 
@@ -353,11 +381,12 @@ export class SaleService {
     return this.forReading(found[0]!);
   }
 
-  async list(shopId: string, q: { shiftId?: string; terminalId?: string; flagged?: 'open' | 'reviewed' | 'all'; offline?: 'true' | 'false'; from?: string; to?: string; page: number; pageSize: number }) {
+  async list(shopId: string, q: { shiftId?: string; terminalId?: string; customerId?: string; flagged?: 'open' | 'reviewed' | 'all'; offline?: 'true' | 'false'; from?: string; to?: string; page: number; pageSize: number }) {
     const where = and(
       eq(sales.shopId, shopId),
       q.shiftId ? eq(sales.shiftId, q.shiftId) : undefined,
       q.terminalId ? eq(sales.terminalId, q.terminalId) : undefined,
+      q.customerId ? eq(sales.customerId, q.customerId) : undefined,
       q.flagged ? eq(sales.flagged, true) : undefined,
       q.flagged === 'open' ? isNull(sales.reviewedAt) : q.flagged === 'reviewed' ? isNotNull(sales.reviewedAt) : undefined,
       q.offline ? eq(sales.offline, q.offline === 'true') : undefined,

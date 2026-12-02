@@ -41,6 +41,7 @@ export class PaymentMethodService {
   async create(ctx: RequestContext, dto: PaymentMethodInput) {
     // A method that needs a provider cannot exist where no provider is configured.
     if (PROVIDER_TYPES.includes(dto.type) && env.PAYMENT_PROVIDER === 'none') throw new AppError('PAYMENT_PROVIDER_UNAVAILABLE');
+    if (dto.type === 'store_credit') this.plain(dto);
     try {
       return await this.writer.write(ctx.shopId!, async (tx, rev) => {
         const [{ last }] = (await tx.select({ last: sql<number>`coalesce(max(${paymentMethods.sortOrder}), 0)::int` }).from(paymentMethods).where(this.live(ctx.shopId!))) as [{ last: number }];
@@ -50,8 +51,14 @@ export class PaymentMethodService {
       });
     } catch (e) {
       if (uniqueViolation(e) === 'payment_methods_shop_name') throw new AppError('PAYMENT_METHOD_NAME_TAKEN');
+      if (uniqueViolation(e) === 'payment_methods_store_credit') throw new AppError('STORE_CREDIT_METHOD_EXISTS');
       throw e;
     }
+  }
+
+  // Store credit is the shop's own: nobody charges a fee for it and there is nothing to type.
+  private plain(m: { feeRate?: number; feeReturnedOnRefund?: boolean; requiresReference?: boolean }) {
+    if ((m.feeRate ?? 0) !== 0 || m.feeReturnedOnRefund || m.requiresReference) throw new AppError('VALIDATION', [{ path: 'feeRate', message: 'store credit has no fee and no reference' }]);
   }
 
   // The type never changes: payments already taken by this method were checked by its rules.
@@ -64,6 +71,7 @@ export class PaymentMethodService {
         const [before] = await tx.select().from(paymentMethods).where(mine);
         if (!before) throw new AppError('NOT_FOUND');
         // Cash can be renamed and moved in the list. Nothing else about it can change.
+        if (before.type === 'store_credit') this.plain(patch);
         if (before.isSystem && (patch.enabled === false || (patch.feeRate ?? 0) !== 0 || patch.requiresReference || patch.feeReturnedOnRefund)) throw new AppError('PAYMENT_METHOD_SYSTEM');
         const [after] = await tx
           .update(paymentMethods)

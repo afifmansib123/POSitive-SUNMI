@@ -52,6 +52,7 @@ export const saleDto = z.object({
   cart: cartDto, // cart.at is the time of the sale
   result: resultDto,
   payments: z.array(payment).max(10),
+  customerId: z.uuid().optional(), // the customer the cashier attached (chapter 35)
   buyer: z.object({ name: z.string().trim().min(1).max(120), bin: z.string().regex(/^\d{13}$/, 'A BIN is 13 digits') }).optional(),
   // A manager's go-ahead for something the cashier may not do alone.
   //   online:  authorisationId, from POST /pin/authorise (chapter 2); it is used up by this sale
@@ -71,6 +72,7 @@ export type SaleDto = z.infer<typeof saleDto>;
 export const listSalesDto = z.object({
   shiftId: z.uuid().optional(),
   terminalId: z.uuid().optional(),
+  customerId: z.uuid().optional(), // what one customer bought (WS-070)
   flagged: z.enum(['open', 'reviewed', 'all']).optional(), // open = flagged and not yet reviewed
   offline: z.enum(['true', 'false']).optional(),
   from: z.iso.datetime({ offset: true }).optional(),

@@ -7,6 +7,8 @@ import { AppError } from '../../../common/app-error.js';
 import type { RequestContext } from '../../../common/request-context.js';
 import { type Db, InjectDb } from '../../../db/db.module.js';
 import { uniqueViolation } from '../../catalogue/catalogue-writer.js';
+import { customers, storeCreditEntries } from '../../customers/schemas/customer.schema.js';
+import { StoreCreditService } from '../../customers/store-credit.service.js';
 import { shops } from '../../organization/shop/schemas/shop.schema.js';
 import { employees } from '../../organization/employee/schemas/employee.schema.js';
 import { type Terminal, terminals } from '../../organization/terminal/schemas/terminal.schema.js';
@@ -36,6 +38,7 @@ export class RefundService {
     private readonly provider: ProviderPaymentService,
     private readonly audit: AuditService,
     private readonly stock: StockService,
+    private readonly storeCredit: StoreCreditService,
   ) {}
 
   // PUT /refunds/:id - the terminal hands over a refund it made: a credit note.
@@ -97,7 +100,7 @@ export class RefundService {
     }
     const paidBack = dto.payments.reduce((a, p) => a + p.amount, 0);
     if (paidBack !== dto.totals.total) wrong('REFUND_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { total: dto.totals.total, paidBack } });
-    const payments = await this.preparePayments(shopId, sale.id, dto, wrong);
+    const payments = await this.preparePayments(shopId, sale, dto, wrong);
 
     // 4. May this employee refund? Last of the checks, because an online approval is used up here.
     for (const code of await this.actor.allowed(ctx, dto, 'REFUND')) flags.push({ code, detail: { employeeId: dto.employeeId } });
@@ -157,6 +160,10 @@ export class RefundService {
           { variantId: variantOf(l), quantity: l.quantity, type: 'refund' as const },
           ...(l.stock === 'write_off' ? [{ variantId: variantOf(l), quantity: -l.quantity, type: 'loss' as const, note: `returned damaged: ${dto.reason}` }] : []),
         ]));
+        // Store credit (chapter 35): issued here, with the credit note, or not at all. After the
+        // sale's row and the stock rows, so the customer's row is the last one locked.
+        const credit = payments.filter((p) => p.method === 'store_credit').reduce((a, p) => a + p.amount, 0);
+        if (credit && sale.customerId) await this.storeCredit.change(tx, { shopId, customerId: sale.customerId, type: 'refund', amount: credit, at: refundedAt, refundId: id, employeeId });
         await this.audit.record({ ...ctx, employeeId: employeeId ?? undefined }, {
           action: 'refund.create', entity: 'refund', entityId: id,
           after: { creditNoteNo: dto.creditNoteNo, invoiceNo: sale.invoiceNo, total: dto.totals.total, reason: dto.reason, offline: dto.offline, flags: all.map((f) => f.code) },
@@ -191,10 +198,10 @@ export class RefundService {
   }
 
   // Check each route the money takes back, and turn it into the row to store.
-  private async preparePayments(shopId: string, saleId: string, dto: RefundDto, wrong: (error: ErrorKey, flag: SaleFlag) => void) {
+  private async preparePayments(shopId: string, sale: { id: string; customerId: string | null }, dto: RefundDto, wrong: (error: ErrorKey, flag: SaleFlag) => void) {
     const methodIds = [...new Set(dto.payments.flatMap((p) => (p.methodId ? [p.methodId] : [])))];
     const methods = methodIds.length ? await this.db.select().from(paymentMethods).where(and(eq(paymentMethods.shopId, shopId), inArray(paymentMethods.id, methodIds))) : [];
-    const originals = await this.db.select().from(salePayments).where(eq(salePayments.saleId, saleId));
+    const originals = await this.db.select().from(salePayments).where(eq(salePayments.saleId, sale.id));
     const unit = (await this.settings.all(shopId)).find((s) => s.key === 'payment.cash_rounding_unit')!.value as number;
 
     return dto.payments.map((p, i) => {
@@ -213,6 +220,10 @@ export class RefundService {
         if (p.rounding !== cashRounding(p.amount, unit)) wrong('REFUND_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { ...where, rounding: cashRounding(p.amount, unit), roundingUnit: unit } });
       } else if (p.rounding !== 0) wrong('REFUND_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { ...where, reason: 'only cash is rounded' } });
       if ((type === 'card_manual' || (type === 'record' && method!.requiresReference)) && !p.reference) wrong('PAYMENT_DETAILS_MISSING', { code: 'payment_details_missing', detail: { ...where, missing: 'reference' } });
+
+      // POS-132: store credit instead of money. The credit is given to the customer of the SALE,
+      // so the sale must have one. (Giving credit needs no balance, so it works offline too.)
+      if (type === 'store_credit' && !sale.customerId) wrong('STORE_CREDIT_NEEDS_CUSTOMER', { code: 'store_credit_no_customer', detail: where });
 
       // Which payment of the sale this gives back. Needed when it goes back through the provider.
       const original = p.originalPaymentId ? originals.find((o) => o.id === p.originalPaymentId) : undefined;
@@ -265,7 +276,19 @@ export class RefundService {
     const lines = await this.db.select().from(refundLines).where(eq(refundLines.refundId, id)).orderBy(refundLines.lineNo);
     const payments = await this.db.select().from(refundPayments).where(eq(refundPayments.refundId, id));
     const [sale] = await this.db.select({ invoiceNo: sales.invoiceNo }).from(sales).where(eq(sales.id, refund.saleId));
-    return { ...rest, invoiceNo: sale!.invoiceNo, lines, payments };
+    const credit = await this.creditOf(refund.id, payments);
+    return { ...rest, invoiceNo: sale!.invoiceNo, lines, payments, ...credit };
+  }
+
+  // What a refund did to a customer's store credit: the slip prints the new balance (WS-081).
+  // Asked only for a refund that gave store credit.
+  private async creditOf(refundId: string, payments: { method: string }[]) {
+    if (!payments.some((p) => p.method === 'store_credit')) return { customer: null, storeCredit: null };
+    const [entry] = await this.db
+      .select({ amount: storeCreditEntries.amount, balanceAfter: storeCreditEntries.balanceAfter, id: customers.id, code: customers.code, name: customers.name, phone: customers.phone })
+      .from(storeCreditEntries).innerJoin(customers, eq(customers.id, storeCreditEntries.customerId)).where(eq(storeCreditEntries.refundId, refundId));
+    if (!entry) return { customer: null, storeCredit: null }; // an offline refund that named no customer: flagged, nothing issued
+    return { customer: { id: entry.id, code: entry.code, name: entry.name, phone: entry.phone }, storeCredit: { issued: entry.amount, balanceAfter: entry.balanceAfter } };
   }
 
   // The same for a person to read (the back office, chapter 28).
@@ -280,11 +303,12 @@ export class RefundService {
       .from(refundLines).leftJoin(saleLines, eq(saleLines.id, refundLines.saleLineId)).where(eq(refundLines.refundId, id)).orderBy(refundLines.lineNo);
     const payments = await this.db.select().from(refundPayments).where(eq(refundPayments.refundId, id));
     const [sale] = await this.db.select({ invoiceNo: sales.invoiceNo }).from(sales).where(eq(sales.id, refund.saleId));
+    const credit = await this.creditOf(refund.id, payments);
     const [terminal] = await this.db.select({ code: terminals.code, name: terminals.name }).from(terminals).where(eq(terminals.id, refund.terminalId));
     const [employee] = refund.employeeId ? await this.db.select({ name: employees.name }).from(employees).where(eq(employees.id, refund.employeeId)) : [];
     return {
       ...rest, invoiceNo: sale!.invoiceNo, terminalCode: terminal?.code ?? null, terminalName: terminal?.name ?? null, employeeName: employee?.name ?? null,
-      lines: lines.map((l) => ({ ...l.line, name: l.name, nameBn: l.nameBn, variantName: l.variantName })), payments,
+      lines: lines.map((l) => ({ ...l.line, name: l.name, nameBn: l.nameBn, variantName: l.variantName })), payments, ...credit,
     };
   }
 

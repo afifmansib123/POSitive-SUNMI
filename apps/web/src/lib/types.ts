@@ -48,7 +48,7 @@ export interface Role {
 export type PermissionCatalogue = Record<string, string[]>;
 export interface Shop { id: string; version: number; code: string; name: string; nameBn: string | null; address: string | null; phone: string | null; bin: string | null }
 export interface VatItemRow extends VatItem { version: number; sdRate: number; isSystem: boolean }
-export type MethodType = 'cash' | 'record' | 'card_manual' | 'qr_dynamic' | 'card_integrated';
+export type MethodType = 'cash' | 'record' | 'card_manual' | 'qr_dynamic' | 'card_integrated' | 'store_credit';
 export interface PaymentMethod {
   id: string; version: number; type: MethodType; name: string; nameBn: string | null; enabled: boolean; sortOrder: number;
   feeRate: number; feeReturnedOnRefund: boolean; requiresReference: boolean; isSystem: boolean;

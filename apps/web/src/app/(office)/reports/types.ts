@@ -15,6 +15,12 @@ export interface Payments {
   rows: { method: string; name: string; payments: number; gross: number; fee: number; net: number; settled: number; refunds: number; refunded: number; feeReturned: number; refundsPending: number; expected: number; rounding: number }[];
   totals: { gross: number; fee: number; net: number; refunded: number; feeReturned: number; expected: number };
 }
+// GET /reports/store-credit (chapter 35): `outstanding` and `holders` are as of now, the three movements are of the range.
+export interface StoreCredit {
+  from: string; to: string; outstanding: number; customers: number;
+  issued: { entries: number; amount: number }; used: { entries: number; amount: number }; adjusted: { entries: number; amount: number };
+  holders: { id: string; code: string; name: string; phone: string; balance: number }[];
+}
 interface Part { base: number; sd: number; vat: number; total: number }
 export interface Vat {
   from: string; to: string;

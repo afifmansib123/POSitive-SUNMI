@@ -14,6 +14,7 @@ export * from '../v1/catalogue/category/schemas/category.schema.js';
 export * from '../v1/catalogue/product/schemas/product.schema.js';
 export * from '../v1/catalogue/import/schemas/import.schema.js';
 export * from '../v1/pricing/promotion/schemas/promotion.schema.js';
+export * from '../v1/customers/schemas/customer.schema.js';
 export * from '../v1/sales/shift/schemas/shift.schema.js';
 export * from '../v1/sales/sale/schemas/sale.schema.js';
 export * from '../v1/sales/held/schemas/held-sale.schema.js';

@@ -106,7 +106,8 @@ describe('who may do what here (GET /auth/access)', () => {
   it('at a terminal it answers for the person who typed the PIN', async () => {
     const a = (await call('get', '/auth/access', cashier)).body.data;
     expect(a.employee.name).toBe('Cashier');
-    expect(a.permissions.sort()).toEqual(['POS_OPEN_DRAWER', 'POS_SELL', 'POS_SHIFT_CLOSE']);
+    // chapter 35 gave the cashier one more: adding a customer at the till
+    expect(a.permissions.sort()).toEqual(['POS_CUSTOMERS_EDIT', 'POS_OPEN_DRAWER', 'POS_SELL', 'POS_SHIFT_CLOSE']);
   });
   it('needs a shop, and one the account belongs to', async () => {
     expect((await call('get', '/auth/access', { ...owner, shopId: undefined })).body.error).toBe('NO_SHOP_ACCESS');

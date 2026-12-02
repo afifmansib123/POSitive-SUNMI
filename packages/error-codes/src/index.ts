@@ -98,6 +98,13 @@ export const ERRORS = {
   NOTHING_TO_ORDER: { code: '200104', http: 409, en: 'Nothing on this list can be ordered now: it is on order already, or no quantity is set.', bn: 'এই তালিকার কিছুই এখন অর্ডার করা যাচ্ছে না: আগেই অর্ডার করা আছে, অথবা পরিমাণ ঠিক করা নেই।' },
   STOCK_INSUFFICIENT: { code: '200001', http: 409, en: 'Not enough stock for this sale.', bn: 'এই বিক্রয়ের জন্য যথেষ্ট স্টক নেই।' },
   STOCK_DOCUMENT_SUBMITTED: { code: '200002', http: 409, en: 'This stock document was already submitted and cannot be changed.', bn: 'এই স্টক ডকুমেন্টটি ইতিমধ্যে জমা হয়েছে, পরিবর্তন করা যাবে না।' },
+  // 21xxxx customers and store credit
+  CUSTOMER_PHONE_TAKEN: { code: '210001', http: 409, en: 'A customer with this phone number already exists.', bn: 'এই ফোন নম্বরে একজন গ্রাহক ইতিমধ্যে আছেন।' },
+  CUSTOMER_NOT_FOUND: { code: '210002', http: 404, en: 'This customer is not known here.', bn: 'এই গ্রাহক এখানে নেই।' },
+  CUSTOMER_HAS_CREDIT: { code: '210003', http: 409, en: 'This customer still has store credit. Bring the balance to zero first.', bn: 'এই গ্রাহকের স্টোর ক্রেডিট এখনও আছে। আগে ব্যালেন্স শূন্য করুন।' },
+  STORE_CREDIT_INSUFFICIENT: { code: '210004', http: 409, en: 'The customer does not have this much store credit.', bn: 'গ্রাহকের এত স্টোর ক্রেডিট নেই।' },
+  STORE_CREDIT_NEEDS_CUSTOMER: { code: '210005', http: 409, en: 'Store credit needs a customer on the sale.', bn: 'স্টোর ক্রেডিটের জন্য বিক্রয়ে একজন গ্রাহক থাকতে হবে।' },
+  STORE_CREDIT_METHOD_EXISTS: { code: '210006', http: 409, en: 'This shop already has a store credit method.', bn: 'এই দোকানে স্টোর ক্রেডিট পদ্ধতি ইতিমধ্যে আছে।' },
 } as const satisfies Record<string, ErrorDef>;
 
 export type ErrorKey = keyof typeof ERRORS;

@@ -85,6 +85,13 @@
       "when": 1796151982658,
       "tag": "0011_supplier_returns_reorder",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796219137775,
+      "tag": "0012_customers_store_credit",
+      "breakpoints": true
     }
   ]
 }

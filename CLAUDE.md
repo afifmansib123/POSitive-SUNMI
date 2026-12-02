@@ -38,7 +38,7 @@ after the code, from the code:
 
 - ES modules: imports of our own files end in `.js`.
 - Backend layout: `apps/backend/src/v1/<domain>/<module>/` with `schemas/`, `dto/`, a service and a
-  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales, payments, stock, reports, purchasing.
+  controller. Domains so far: organization, identity, platform, catalogue, pricing, sales, payments, stock, reports, purchasing, customers.
 - Tables are Drizzle schemas exported from `src/db/schema.ts`. Column names are not written in
   quotes; `casing: 'snake_case'` names them. Every schema change gets a generated migration
   (`pnpm db:generate --name <what>`); never edit an applied migration. When rows that already
@@ -482,6 +482,30 @@ after the code, from the code:
 - Nothing is suggested while any of it is on a draft or sent order. A draft from the list is
   made by `PurchasingService.createOrder`, nowhere else.
 - Before naming a tab or a button, look for a check that finds something by that name.
+
+### Customers and store credit (chapter 35)
+
+- A customer's store credit changes only in `StoreCreditService.change(tx, ...)`: ONE update
+  of `customers.credit_balance` and one row of `store_credit_entries` carrying what the update
+  returned, inside the transaction of the sale or credit note that causes it. Never read a
+  balance and then write it; never write the balance or the ledger alone.
+- That update is the last row a transaction locks (after the sale's row and the stock rows).
+  It is the customer's row, so a sale without store credit never waits for it.
+- Whether a balance covers a sale is decided by that update and nowhere before it.
+- Store credit is spent by a payment whose method has the type `store_credit`, and it is always
+  the credit of the customer on the sale: a payment never names whose. It is given by a refund
+  route of that type (the SALE must have the customer) or by an adjustment with a reason.
+  It is never sold.
+- Spending needs the backend. An offline sale that arrives paid with store credit is stored
+  as sold, flagged, and takes the credit even below zero. The till must never make one.
+- A phone number is stored as `normalisePhone` gives it; a card code as `formatCustomerCode`
+  (`packages/documents`). Both sides use these and nothing else.
+- A customer belongs to the shop in `customers.shop_id` until the second shop exists; an entry
+  of the ledger records the shop it happened in.
+- In a subquery written with `sql`, name the outer table in full (`"customers"."id"`): Drizzle
+  writes `${table.column}` there without its table.
+- The back office makes every file from the tables on the page (`lib/export.ts`). Do not add
+  an export to the backend for a page.
 
 ## Pricing
 

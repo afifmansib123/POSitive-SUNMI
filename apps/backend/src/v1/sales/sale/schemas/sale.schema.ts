@@ -1,6 +1,7 @@
 import { bigint, boolean, index, integer, jsonb, pgTable, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { Cart, VatSummary } from '@positive/pricing';
+import { customers } from '../../../customers/schemas/customer.schema.js';
 import { employees } from '../../../organization/employee/schemas/employee.schema.js';
 import { shops } from '../../../organization/shop/schemas/shop.schema.js';
 import { terminals } from '../../../organization/terminal/schemas/terminal.schema.js';
@@ -67,6 +68,9 @@ export const sales = pgTable(
     vatSummary: jsonb().$type<VatSummary[]>().notNull(),
     orderDiscountGiven: jsonb().$type<Cart['discount']>(), // what the cashier asked for: 5%, or 50.00
 
+    // The customer this sale was made to (POS-056), if the cashier attached one. Not the same as
+    // the buyer below: that is a name and a BIN for the tax invoice, typed for one sale.
+    customerId: uuid().references(() => customers.id),
     buyerName: varchar({ length: 120 }),
     buyerBin: varchar({ length: 13 }),
     note: varchar({ length: 200 }),
@@ -87,6 +91,7 @@ export const sales = pgTable(
     index('sales_sequence').on(t.terminalId, t.fiscalYear, t.serial),
     index('sales_shop_sold').on(t.shopId, t.soldAt),
     index('sales_shift').on(t.shiftId),
+    index('sales_customer').on(t.customerId, t.soldAt).where(sql`${t.customerId} is not null`),
     index('sales_flagged').on(t.shopId).where(sql`${t.flagged} and ${t.reviewedAt} is null`),
   ],
 );

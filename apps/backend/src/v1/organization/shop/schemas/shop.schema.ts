@@ -16,6 +16,8 @@ export const shops = pgTable('shops', {
   catalogueRev: bigint({ mode: 'number' }).notNull().default(0),
   // Counter for barcodes the shop generates itself.
   barcodeSeq: integer().notNull().default(0),
+  // Counter for customer codes (C0000123, chapter 35).
+  customerSeq: integer().notNull().default(0),
 });
 
 export type Shop = typeof shops.$inferSelect;

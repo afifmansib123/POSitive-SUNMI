@@ -7,7 +7,7 @@ import { hasWord, type Word } from '@/lib/words';
 import { Button, Notice } from '@/ui/bits';
 import { ExportButton, ReportTable, Tiles } from '@/ui/Report';
 import { useWords } from '@/ui/Words';
-import type { Attention, DailyClose, Items, Overview, Payments, StockReport, Vat } from './types';
+import type { Attention, DailyClose, Items, Overview, Payments, StockReport, StoreCredit, Vat } from './types';
 
 // The seven reports of chapter 9, on the screen. Each takes what the backend answered and
 // arranges it into tiles and tables; none adds, prices or taxes anything. The one sum made here
@@ -88,6 +88,34 @@ export function PaymentsReport({ data: d }: { data: Payments }) {
       <div className="bar"><p className="muted grow">{t('rPaymentsIntro')}</p><ExportButton fileName={file('payments', d)} tables={[table]} /></div>
       {waiting ? <Notice id="refunds-pending" bad>{t('rRefundsPending', { n: waiting })}</Notice> : null}
       <ReportTable table={table} empty={t('rNothing')} />
+    </>
+  );
+}
+
+// Store credit (WS-081). Two different things on one page, and the words say which: what the
+// shop owes its customers NOW (whatever days are asked for), and what moved within those days.
+export function StoreCreditReport({ data: d }: { data: StoreCredit }) {
+  const { t, money } = useWords();
+  const signed = (poisha: number) => `${poisha < 0 ? '-' : ''}${money(Math.abs(poisha))}`;
+  const moved: Table = {
+    id: 'credit-moved', title: t('rcMoved'), head: [t('cuWhat'), t('rCount'), t('rAmount')],
+    rows: [[t('rcIssued'), d.issued.entries, M(d.issued.amount)], [t('rcUsed'), d.used.entries, M(d.used.amount)], [t('rcAdjusted'), d.adjusted.entries, M(d.adjusted.amount)]],
+  };
+  const holders: Table = {
+    id: 'credit-holders', title: t('rcHolders'), head: [t('cuCode'), t('cuName'), t('phone'), t('cuCredit')],
+    rows: d.holders.map((h) => [h.code, { text: h.name, href: `/customers/${h.id}` }, h.phone, M(h.balance)]),
+  };
+  return (
+    <>
+      <div className="bar"><p className="muted grow">{t('rcIntro')}</p><ExportButton fileName={file('store-credit', d)} tables={[moved, holders]} /></div>
+      <Tiles tiles={[
+        { id: 'outstanding', label: t('rcOutstanding'), value: signed(d.outstanding), note: t('rcCustomers', { n: d.customers }) },
+        { id: 'issued', label: t('rcIssued'), value: money(d.issued.amount) },
+        { id: 'used', label: t('rcUsed'), value: money(d.used.amount) },
+        { id: 'adjusted', label: t('rcAdjusted'), value: signed(d.adjusted.amount) },
+      ]} />
+      <ReportTable table={moved} />
+      <ReportTable table={holders} empty={t('rcNoHolders')} />
     </>
   );
 }
