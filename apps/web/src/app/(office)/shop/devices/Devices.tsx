@@ -2,8 +2,8 @@
 
 import { type ReactNode, useState } from 'react';
 import { api } from '@/lib/api';
-import type { DevicesHealth, TerminalHealth } from '@/lib/types';
-import { Button, Field, Notice, Remove } from '@/ui/bits';
+import type { DevicesHealth, Station, TerminalHealth } from '@/lib/types';
+import { Button, Field, Notice, Pick, Remove } from '@/ui/bits';
 import { Tabs, useActs } from '@/ui/rows';
 import { useWords } from '@/ui/Words';
 import { SHOP_TABS } from '../tabs';
@@ -14,7 +14,7 @@ import { SHOP_TABS } from '../tabs';
 // Chapter 41: each terminal with what it last said about itself (its app, when, what it still
 // holds, the errors it caught) and what the backend says needs a look. The page decides none
 // of that: `alerts` is the backend's list and each is shown with its words.
-export function Devices(props: { health: DevicesHealth; web: string; backend: string }) {
+export function Devices(props: { health: DevicesHealth; stations: Station[]; web: string; backend: string }) {
   const { t, can } = useWords();
   const edit = can('DEVICES_EDIT');
   const [health, setHealth] = useState(props.health);
@@ -29,8 +29,8 @@ export function Devices(props: { health: DevicesHealth; web: string; backend: st
         {health.terminals.length === 0 ? <p data-testid="no-devices">{t('noDevices')}</p> : null}
         {health.terminals.map((d) => (
           <DeviceRow
-            key={`${d.id}:${d.version}`} d={d} min={min} edit={edit} busy={busy} said={saidAt(d.id)}
-            onSave={(name) => act(d.id, () => api('PATCH', `/terminals/${d.id}`, { name, version: d.version }))}
+            key={`${d.id}:${d.version}`} d={d} min={min} edit={edit} busy={busy} said={saidAt(d.id)} stations={props.stations}
+            onSave={(name, stationId) => act(d.id, () => api('PATCH', `/terminals/${d.id}`, { name, stationId, version: d.version }))}
             onSignOut={() => act(d.id, () => api('DELETE', `/terminals/${d.id}/activation`))}
           />
         ))}
@@ -40,14 +40,15 @@ export function Devices(props: { health: DevicesHealth; web: string; backend: st
   );
 }
 
-function DeviceRow({ d, min, edit, busy, said, onSave, onSignOut }: { d: TerminalHealth; min: string; edit: boolean; busy: boolean; said: ReactNode; onSave: (name: string) => void; onSignOut: () => void }) {
+function DeviceRow({ d, min, edit, busy, said, stations, onSave, onSignOut }: { d: TerminalHealth; min: string; edit: boolean; busy: boolean; said: ReactNode; stations: Station[]; onSave: (name: string, stationId: string | null) => void; onSignOut: () => void }) {
   const { t, when } = useWords();
   const [name, setName] = useState(d.name);
+  const [station, setStation] = useState(d.stationId ?? '');
   const [problem, setProblem] = useState(false);
   const id = `device-${d.code}`;
   const save = () => {
     setProblem(!name.trim());
-    if (name.trim()) onSave(name.trim());
+    if (name.trim()) onSave(name.trim(), station || null);
   };
   return (
     <div className="variant" data-testid="device" data-code={d.code}>
@@ -55,6 +56,8 @@ function DeviceRow({ d, min, edit, busy, said, onSave, onSignOut }: { d: Termina
       <div className="grid">
         <div className="field"><span>{t('deviceCode')}</span><output data-testid={`${id}-code`}>{d.code}</output></div>
         <Field id={`${id}-name`} label={t('deviceName')} value={name} onChange={setName} error={problem ? t('needAName') : null} disabled={!edit || busy} />
+        {/* The receipt station this terminal prints by (chapter 29). None: the system's rules. */}
+        <Pick id={`${id}-station`} label={t('deviceStation')} value={station} onChange={setStation} disabled={!edit || busy} options={[{ value: '', label: t('deviceStationNone') }, ...stations.map((x) => ({ value: x.id, label: x.name }))]} />
         <div className="field"><span>{t('deviceType')}</span><output data-testid={`${id}-type`}>{t(d.deviceType === 'handheld' ? 'device_handheld' : 'device_counter')}</output></div>
         <div className="field"><span>{t('serial')}</span><output data-testid={`${id}-serial`}>{d.serial}</output></div>
         <div className="field"><span>{t('appVersion')}</span><output data-testid={`${id}-version`}>{d.appVersion ?? '-'}</output></div>

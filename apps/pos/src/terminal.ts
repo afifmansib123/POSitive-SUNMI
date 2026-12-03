@@ -337,4 +337,8 @@ export async function makeRefund(input: RefundInput) {
 // stored first, printed after. A kill between the two leaves a stored sale marked "not printed",
 // which the terminal finds when it starts again - never a printed receipt with no sale behind it.
 export const markPrinted = (id: string) => db.executeSync('update documents set printed = 1 where id = ?', [id]);
+// The station says this terminal's receipts print when asked for, not by themselves (chapter
+// 29): the sale is marked so, and is then neither "printed" nor one of the receipts that
+// failed and wait for paper. Printed later on request, it becomes 1 like any other.
+export const markOnRequest = (id: string) => db.executeSync('update documents set printed = 2 where id = ? and printed = 0', [id]);
 export const unprinted = () => one<{ n: number }>("select count(*) as n from documents where kind = 'sale' and printed = 0")!.n;

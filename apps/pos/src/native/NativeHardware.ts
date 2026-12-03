@@ -20,6 +20,15 @@ export interface Spec extends TurboModule {
   // What the device says it is (chapter 41): { serial, model, brand, android }. `serial` is ''
   // where the device will not say.
   deviceInfo(): Promise<string>;
+  // The shop's pictures (chapter 29). JavaScript has no files: a picture fetched from the
+  // backend is handed over as base64 and kept in the app's own folder under `name`; the answer
+  // is { path, bytes }. `keepPictures` removes every kept picture whose name is not in the
+  // list (a JSON array) and answers how many it removed.
+  savePicture(name: string, base64: string): Promise<string>;
+  keepPictures(names: string): Promise<number>;
+  // What the customer's screen shows by itself: { idle: [path], payment: path | null, seconds }.
+  // true: there is such a screen.
+  customerPictures(pictures: string): Promise<boolean>;
   // Not a function to call but an event to listen to: one scan, as JSON, whichever scanner read it.
   readonly onScan: CodegenTypes.EventEmitter<string>;
 }

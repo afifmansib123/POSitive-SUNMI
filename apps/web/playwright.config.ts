@@ -12,6 +12,7 @@ const env = {
   JWT_SECRET: 'test-secret-test-secret-test-secret-test', PIN_PEPPER: 'test-pepper-test-pepper-test-pepper-test',
   MQTT_URL: 'mqtt://localhost:1883', PAYMENT_PROVIDER: 'test',
   MIN_APP_VERSION: '0.1.0', // the oldest app that may sell, for the devices page (chapter 41)
+  PICTURE_STORE: 'disk', PICTURE_DIR: '.pictures-test', // pictures on this machine, never in a bucket (chapter 29)
 };
 
 export default defineConfig({

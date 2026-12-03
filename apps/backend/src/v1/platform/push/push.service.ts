@@ -13,7 +13,8 @@ export type PushAction =
   | 'employees.changed'
   | 'terminals.changed'
   | 'shop.changed'
-  | 'catalogue.changed';
+  | 'catalogue.changed'
+  | 'paper.changed'; // templates, stations, pictures (chapter 29)
 
 @Injectable()
 export class PushService implements OnModuleInit, OnModuleDestroy {

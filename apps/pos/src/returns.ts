@@ -6,7 +6,8 @@ import { meta, one, rows } from './db';
 import { openDrawer, print, printerInfo } from './hardware';
 import { receiptOptions } from './receipt';
 import * as sender from './sender';
-import { cashDue, cashier, printSale } from './till';
+import { rules } from './paper';
+import { cashDue, cashier, moreCopies, printSaleByRule } from './till';
 import { creditAnswer, makeCashSale, makeRefund, refundAmounts, type KnownLine, type KnownSale, type PaymentEntry, type RefundPick, type SaleCustomer } from './terminal';
 
 // Goods coming back: finding the sale, giving the money back, or swapping for something else.
@@ -109,9 +110,10 @@ export async function creditNoteOf(id: string, reprint = false) {
     credit: r.payments.find((p) => p.exchangeSaleId)?.amount ?? 0, cash: paid?.amount ?? 0, rounding: paid?.rounding ?? 0, method: by && !asCredit ? { ...by, reference: paid?.reference } : null,
     customer: asCredit && r.customer ? { name: r.customer.name, phone: r.customer.phone } : null,
     storeCredit: asCredit ? { issued: paid!.amount, balanceAfter: creditAnswer(id)?.balanceAfter ?? null } : null, soldAt: r.soldAt ?? null, reprint,
-  }, receiptOptions(paper));
+  }, receiptOptions(paper, 'credit_note'));
 }
-const printCreditNote = async (id: string) => print(await creditNoteOf(id));
+// A credit note is always printed (the customer signs it), in as many copies as the station says.
+const printCreditNote = async (id: string) => { const note = await creditNoteOf(id); const r = await print(note); if (r.ok) await moreCopies(note, rules().credit_note.copies - 1); return r; };
 
 const CREDIT_WAIT_MS = 5000; // how long a credit note waits for the backend's answer before it prints without the balance
 
@@ -164,7 +166,7 @@ export async function exchange(input: ReturnInput, payments?: PaymentEntry[]): P
   sayOtherShop(input.sale, made, sale.invoiceNo);
   if (made.cashBack > 0 || sale.cash) await openDrawer();
   const printed = await printCreditNote(made.id);
-  await printSale(sale.id, 3);
+  await printSaleByRule(sale.id);
   sender.kick();
   return { id: made.id, creditNoteNo: made.creditNoteNo, total: made.total, cashBack: made.cashBack, printed: printed.ok, why: printed.why, newSale: { id: sale.id, invoiceNo: sale.invoiceNo, total: sale.total, toPay: sale.due, change: sale.change } };
 }

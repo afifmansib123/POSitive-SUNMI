@@ -5,6 +5,8 @@
 // One function makes the sales receipt for both paper widths. The content is the same; only
 // the arrangement of an item line differs (section 7.1 of the requirements).
 
+import type { Layout } from './template.js';
+
 export type Align = 'left' | 'center' | 'right';
 export type Size = 's' | 'm' | 'l' | 'xl';
 export type Block =
@@ -13,6 +15,9 @@ export type Block =
   | { t: 'rule'; dashed?: boolean }
   | { t: 'qr'; value: string; px?: number }
   | { t: 'barcode'; value: string; height?: number } // bars a scanner reads (Code 128), as wide as whole dots allow
+  // A picture (chapter 29): `src` is whatever the drawing side can open, `width` the share of
+  // the paper it may take, in percent. Drawn in black and white, centred, never enlarged.
+  | { t: 'picture'; src: string; width?: number }
   | { t: 'feed'; lines: number };
 export interface Receipt { paper: 58 | 80; blocks: Block[] }
 
@@ -24,6 +29,19 @@ export interface ReceiptOptions {
   language: 'bn' | 'en' | 'both'; // LOC-01: the shop picks
   numerals: 'western' | 'bangla'; // LOC-04
   grouping: 'thousands' | 'lakh'; // LOC-05: 100,000 or 1,00,000
+  layout?: Layout; // the shop's own template for this document and paper (chapter 29); none: the system's
+}
+
+// What a template adds at the head and at the foot of a paper, the same for every document.
+const shown = (o: ReceiptOptions, field: string) => !o.layout?.hidden?.includes(field);
+const logo = (o: ReceiptOptions): Block[] => (o.layout?.logo ? [{ t: 'picture', src: o.layout.logo, width: o.paper === 80 ? 50 : 60 }] : []);
+const header = (o: ReceiptOptions): Block[] => (o.layout?.header ? [{ t: 'text', text: o.layout.header, align: 'center', size: 's' }] : []);
+function foot(o: ReceiptOptions): Block[] {
+  const b: Block[] = [];
+  if (o.layout?.footPicture) b.push({ t: 'picture', src: o.layout.footPicture, width: 80 });
+  if (o.layout?.footQr) { b.push({ t: 'feed', lines: 1 }); b.push({ t: 'qr', value: o.layout.footQr, px: o.paper === 80 ? 180 : 150 }); }
+  if (o.layout?.footer) b.push({ t: 'text', text: o.layout.footer, align: 'center' });
+  return b;
 }
 
 // ---------- numbers and dates ----------
@@ -129,11 +147,14 @@ export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
   const pair = (left: string, right: string, bold = false, size?: Size, leftShare = 58): Block => ({ t: 'cols', size, cells: [{ text: left, w: leftShare, bold }, { text: right, w: 100 - leftShare, align: 'right', bold }] });
   const b: Block[] = [];
 
-  // Who sold (TAX-01, TAX-03): name, address, BIN.
+  // Who sold (TAX-01, TAX-03): name, address, BIN. Above them the shop's logo, under them its
+  // own lines, when its template has them.
+  b.push(...logo(o));
   b.push({ t: 'text', text: named(d.shop.name, d.shop.nameBn), align: 'center', bold: true, size: 'l' });
   if (d.shop.address) b.push({ t: 'text', text: d.shop.address, align: 'center', size: 's' });
-  if (d.shop.phone) b.push({ t: 'text', text: digits(d.shop.phone, o), align: 'center', size: 's' });
+  if (d.shop.phone && shown(o, 'phone')) b.push({ t: 'text', text: digits(d.shop.phone, o), align: 'center', size: 's' });
   if (d.shop.bin) b.push({ t: 'text', text: `${w('bin')}: ${digits(d.shop.bin, o)}`, align: 'center' });
+  b.push(...header(o));
   b.push({ t: 'text', text: w('title'), align: 'center', bold: true });
   if (d.reprint) b.push({ t: 'text', text: w('reprint'), align: 'center', bold: true });
   b.push({ t: 'rule' });
@@ -144,9 +165,9 @@ export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
   if (wide) b.push(pair(w('invoice'), d.invoiceNo, true, undefined, 36));
   else { b.push({ t: 'text', text: w('invoice'), bold: true }); b.push({ t: 'text', text: d.invoiceNo, bold: true, align: 'right' }); }
   b.push(pair(w('date'), formatDhaka(d.at, o), false, undefined, 36));
-  if (d.cashier) b.push(pair(w('cashier'), d.cashier, false, undefined, 36));
+  if (d.cashier && shown(o, 'cashier')) b.push(pair(w('cashier'), d.cashier, false, undefined, 36));
   if (d.buyer) b.push(pair(w('buyer'), d.buyer.bin ? `${d.buyer.name}\n${w('bin')}: ${d.buyer.bin}` : d.buyer.name, false, undefined, 36));
-  if (d.customer) b.push(pair(w('customer'), d.customer.phone ? `${d.customer.name}\n${digits(d.customer.phone, o)}` : d.customer.name, false, undefined, 36));
+  if (d.customer && shown(o, 'customer')) b.push(pair(w('customer'), d.customer.phone ? `${d.customer.name}\n${digits(d.customer.phone, o)}` : d.customer.name, false, undefined, 36));
   b.push({ t: 'rule' });
 
   // The lines (TAX-03): description, quantity, value.
@@ -194,8 +215,11 @@ export function saleReceipt(d: SaleReceiptData, o: ReceiptOptions): Receipt {
     else b.push(pair(w('creditLeft'), money(d.storeCredit.balanceAfter), true));
   }
 
-  if (d.qr) { b.push({ t: 'feed', lines: 1 }); b.push({ t: 'qr', value: d.qr, px: wide ? 180 : 150 }); }
-  b.push({ t: 'text', text: d.footer ?? w('thanks'), align: 'center' });
+  // The receipt's own code (a return is found by it), then what the shop's template puts at the
+  // foot, then the last words: the shop's, or "Thank you" unless the shop took it off.
+  if (d.qr && shown(o, 'code')) { b.push({ t: 'feed', lines: 1 }); b.push({ t: 'qr', value: d.qr, px: wide ? 180 : 150 }); }
+  b.push(...foot(o));
+  if (!o.layout?.footer && (d.footer || shown(o, 'thanks'))) b.push({ t: 'text', text: d.footer ?? w('thanks'), align: 'center' });
   return { paper: o.paper, blocks: b };
 }
 
@@ -263,12 +287,13 @@ export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt
   const wideLabel = o.paper === 80 ? 74 : 58;
   // A number never breaks in two: a line of its own (as on the 58 mm sales receipt).
   const numbered = (label: string, no: string): Block[] => [{ t: 'text', text: label, bold: true }, { t: 'text', text: no, bold: true, align: 'right' }];
-  const b: Block[] = [];
+  const b: Block[] = [...logo(o)];
   b.push({ t: 'text', text: named(d.shop.name, d.shop.nameBn), align: 'center', bold: true, size: 'l' });
   if (d.shop.address) b.push({ t: 'text', text: d.shop.address, align: 'center', size: 's' });
   // the same head as the invoice it corrects: phone, and the BIN under its two names
-  if (d.shop.phone) b.push({ t: 'text', text: digits(d.shop.phone, o), align: 'center', size: 's' });
+  if (d.shop.phone && shown(o, 'phone')) b.push({ t: 'text', text: digits(d.shop.phone, o), align: 'center', size: 's' });
   if (d.shop.bin) b.push({ t: 'text', text: `${w('bin')}: ${digits(d.shop.bin, o)}`, align: 'center' });
+  b.push(...header(o));
   b.push({ t: 'text', text: w('title'), align: 'center', bold: true });
   if (d.reprint) b.push({ t: 'text', text: w('reprint'), align: 'center', bold: true });
   b.push({ t: 'rule' });
@@ -277,9 +302,9 @@ export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt
   // a line of its own under the invoice it belongs to: a shop's name is as long as it likes
   if (d.soldAt) { b.push({ t: 'text', text: w('soldAt'), bold: true }); b.push({ t: 'text', text: d.soldAt, align: 'right' }); }
   b.push(pair(w('date'), formatDhaka(d.at, o)));
-  if (d.cashier) b.push(pair(w('cashier'), d.cashier));
+  if (d.cashier && shown(o, 'cashier')) b.push(pair(w('cashier'), d.cashier));
   b.push(pair(w('reason'), d.reason));
-  if (d.customer) b.push(pair(w('customer'), d.customer.phone ? `${d.customer.name}\n${digits(d.customer.phone, o)}` : d.customer.name));
+  if (d.customer && shown(o, 'customer')) b.push(pair(w('customer'), d.customer.phone ? `${d.customer.name}\n${digits(d.customer.phone, o)}` : d.customer.name));
   b.push({ t: 'rule' });
   b.push({ t: 'cols', size: 's', cells: [{ text: w('item'), w: 60, bold: true }, { text: w('amount'), w: 40, align: 'right', bold: true }] });
   b.push({ t: 'rule', dashed: true });
@@ -308,8 +333,8 @@ export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt
     b.push(pair(w('cash'), money(d.cash + d.rounding), true, undefined, wideLabel));
     if (d.rounding) b.push(pair(`  ${w('rounding')}`, `${d.rounding > 0 ? '+' : '-'}${money(Math.abs(d.rounding))}`, false, 's'));
   }
-  b.push({ t: 'feed', lines: 2 });
-  b.push({ t: 'text', text: `${w('signature')}: ______________` });
+  if (shown(o, 'signature')) { b.push({ t: 'feed', lines: 2 }); b.push({ t: 'text', text: `${w('signature')}: ______________` }); }
+  b.push(...foot(o));
   return { paper: o.paper, blocks: b };
 }
 
@@ -362,13 +387,14 @@ export function shiftReceipt(d: ShiftReceiptData, o: ReceiptOptions): Receipt {
   const w = (key: keyof typeof SHIFT_WORDS) => (o.language === 'en' ? SHIFT_WORDS[key][0] : o.language === 'bn' ? SHIFT_WORDS[key][1] : `${SHIFT_WORDS[key][1]} / ${SHIFT_WORDS[key][0]}`);
   const money = (n: number) => formatMoney(n, o);
   const pair = (left: string, right: string, bold = false, size?: Size): Block => ({ t: 'cols', size, cells: [{ text: left, w: 60, bold }, { text: right, w: 40, align: 'right', bold }] });
-  const b: Block[] = [];
+  const b: Block[] = [...logo(o)];
   const name = o.language === 'en' || !d.shop.nameBn ? d.shop.name : o.language === 'bn' ? d.shop.nameBn : `${d.shop.nameBn}\n${d.shop.name}`;
   if (name) b.push({ t: 'text', text: name, align: 'center', bold: true, size: 'l' });
+  b.push(...header(o));
   b.push({ t: 'text', text: w('title'), align: 'center', bold: true });
   b.push({ t: 'rule' });
   b.push(pair(w('terminal'), d.terminal));
-  if (d.cashier) b.push(pair(w('cashier'), d.cashier));
+  if (d.cashier && shown(o, 'cashier')) b.push(pair(w('cashier'), d.cashier));
   if (d.openedAt) b.push(pair(w('opened'), formatDhaka(d.openedAt, o)));
   b.push(pair(w('closed'), formatDhaka(d.closedAt, o)));
   b.push({ t: 'rule' });
@@ -387,7 +413,7 @@ export function shiftReceipt(d: ShiftReceiptData, o: ReceiptOptions): Receipt {
     const diff = d.counted - d.expected;
     b.push(diff === 0 ? { t: 'text', text: w('exact'), bold: true } : pair(w(diff > 0 ? 'over' : 'short'), money(Math.abs(diff)), true, 'l'));
   }
-  if (d.others?.length) {
+  if (d.others?.length && shown(o, 'others')) {
     b.push({ t: 'rule' });
     b.push({ t: 'text', text: w('others'), bold: true });
     for (const m of d.others) {
@@ -398,8 +424,8 @@ export function shiftReceipt(d: ShiftReceiptData, o: ReceiptOptions): Receipt {
     }
   }
   b.push({ t: 'rule' });
-  b.push({ t: 'feed', lines: 2 });
-  b.push({ t: 'text', text: `${w('signature')}: ______________________` });
+  if (shown(o, 'signature')) { b.push({ t: 'feed', lines: 2 }); b.push({ t: 'text', text: `${w('signature')}: ______________________` }); }
+  b.push(...foot(o));
   return { paper: o.paper, blocks: b };
 }
 

@@ -4,6 +4,7 @@ import { meta } from './db';
 import { onScan, type Scan } from './hardware';
 import * as push from './push';
 import * as sender from './sender';
+import { showPictures } from './sync';
 
 // What the app does when it starts, whoever is looking (chapter 41). Until this chapter the
 // development screen did it, because the development screen was always there; a release
@@ -22,6 +23,7 @@ export async function sync(say: Say = log) {
   say('SETTINGS', r.settings);
   say('STOCK', r.stock);
   say('STAFF', r.staff);
+  say('PAPER', r.paper);
   say('LOCAL', { ...counts(), rev: Number(meta('rev')) });
 }
 
@@ -45,6 +47,9 @@ export async function boot(o: { say?: Say; onSynced: () => void }) {
   const say = o.say ?? log;
   onScan((scan) => scanned(scan, say));
   sender.listen(o.onSynced);
+  // The customer's screen shows the shop's pictures from the first moment, with what this
+  // device already holds; the sync below brings what is new.
+  showPictures().catch(() => {});
   try { await sync(say); } catch (e) { say('ERROR', (e as Error).message); }
   sender.start();
   push.start();

@@ -5,7 +5,7 @@ import { db, meta, one, rows } from './db';
 import * as errors from './errors';
 import { upload } from './outbox';
 import { syncStaff } from './staff';
-import { syncCatalogue, syncSettings, syncStock } from './sync';
+import { syncCatalogue, syncPaper, syncSettings, syncStock } from './sync';
 import { APP_VERSION } from './version';
 
 // What keeps the terminal and the backend in step without anyone pressing anything.
@@ -67,7 +67,9 @@ const heard = (online: boolean) => set({ online, offlineSince: online ? null : s
 // says this terminal's prices are old (chapter 18).
 export async function syncAll() {
   const shop = await signIn();
-  const report = { shop: shop.code, catalogue: await syncCatalogue(), settings: await syncSettings(), stock: await syncStock(), staff: await syncStaff() };
+  // Paper last, and never in the way: prices and people are what a till cannot sell without;
+  // a logo it can. A failure there is null, and the next sync tries again.
+  const report = { shop: shop.code, catalogue: await syncCatalogue(), settings: await syncSettings(), stock: await syncStock(), staff: await syncStaff(), paper: await syncPaper().catch(() => null) };
   db.executeSync('insert or replace into meta (key, value) values (?, ?)', ['syncedAt', new Date().toISOString()]);
   lastSync = Date.now();
   await hello().catch(() => {}); // a hello that did not arrive is said again at the next sync
@@ -94,9 +96,10 @@ export async function hello() {
 // A message says only that something changed. What each kind of message makes worth fetching:
 // one part, where the part is plain; everything, where it is not (the shop itself, the
 // terminals) or where the message is one this app does not know.
-type Part = 'catalogue' | 'stock' | 'settings' | 'staff';
+type Part = 'catalogue' | 'stock' | 'settings' | 'staff' | 'paper';
 const PARTS: Record<string, Part[]> = {
-  'catalogue.changed': ['catalogue'], 'stock.changed': ['stock'], 'settings.changed': ['settings'],
+  // (a setting can change the paper too: the system station follows the shop's switch for receipts)
+  'catalogue.changed': ['catalogue'], 'stock.changed': ['stock'], 'settings.changed': ['settings', 'paper'], 'paper.changed': ['paper'],
   'employees.changed': ['staff'], 'permissions.changed': ['staff'],
   'payment.updated': [], // a payment at a provider: the sale that waits for it asks by itself
 };
@@ -127,10 +130,11 @@ async function fetchParts(parts: Part[]) {
     if (part === 'stock') report.stock = await syncStock();
     if (part === 'settings') report.settings = await syncSettings();
     if (part === 'staff') report.staff = await syncStaff();
+    if (part === 'paper') report.paper = await syncPaper();
   }
   set();
   onSynced();
-  console.log(`POSITIVE_PUSH ${JSON.stringify({ fetched: parts, ms: Date.now() - started, rev: Number(meta('rev')), ...(report.catalogue ? { rows: (report.catalogue as { rows: number }).rows } : {}) })}`);
+  console.log(`POSITIVE_PUSH ${JSON.stringify({ fetched: parts, ms: Date.now() - started, rev: Number(meta('rev')), ...(report.catalogue ? { rows: (report.catalogue as { rows: number }).rows } : {}), ...(report.paper ? { paper: report.paper } : {}) })}`);
 }
 
 // ---------- the clock ----------
@@ -163,9 +167,12 @@ export async function round(force = false, fetch = false) {
       // Otherwise only the parts the broker spoke of. What is noted is cleared BEFORE the
       // fetch: a message that arrives during it is about something newer, and stays noted.
       if (fetch || Date.now() - lastSync > SYNC_EVERY_MS || wanted.has(ALL)) {
+        const woken = wanted.has(ALL); // by a word only everything answers: said, like a fetch of parts
         wanted.clear();
         lastSync = Date.now();
+        const started = Date.now();
         await syncAll().catch(() => {});
+        if (woken) console.log(`POSITIVE_PUSH ${JSON.stringify({ fetched: 'everything', ms: Date.now() - started, rev: Number(meta('rev')) })}`);
       } else if (wanted.size) {
         const parts = [...new Set([...wanted].flatMap((a) => PARTS[a] ?? []))];
         wanted.clear();

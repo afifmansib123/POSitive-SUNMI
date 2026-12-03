@@ -1,7 +1,8 @@
-import { saleReceipt, type Receipt, type ReceiptOptions, type SaleReceiptData } from '@positive/documents';
+import { saleReceipt, type Receipt, type ReceiptOptions, type SaleReceiptData, type TemplateDocument } from '@positive/documents';
 import type { Cart, PricingResult } from '@positive/pricing';
 import { meta, one, rows } from './db';
 import { printerInfo } from './hardware';
+import { layout } from './paper';
 import { detail } from './payment';
 import { creditAnswer } from './terminal';
 
@@ -12,11 +13,14 @@ import { creditAnswer } from './terminal';
 // unaltered). That includes the names since chapter 18: a sale carries what each line was called.
 const setting = <T>(key: string, fallback: T): T => { const r = one<{ value: string }>('select value from settings where key = ?', [key]); return r ? (JSON.parse(r.value) as T) : fallback; };
 
-export const receiptOptions = (paper: 58 | 80): ReceiptOptions => ({
+// `document`: one of the three papers a shop has a template for (chapter 29); then the
+// shop's template for it, on this paper, goes with the options. Every other paper has none.
+export const receiptOptions = (paper: 58 | 80, document?: TemplateDocument): ReceiptOptions => ({
   paper,
   language: setting('receipt.language', 'both'),
   numerals: setting('format.numerals', 'western'),
   grouping: setting('format.grouping', 'lakh'),
+  ...(document ? { layout: layout(document, paper) } : {}),
 });
 
 interface SaleBody { invoiceNo: string; cart: Cart; result: PricingResult; names?: Record<string, { name: string; nameBn?: string | null }>; payments: { methodId?: string; exchangeRefundId?: string; amount: number; rounding?: number; tendered?: number; change?: number; reference?: string; approvalCode?: string; last4?: string }[]; buyer?: { name: string; bin: string }; customer?: { name: string; phone: string } }
@@ -66,5 +70,5 @@ export function saleData(documentId: string, reprint = false): SaleReceiptData {
 // The receipt of a stored sale, laid out for the paper this device's printer holds.
 export async function receiptOf(documentId: string, reprint = false): Promise<Receipt> {
   const printer = await printerInfo();
-  return saleReceipt(saleData(documentId, reprint), receiptOptions(printer.paper ?? 80));
+  return saleReceipt(saleData(documentId, reprint), receiptOptions(printer.paper ?? 80, 'sale'));
 }

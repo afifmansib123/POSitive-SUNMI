@@ -10,6 +10,13 @@
   dev.py signout <serial>            sign that terminal out, as the Devices page does
   dev.py closeshift <serial>         close the shift open on that terminal, as its manager would, counting 0
                                      (a check that opened a shift on a device closes it here: on the device it prints)
+  dev.py picture <use> <file>        add a picture of the shop (logo, receipt, display_idle, display_payment) from a file
+  dev.py pictures [clear]            the shop's pictures; with "clear", remove them all (templates let go of them first)
+  dev.py template <doc> <58|80> '<json>' | system
+                                     save the shop's template (only what the JSON names is changed), or go back to the system's
+  dev.py station <serial> '<rules json>' | none
+                                     make the station "Check" with these rules and give it to that terminal, or take it away
+  dev.py paper <serial>              what that terminal is answered by GET /paper/current
   dev.py t2 list                     as the shop's second terminal: what is parked
   dev.py t2 hold "<name>" [stranger] park a basket there (with an item unknown to the first terminal)
   dev.py t2 take "<name>"            take a parked basket there
@@ -86,6 +93,46 @@ elif cmd == 'credit':
         r = post('/customers/%s/credit' % c['id'], {'amount': int(sys.argv[2]) - c['creditBalance'], 'reason': 'Set for a check on a device'})
         c['creditBalance'] = r['data']['balance'] if r.get('ok') else r.get('error')
     print(json.dumps({k: c[k] for k in ('id', 'code', 'name', 'phone', 'creditBalance')}))
+elif cmd == 'picture':
+    # chapter 29: the file's own bytes, under an id made here, as the Pictures page sends them
+    import os
+    data = open(sys.argv[3], 'rb').read()
+    req = urllib.request.Request(B + '/pictures/%s?use=%s&name=%s' % (uuid.uuid4(), sys.argv[2], os.path.basename(sys.argv[3])), method='PUT', data=data, headers={**h, 'content-type': 'application/octet-stream'})
+    try: r = json.load(urllib.request.urlopen(req))
+    except urllib.error.HTTPError as e: r = json.load(e)
+    print(json.dumps({k: r['data'][k] for k in ('id', 'use', 'name', 'contentType', 'width', 'height', 'bytes')} if r.get('ok') else r))
+elif cmd == 'pictures':
+    if len(sys.argv) > 2 and sys.argv[2] == 'clear':
+        for t in call('GET', '/receipt-templates', headers=h)['data']:
+            if t['own']: call('DELETE', '/receipt-templates/%s/%s' % (t['document'], t['paper']), headers=h)
+        for p in call('GET', '/pictures', headers=h)['data']: call('DELETE', '/pictures/' + p['id'], headers=h)
+    for p in call('GET', '/pictures', headers=h)['data']:
+        print(json.dumps({k: p[k] for k in ('id', 'use', 'name', 'width', 'height', 'bytes', 'sortOrder')}))
+elif cmd == 'template':
+    doc, paper = sys.argv[2], sys.argv[3]
+    if sys.argv[4] == 'system':
+        r = call('DELETE', '/receipt-templates/%s/%s' % (doc, paper), headers=h)
+    else:
+        t = [t for t in call('GET', '/receipt-templates', headers=h)['data'] if t['document'] == doc and str(t['paper']) == paper][0]
+        body = {k: t[k] for k in ('logo', 'header', 'footer', 'hidden', 'footPictureId', 'footQr', 'version')} | json.loads(sys.argv[4])
+        r = call('PUT', '/receipt-templates/%s/%s' % (doc, paper), body, h)
+    print(json.dumps({k: r['data'][k] for k in ('document', 'paper', 'own', 'version', 'logo', 'header', 'footer', 'hidden', 'footPictureId', 'footQr')} if r.get('ok') else r, ensure_ascii=False))
+elif cmd == 'station':
+    t = [t for t in call('GET', '/terminals', headers=h)['data'] if t['serial'] == sys.argv[2]][0]
+    old = [x for x in call('GET', '/receipt-stations', headers=h)['data'] if x['name'] == 'Check']
+    if sys.argv[3] == 'none':
+        r = call('PATCH', '/terminals/' + t['id'], {'stationId': None, 'version': t['version']}, h)
+        for x in old: call('DELETE', '/receipt-stations/' + x['id'], headers=h)
+        print(json.dumps({'terminal': t['code'], 'stationId': r['data']['stationId'] if r.get('ok') else r}))
+    else:
+        sid = old[0]['id'] if old else str(uuid.uuid4())
+        st = call('PUT', '/receipt-stations/' + sid, {'name': 'Check', 'rules': json.loads(sys.argv[3]), 'version': old[0]['version'] if old else 0}, h)
+        r = call('PATCH', '/terminals/' + t['id'], {'stationId': sid, 'version': t['version']}, h) if t.get('stationId') != sid else {'ok': True, 'data': t}
+        print(json.dumps({'terminal': t['code'], 'station': st['data']['name'] if st.get('ok') else st, 'rules': st.get('data', {}).get('rules'), 'given': r.get('ok')}))
+elif cmd == 'paper':
+    t = [t for t in call('GET', '/terminals', headers=h)['data'] if t['serial'] == sys.argv[2]][0]
+    r = call('GET', '/paper/current', headers={**h, 'x-device-type': t['deviceType'], 'x-terminal-serial': t['serial']})
+    print(json.dumps(r.get('data', r), ensure_ascii=False))
 elif cmd == 't2':
     if not [t for t in items(call('GET', '/terminals', headers=h)) if t['serial'] == 'TEST-V3-0002']:
         call('POST', '/terminals', {'serial': 'TEST-V3-0002', 'name': 'Handheld two', 'deviceType': 'handheld'}, {**h, 'idempotency-key': str(uuid.uuid4())})

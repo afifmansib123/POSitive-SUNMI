@@ -1,6 +1,7 @@
 import type { Scalar } from '@op-engineering/op-sqlite';
 import { api } from './api';
-import { db, meta } from './db';
+import { db, meta, one } from './db';
+import { customerPictures, keepPictures, savePicture } from './hardware';
 
 type Row = Record<string, any>;
 type Command = [string, Scalar[]];
@@ -61,6 +62,44 @@ export async function syncSettings() {
   const list = await api<{ key: string; value: unknown }[]>('/settings');
   await db.executeBatch(list.map((s): Command => ['insert or replace into settings (key, value) values (?, ?)', [s.key, JSON.stringify(s.value)]]));
   return list.length;
+}
+
+// Paper and pictures (chapter 29): which documents print by themselves and how often, what
+// each looks like, and the shop's pictures. The answer is small and whole, like the settings.
+// The pictures themselves are files: one that this device does not hold yet is fetched and
+// kept BEFORE the answer is written down, so the copy never names a picture that is not here.
+// One that cannot be fetched now is left out of what is written, and fetched at the next sync.
+export interface PaperPicture { id: string; use: string; contentType: string; sortOrder: number; path: string }
+export async function syncPaper() {
+  const answer = await api<{ station: unknown; templates: unknown[]; logoId: string | null; pictures: { id: string; use: string; contentType: string; sortOrder: number }[] }>('/paper/current');
+  const had = new Map((JSON.parse(one<{ value: string }>("select value from paper where key = 'pictures'")?.value ?? '[]') as PaperPicture[]).map((p) => [p.id, p]));
+  const held: PaperPicture[] = [];
+  let fetched = 0;
+  for (const p of answer.pictures) {
+    const mine = had.get(p.id);
+    // A picture never changes under its id: one that is here needs no second look.
+    if (mine) { held.push({ ...mine, use: p.use, sortOrder: p.sortOrder }); continue; }
+    try {
+      const data = await api<{ base64: string }>(`/pictures/${p.id}/data`, { timeoutMs: 20_000 });
+      const kept = await savePicture(`${p.id}.${p.contentType === 'image/png' ? 'png' : 'jpg'}`, data.base64);
+      held.push({ id: p.id, use: p.use, contentType: p.contentType, sortOrder: p.sortOrder, path: kept.path });
+      fetched++;
+    } catch { /* not this time */ }
+  }
+  await db.executeBatch((['station', 'templates', 'logoId'] as const).map((key): Command => ['insert or replace into paper (key, value) values (?, ?)', [key, JSON.stringify(answer[key])]])
+    .concat([['insert or replace into paper (key, value) values (?, ?)', ['pictures', JSON.stringify(held)]]]));
+  // Files nothing names any more go; then the customer's screen is told what it has to show.
+  const removed = await keepPictures(held.map((p) => p.path.split('/').pop()!)).catch(() => 0);
+  await showPictures();
+  return { pictures: held.length, fetched, removed, missing: answer.pictures.length - held.length };
+}
+
+// Tell the customer's screen which pictures it shows by itself. At a sync, and at the start
+// of the app, when the screen knows nothing yet.
+export async function showPictures() {
+  const held = JSON.parse(one<{ value: string }>("select value from paper where key = 'pictures'")?.value ?? '[]') as PaperPicture[];
+  const seconds = Number(JSON.parse(one<{ value: string }>("select value from settings where key = 'display.idle_seconds'")?.value ?? '8'));
+  return customerPictures({ idle: held.filter((p) => p.use === 'display_idle').sort((a, b) => a.sortOrder - b.sortOrder).map((p) => p.path), payment: held.find((p) => p.use === 'display_payment')?.path ?? null, seconds });
 }
 
 export async function syncStock() {

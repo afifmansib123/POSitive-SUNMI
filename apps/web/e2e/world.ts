@@ -48,6 +48,14 @@ export class World {
     return body.data as T;
   }
 
+  // A picture of the shop, sent as the page sends it: the file's own bytes under an id made here.
+  async picture(use: string, name: string, bytes: Buffer, id: string = randomUUID()) {
+    const res = await this.api.fetch(`${BACKEND}/pictures/${id}?use=${use}&name=${encodeURIComponent(name)}`, { method: 'PUT', headers: { Authorization: `Bearer ${this.token}`, 'X-Device-Type': 'web', 'X-Shop-Id': this.shopId, 'Content-Type': 'application/octet-stream' }, data: bytes });
+    const body = await res.json();
+    expect(body.ok, `PUT /pictures: ${JSON.stringify(body).slice(0, 300)}`).toBe(true);
+    return body.data as { id: string; name: string; use: string; width: number; height: number; bytes: number; sortOrder: number; version: number };
+  }
+
   categories = () => this.call<{ id: string; name: string }[]>('GET', '/categories');
   units = () => this.call<{ id: string; symbol: string }[]>('GET', '/units');
   category = (name: string, nameBn?: string) => this.call<{ id: string }>('POST', '/categories', { name, ...(nameBn ? { nameBn } : {}) });

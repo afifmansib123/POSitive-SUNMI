@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { FlatList, Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { ApiError, deviceType } from '../api';
 import * as basket from '../basket';
 import * as customers from '../customers';
@@ -8,7 +8,9 @@ import * as floor from '../floor';
 import * as floordoc from '../floordoc';
 import * as held from '../held';
 import { meta } from '../db';
-import { isCustomerCode } from '@positive/documents';
+import { isCustomerCode, TEMPLATE_FIELDS, type TemplateDocument } from '@positive/documents';
+import * as paper from '../paper';
+import * as templates from '../template';
 import { ERRORS, errorMessage, type ErrorKey } from '@positive/error-codes';
 import { APP_VERSION } from '../version';
 import type { Discount } from '@positive/pricing';
@@ -30,7 +32,7 @@ type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE'
   | { kind: 'abandon'; taken: PaymentEntry[] }
   | { kind: 'find'; approvedBy?: string; invoiceNo?: string } | { kind: 'return'; sale: KnownSale; approvedBy?: string } | { kind: 'returned'; done: Returned } | { kind: 'lend'; permission: basket.Lendable; undo: () => void }
   | { kind: 'edit'; key: string | null } // a discount or a new price, on one line or (key null) on the whole sale
-  | { kind: 'status' } | { kind: 'unprinted' } | { kind: 'check' } // the price check: it looks and sells nothing
+  | { kind: 'status' } | { kind: 'paper' } | { kind: 'unprinted' } | { kind: 'check' } // the price check: it looks and sells nothing
   | { kind: 'floor' } // stock documents by scan, on a handheld
   | { kind: 'customer'; code?: string } // whom the sale is made to; `code`: a card was scanned
   | { kind: 'hold' } | { kind: 'held' } | { kind: 'buyer'; thenPay?: boolean } | { kind: 'open' } | { kind: 'weigh'; found: Found }
@@ -202,7 +204,8 @@ export function Till({ onDev, dev, synced, onStale }: { onDev: () => void; dev: 
       {modal?.kind === 'check' ? <Check onClose={() => setModal(null)} /> : null}
       {modal?.kind === 'customer' ? <CustomerSheet key={modal.code ?? 'open'} first={modal.code} now={b.customer} onClose={() => setModal(null)} /> : null}
       {modal?.kind === 'floor' ? <Floor onClose={() => setModal(null)} /> : null}
-      {modal?.kind === 'status' ? <StatusSheet link={link} onClose={() => setModal(null)} /> : null}
+      {modal?.kind === 'status' ? <StatusSheet link={link} onClose={() => setModal(null)} onPaper={() => setModal({ kind: 'paper' })} /> : null}
+      {modal?.kind === 'paper' ? <PaperSheet onClose={() => setModal(null)} /> : null}
       {modal?.kind === 'unprinted' ? <Unprinted onClose={() => { setModal(null); refresh(); }} /> : null}
       {modal?.kind === 'find' ? <Find key={modal.invoiceNo ?? 'typed'} first={modal.invoiceNo} onCancel={() => setModal(null)} onFound={(sale) => setModal({ kind: 'return', sale, approvedBy: modal.approvedBy })} /> : null}
       {modal?.kind === 'return' ? <Return sale={modal.sale} hasBasket={b.lines.length > 0} onCancel={() => setModal(null)}
@@ -240,7 +243,7 @@ export function Till({ onDev, dev, synced, onStale }: { onDev: () => void; dev: 
             onDone={(manager) => { basket.allow(modal.permission, manager.id); changed(modal.undo); }} />
         </View>
       ) : null}
-      {modal?.kind === 'paid' ? <PaidView paid={modal.paid} onAgain={() => guard(async () => { const r = await printSale(modal.paid.id); setModal({ kind: 'paid', paid: { ...modal.paid, printed: r.ok, why: r.why } }); })} onDone={() => { setModal(null); mirror().catch(() => {}); }} /> : null}
+      {modal?.kind === 'paid' ? <PaidView paid={modal.paid} onAgain={() => guard(async () => { const r = await printSale(modal.paid.id); setModal({ kind: 'paid', paid: { ...modal.paid, printed: r.ok, onRequest: false, why: r.why } }); })} onDone={() => { setModal(null); mirror().catch(() => {}); }} /> : null}
       {modal?.kind === 'approve' ? (
         <View style={s.veil}>
           <PinEntry id="approve" title={t(modal.permission === 'OPEN_DRAWER' ? 'managerDrawer' : modal.permission === 'REFUND' ? 'managerRefund' : modal.permission === 'VOID' ? 'managerVoid' : 'managerClose')} people={staff.whoHolds(modal.permission)}
@@ -415,9 +418,10 @@ function PaidView({ paid, onAgain, onDone }: { paid: Paid; onAgain: () => void; 
       <Text style={s.label}>{t(paid.cash ? 'change' : 'total')}</Text>
       <Text style={s.giant} testID="paid-change">৳ {money(paid.cash ? paid.change : paid.total)}</Text>
       {paid.credit ? <Text style={[s.notice, paid.credit.balanceAfter === null ? s.bad : s.good]} testID="paid-credit">{paid.credit.balanceAfter === null ? t('kCreditLater') : `${t('kCreditLeft')}: ৳ ${money(paid.credit.balanceAfter)}`}</Text> : null}
-      <Text style={[s.notice, paid.printed ? s.good : s.bad]} testID="paid-print">{paid.printed ? t('receiptPrinted') : `${t('receiptFailed')}${paid.why ? `: ${paid.why}` : ''}`}</Text>
+      {/* By the station's rule the receipt waits to be asked for: that is not a failure, and is not shown as one. */}
+      <Text style={[s.notice, paid.printed ? s.good : paid.onRequest ? null : s.bad]} testID="paid-print">{paid.printed ? t('receiptPrinted') : paid.onRequest ? t('receiptOnRequest') : `${t('receiptFailed')}${paid.why ? `: ${paid.why}` : ''}`}</Text>
       <View style={s.rowButtons}>
-        <Button id="paid-again" quiet label={t('printAgain')} onPress={onAgain} />
+        <Button id="paid-again" quiet label={t(paid.onRequest && !paid.printed ? 'printReceipt' : 'printAgain')} onPress={onAgain} />
         <Button id="paid-done" big grow label={t('newSale')} onPress={onDone} />
       </View>
     </Sheet>
@@ -503,7 +507,7 @@ function ClosedView({ closed, onDone }: { closed: Closed; onDone: () => void }) 
       <Row label={t('counted')} value={money(closed.counted)} />
       {closed.expected !== null ? <Row label={t('expected')} value={money(closed.expected)} /> : null}
       {d !== null ? <Text testID="closed-difference" style={[s.huge, d === 0 ? s.goodText : s.badText]}>{d === 0 ? t('noDifference') : `${t(d > 0 ? 'over' : 'short')} ৳ ${money(Math.abs(d))}`}</Text> : null}
-      {!closed.printed ? <Text style={[s.notice, s.bad]}>{t('receiptFailed')}{closed.why ? `: ${closed.why}` : ''}</Text> : null}
+      {closed.noPaper ? <Text style={s.notice} testID="closed-no-paper">{t('shiftNoPaper')}</Text> : !closed.printed ? <Text style={[s.notice, s.bad]}>{t('receiptFailed')}{closed.why ? `: ${closed.why}` : ''}</Text> : null}
       <Button id="closed-done" big label={t('ok')} onPress={onDone} />
     </Sheet>
   );
@@ -740,7 +744,7 @@ const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - ne
 const clock = (iso: string) => { const d = new Date(new Date(iso).getTime() + 6 * 3600000); const two = (n: number) => String(n).padStart(2, '0'); return `${two(d.getUTCDate())}-${two(d.getUTCMonth() + 1)} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
 
 // What is waiting, what was not accepted, how old the prices are (OFF-09, OFF-15).
-function StatusSheet({ link, onClose }: { link: sender.Status; onClose: () => void }) {
+function StatusSheet({ link, onClose, onPaper }: { link: sender.Status; onClose: () => void; onPaper: () => void }) {
   const { t } = useWords();
   return (
     <Sheet>
@@ -753,8 +757,74 @@ function StatusSheet({ link, onClose }: { link: sender.Status; onClose: () => vo
       {link.refused.slice(0, 6).map((r, i) => <Text key={i} style={s.lineSub} testID={`status-refused-${i}`}>{r.number ?? r.kind} · {r.why}</Text>)}
       <View style={s.rowButtons}>
         <Button id="status-send" quiet label={t('sendNow')} disabled={link.busy} onPress={() => { sender.round(true, true).catch(() => {}); }} />
+        <Button id="status-paper" quiet label={t('paperTitle')} onPress={onPaper} />
         <Button id="status-close" big grow label={t('close')} onPress={onClose} />
       </View>
+    </Sheet>
+  );
+}
+
+// The receipt template on the terminal (POS-205): each of the three papers as it will come out
+// of THIS device's printer, its optional lines and the logo switched by someone who may, and a
+// test print. It decides nothing: template.ts draws, saves and prints.
+const PAPER_FIELDS: Record<string, Word> = { phone: 'paperPhone', cashier: 'paperCashier', customer: 'paperCustomer', code: 'paperCode', thanks: 'paperThanks', signature: 'paperSignature', others: 'paperOthers' };
+const PAPER_NAMES: Record<TemplateDocument, Word> = { sale: 'paperSale', credit_note: 'paperCredit', shift: 'paperShift' };
+function PaperSheet({ onClose }: { onClose: () => void }) {
+  const { t, lang } = useWords();
+  const { width } = useWindowDimensions();
+  const [document, setDocument] = useState<TemplateDocument>('sale');
+  const [on, setOn] = useState<58 | 80 | null>(null); // this device's paper, once the printer said
+  const [edit, setEdit] = useState<templates.Saved | null>(null); // the template as it is being changed
+  const [drawn, setDrawn] = useState<{ uri: string; width: number; height: number } | null>(null);
+  const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const stored = on ? paper.template(document, on) : null;
+  const may = templates.mayEdit();
+  useEffect(() => { templates.paper().then(setOn).catch(() => setOn(80)); }, []);
+  // Another document, or the terminal fetched a newer template: start from what is held.
+  useEffect(() => { if (stored) setEdit({ ...stored }); }, [document, on, stored?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Drawn again at every change, from the template as it stands on the screen.
+  useEffect(() => {
+    if (!edit || edit.document !== document) return;
+    let live = true;
+    templates.draw(document, edit).then((p) => { if (live) setDrawn({ uri: `file://${p.path}?v=${Date.now()}`, width: p.width, height: p.height }); }).catch(() => {});
+    return () => { live = false; };
+  }, [edit, document]);
+  const changed = Boolean(edit && stored && (edit.logo !== stored.logo || [...edit.hidden].sort().join() !== [...stored.hidden].sort().join()));
+  const flip = (field: string) => setEdit((e) => (e ? { ...e, hidden: e.hidden.includes(field) ? e.hidden.filter((f) => f !== field) : [...e.hidden, field] } : e));
+  const said = (e: unknown) => (e instanceof ApiError ? (e.error in ERRORS ? errorMessage(e.error as ErrorKey, lang) : e.message) : t('paperNotSaved'));
+  const save = () => {
+    if (!edit || !on) return;
+    setBusy(true); setMessage(null);
+    templates.save(document, on, edit, edit.version)
+      .then((after) => { setEdit(after); setMessage({ text: t('paperSaved'), bad: false }); })
+      .catch((e) => setMessage({ text: said(e), bad: true }))
+      .finally(() => setBusy(false));
+  };
+  const test = () => { setBusy(true); setMessage(null); templates.testPrint(document).then((r) => setMessage(r.ok ? { text: t('receiptPrinted'), bad: false } : { text: `${t('receiptFailed')}${r.why ? `: ${r.why}` : ''}`, bad: true })).finally(() => setBusy(false)); };
+  const station = paper.station();
+  const shownWidth = Math.min(width - 64, 420);
+  return (
+    <Sheet footer={(
+      <View style={s.rowButtons}>
+        <Button id="paper-close" quiet label={t('close')} onPress={onClose} />
+        <Button id="paper-test" quiet label={t('paperTest')} disabled={busy || changed} onPress={test} />
+        {may ? <Button id="paper-save" big grow label={t('save')} disabled={busy || !changed} onPress={save} /> : null}
+      </View>
+    )}>
+      <Text style={s.barTitle} testID="paper-title">{t('paperTitle')}{on ? ` · ${on} mm` : ''}</Text>
+      <Text style={s.label} testID="paper-station">{t('paperStation')}: {station.name ?? t('paperNoStation')} · {t(edit?.own ? 'paperOwn' : 'paperSystem')}</Text>
+      <View style={s.rowButtons}>
+        {(['sale', 'credit_note', 'shift'] as const).map((d) => <Button key={d} id={`paper-doc-${d}`} small quiet={document !== d} label={t(PAPER_NAMES[d])} onPress={() => { setDocument(d); setMessage(null); }} />)}
+      </View>
+      {message ? <Text style={[s.notice, message.bad ? s.bad : s.good]} testID="paper-message">{message.text}</Text> : null}
+      {may && edit ? (
+        <View style={s.rowButtons}>
+          <Button id="paper-logo" small quiet={!edit.logo} label={`${t('paperLogo')}: ${t(edit.logo ? 'paperOn' : 'paperOff')}`} onPress={() => setEdit({ ...edit, logo: !edit.logo })} />
+          {TEMPLATE_FIELDS[document].map((f) => <Button key={f} id={`paper-field-${f}`} small quiet={edit.hidden.includes(f)} label={`${t(PAPER_FIELDS[f]!)}: ${t(edit.hidden.includes(f) ? 'paperOff' : 'paperOn')}`} onPress={() => flip(f)} />)}
+        </View>
+      ) : <Text style={s.lineSub} testID="paper-read-only">{t('paperReadOnly')}</Text>}
+      {drawn ? <Image testID="paper-drawn" source={{ uri: drawn.uri }} resizeMode="contain" style={{ width: shownWidth, height: (shownWidth * drawn.height) / drawn.width, alignSelf: 'center', marginTop: 8, borderWidth: 1, borderColor: '#ccc' }} /> : null}
     </Sheet>
   );
 }

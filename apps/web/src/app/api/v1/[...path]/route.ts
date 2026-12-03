@@ -24,7 +24,11 @@ async function pass(req: NextRequest, ctx: { params: Promise<{ path: string[] }>
   const url = `${BACKEND}/v1/${path.map(encodeURIComponent).join('/')}${req.nextUrl.search}`;
   try {
     const res = await fetch(url, { method: req.method, headers, body: req.method === 'GET' ? undefined : await req.arrayBuffer(), cache: 'no-store' });
-    return new NextResponse(res.body, { status: res.status, headers: { 'content-type': res.headers.get('content-type') ?? 'application/json' } });
+    const answer = new Headers({ 'content-type': res.headers.get('content-type') ?? 'application/json' });
+    // A picture says how long the person's own browser may keep it (chapter 29); nothing else says anything.
+    const keep = res.headers.get('cache-control');
+    if (keep && path[0] === 'pictures') answer.set('cache-control', keep);
+    return new NextResponse(res.body, { status: res.status, headers: answer });
   } catch {
     return NextResponse.json({ ok: false, error: 'UNREACHABLE', message: 'The backend did not answer.' }, { status: 503 });
   }

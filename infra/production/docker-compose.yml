@@ -63,6 +63,14 @@ services:
       MQTT_DEVICE_URL: ${DEVICE_BROKER_URL:?set DEVICE_BROKER_URL in .env}
       MIN_APP_VERSION: ${MIN_APP_VERSION:-0.0.0}
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-none}
+      # The shops' pictures (chapter 29): in the bucket when one is named, under positive/<shop code>/;
+      # otherwise in the volume below, which a new version of the backend does not take away.
+      PICTURE_DIR: /pictures
+      S3_BUCKET: ${S3_BUCKET:-}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    volumes: ["pictures:/pictures"]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
@@ -112,3 +120,4 @@ volumes:
   mqttdata:
   caddydata:
   backups:
+  pictures:

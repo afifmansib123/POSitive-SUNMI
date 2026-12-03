@@ -1,5 +1,5 @@
 import { load } from '@/lib/backend';
-import type { DevicesHealth } from '@/lib/types';
+import type { DevicesHealth, Station } from '@/lib/types';
 import { WEB_VERSION } from '@/lib/version';
 import { Devices } from './Devices';
 
@@ -8,5 +8,6 @@ import { Devices } from './Devices';
 export default async function DevicesPage() {
   const health = await load<DevicesHealth>('/terminals/health');
   const backend = await load<{ version: string }>('/health');
-  return <Devices health={health} web={WEB_VERSION} backend={backend.version} />;
+  const stations = await load<Station[]>('/receipt-stations');
+  return <Devices health={health} stations={stations} web={WEB_VERSION} backend={backend.version} />;
 }

@@ -11,7 +11,8 @@ const bindDto = z.object({
   name: z.string().trim().min(1).max(60),
   deviceType: z.enum(['counter', 'handheld']),
 });
-const renameDto = z.object({ name: z.string().trim().min(1).max(60), version: z.number().int().min(1) });
+// An edit: what is not sent stays. `stationId` null: back to no station (chapter 29).
+const editDto = z.object({ name: z.string().trim().min(1).max(60).optional(), stationId: z.uuid().nullable().optional(), version: z.number().int().min(1) });
 // What a terminal says about itself. At most five errors a hello: a terminal in a loop of
 // errors must not fill the table.
 const helloDto = z.object({
@@ -60,8 +61,8 @@ export class TerminalController {
 
   @Patch(':id')
   @RequirePermission('DEVICES_EDIT')
-  rename(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(renameDto)) dto: z.infer<typeof renameDto>) {
-    return this.terminals.rename(ctx, id, dto.name, dto.version);
+  edit(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(editDto)) dto: z.infer<typeof editDto>) {
+    return this.terminals.edit(ctx, id, dto);
   }
 
   // PUT, not POST: said twice, the second sign-in simply replaces the first. No idempotency

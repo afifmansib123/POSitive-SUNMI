@@ -40,10 +40,18 @@ export const preview = async (receipt: Receipt): Promise<{ path: string; width: 
   JSON.parse(await Native.renderReceipt(JSON.stringify(receipt), PAPER_DOTS[receipt.paper]));
 
 // The screen that faces the customer (POS-063, CF-001). On a device without one, showing does nothing.
-export interface CustomerContent { title: string; rows: { left: string; right: string }[]; totalLabel: string; total: string }
+// `payment`: the sale is being paid or was just paid: the shop's payment background shows behind it (WS-104).
+export interface CustomerContent { title: string; rows: { left: string; right: string }[]; totalLabel: string; total: string; payment?: boolean }
 export const customerDisplay = async (): Promise<{ present: boolean; width?: number; height?: number; name?: string }> => JSON.parse(await Native.customerDisplay());
 export const showCustomer = (content: CustomerContent) => Native.showCustomer(JSON.stringify(content));
 export const clearCustomer = () => Native.clearCustomer();
+
+// The shop's pictures on this device (chapter 29): kept as files, under a name. A picture is
+// handed over as the text the backend sent; what comes back is where it now is.
+export const savePicture = async (name: string, base64: string): Promise<{ path: string; bytes: number }> => JSON.parse(await Native.savePicture(name, base64));
+export const keepPictures = (names: string[]) => Native.keepPictures(JSON.stringify(names));
+// What the customer's screen shows by itself when no sale is on it, and behind a payment.
+export const customerPictures = (p: { idle: string[]; payment: string | null; seconds: number }) => Native.customerPictures(JSON.stringify(p)).catch(() => false);
 
 // The device's own serial number, as its maker wrote it (on a Sunmi it is also on the label
 // under the device, and it is what the partner portal knows the device by). A device that

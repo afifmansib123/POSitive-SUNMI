@@ -51,6 +51,7 @@ export const SETTING_FORMS: Record<string, SettingForm> = {
   'format.numerals': { kind: 'pick', options: ['western', 'bangla'] },
   'format.grouping': { kind: 'pick', options: ['lakh', 'thousands'] },
   'receipt.language': { kind: 'pick', options: ['bn', 'en', 'both'] },
+  'display.idle_seconds': { kind: 'whole', min: 3, max: 60 },
 };
 
 // A stored value as the text a control holds...

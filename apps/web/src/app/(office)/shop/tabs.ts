@@ -5,4 +5,6 @@ export const SHOP_TABS = [
   { id: 'vat', href: '/shop/vat', word: 'tabVat' as const },
   { id: 'payments', href: '/shop/payments', word: 'tabPayments' as const },
   { id: 'devices', href: '/shop/devices', word: 'tabDevices' as const },
+  { id: 'paper', href: '/shop/paper', word: 'tabPaper' as const },
+  { id: 'pictures', href: '/shop/pictures', word: 'tabPictures' as const },
 ];

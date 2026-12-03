@@ -127,6 +127,13 @@
       "when": 1796306309941,
       "tag": "0017_release",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796318814230,
+      "tag": "0018_paper",
+      "breakpoints": true
     }
   ]
 }

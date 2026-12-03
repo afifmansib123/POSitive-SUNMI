@@ -27,6 +27,14 @@ export const ERRORS = {
   TERMINAL_NOT_BOUND: { code: '120002', http: 404, en: 'This device is not bound to a shop.', bn: 'এই ডিভাইসটি কোনো দোকানের সাথে যুক্ত নয়।' },
   SERIAL_TAKEN: { code: '120003', http: 409, en: 'This device is already bound to a shop.', bn: 'এই ডিভাইসটি ইতিমধ্যে একটি দোকানের সাথে যুক্ত।' },
   TERMINAL_SIGNED_OUT: { code: '120004', http: 401, en: 'This terminal was signed out in the back office. A manager must set it up again.', bn: 'ব্যাক অফিস থেকে এই টার্মিনালটি সাইন আউট করা হয়েছে। একজন ম্যানেজারকে এটি আবার সেট আপ করতে হবে।' },
+  // chapter 29: the shop's pictures and where its paper prints
+  PICTURE_NOT_A_PICTURE: { code: '120005', http: 422, en: 'This file is not a PNG or a JPEG picture.', bn: 'এই ফাইলটি PNG বা JPEG ছবি নয়।' },
+  PICTURE_TOO_LARGE: { code: '120006', http: 422, en: 'This picture is too large for what it is for.', bn: 'যে কাজের জন্য ছবিটি, তার তুলনায় এটি অনেক বড়।' },
+  PICTURE_LIMIT: { code: '120007', http: 409, en: 'There are already as many pictures of this kind as can be kept. Remove one first.', bn: 'এই ধরনের যতগুলো ছবি রাখা যায়, ততগুলো ইতিমধ্যে আছে। আগে একটি সরান।' },
+  PICTURE_IN_USE: { code: '120008', http: 409, en: 'A receipt template prints this picture. Take it off the template first.', bn: 'একটি রসিদ টেমপ্লেট এই ছবিটি ছাপে। আগে টেমপ্লেট থেকে এটি সরান।' },
+  PICTURES_UNAVAILABLE: { code: '120009', http: 503, en: 'The pictures cannot be reached right now. Try again.', bn: 'ছবিগুলো এখন পাওয়া যাচ্ছে না। আবার চেষ্টা করুন।' },
+  STATION_NAME_TAKEN: { code: '120010', http: 409, en: 'The shop already has a station with this name.', bn: 'এই নামে দোকানে একটি স্টেশন ইতিমধ্যে আছে।' },
+  STATION_IN_USE: { code: '120011', http: 409, en: 'A terminal belongs to this station. Give the terminal another station first.', bn: 'একটি টার্মিনাল এই স্টেশনের অধীনে আছে। আগে টার্মিনালটিকে অন্য স্টেশন দিন।' },
   // 13xxxx staff, roles, PIN
   PIN_WRONG: { code: '130001', http: 401, en: 'Wrong PIN.', bn: 'পিন ভুল।' },
   PIN_LOCKED: { code: '130002', http: 429, en: 'Too many wrong PINs. Wait a minute.', bn: 'অনেকবার ভুল পিন। এক মিনিট অপেক্ষা করুন।' },

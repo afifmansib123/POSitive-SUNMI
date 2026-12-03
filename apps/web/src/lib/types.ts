@@ -58,7 +58,18 @@ export interface Terminal { id: string; version: number; code: string; name: str
 // A terminal with what it last said about itself and what needs a look (chapter 41).
 export type TerminalAlert = 'old' | 'unsent' | 'silent' | 'gap';
 export interface TerminalError { id: string; at: string; appVersion: string | null; fatal: boolean; message: string; stack: string | null }
-export interface TerminalHealth extends Terminal { lastSeenAt: string | null; waiting: number; waitingSince: string | null; activated: boolean; shiftOpen: boolean; alerts: TerminalAlert[]; errors: TerminalError[] }
+export interface TerminalHealth extends Terminal, TerminalWithStation { lastSeenAt: string | null; waiting: number; waitingSince: string | null; activated: boolean; shiftOpen: boolean; alerts: TerminalAlert[]; errors: TerminalError[] }
+export interface TerminalWithStation { stationId: string | null }
+// Paper and pictures (chapter 29).
+export type PictureUse = 'logo' | 'receipt' | 'display_idle' | 'display_payment';
+export interface Picture { id: string; version: number; use: PictureUse; name: string; contentType: string; bytes: number; width: number; height: number; sortOrder: number }
+export type TemplateDocument = 'sale' | 'credit_note' | 'shift';
+export interface ReceiptTemplate {
+  document: TemplateDocument; paper: 58 | 80; own: boolean; version: number; fields: string[];
+  logo: boolean; header: string | null; footer: string | null; hidden: string[]; footPictureId: string | null; footQr: string | null;
+}
+export interface StationRules { sale: { auto: boolean; copies: number }; credit_note: { copies: number }; shift: { copies: number } }
+export interface Station { id: string; version: number; name: string; rules: StationRules; terminals: string[] }
 export interface DevicesHealth { minAppVersion: string; terminals: TerminalHealth[] }
 
 // Promotions (chapters 4 and 26).

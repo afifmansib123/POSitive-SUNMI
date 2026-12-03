@@ -8,7 +8,10 @@ import { db, meta, one } from '../db';
 import { customerClear, customerTest, drawTest, hardware, printLastSale, printTest } from '../g2';
 import { endShift, moveCash, startShift } from '../drawer';
 import { cashDue, payCash } from '../till';
-import { deviceInfo, devFailPrints, drawerInfo, preview, type Scan } from '../hardware';
+import { clearCustomer, customerDisplay, deviceInfo, devFailPrints, drawerInfo, preview, type Scan } from '../hardware';
+import * as paper from '../paper';
+import { showPictures } from '../sync';
+import * as templates from '../template';
 import * as basket from '../basket';
 import * as boot from '../boot';
 import * as errors from '../errors';
@@ -78,6 +81,13 @@ export function Dev({ onTill, onSetup, onSynced, resync }: { onTill: () => void;
     'print-one': () => step(() => printTest(say, 1)),
     'print-sale': () => step(() => printLastSale(say)),
     'draw-sale': () => step(async () => { const doc = one<{ id: string }>("select id from documents where kind = 'sale' order by seq desc limit 1"); if (doc) say('RECEIPT_DRAWN', await preview(await receiptOf(doc.id))); }),
+    // Chapter 29. What this terminal holds about paper; a sample of a document drawn by its
+    // template (looked at, never printed); the customer's screen told to show its pictures.
+    paper: () => step(async () => say('PAPER', { station: paper.station(), own: (['sale', 'credit_note', 'shift'] as const).flatMap((d) => ([58, 80] as const).filter((w) => paper.template(d, w).own).map((w) => `${d} ${w}`)), pictures: paper.pictures().map((p) => ({ use: p.use, file: p.path.split('/').pop() })) })),
+    'draw-sample-sale': () => step(async () => say('SAMPLE_DRAWN', { document: 'sale', ...(await templates.draw('sale')) })),
+    'draw-sample-credit': () => step(async () => say('SAMPLE_DRAWN', { document: 'credit_note', ...(await templates.draw('credit_note')) })),
+    'draw-sample-shift': () => step(async () => say('SAMPLE_DRAWN', { document: 'shift', ...(await templates.draw('shift')) })),
+    'customer-idle': () => step(async () => say('CUSTOMER_IDLE', { screen: await showPictures(), display: await customerDisplay(), cleared: await clearCustomer() })),
     'one-sale': () => step(async () => { if (!meta('shiftId')) await openShift(50000); const hit = one<{ variantId: string }>("select v.id as variantId from variants v join products p on p.id = v.product_id where v.status = 'on_sale' and p.status = 'on_sale' order by random() limit 1"); say('SALE', await makeCashSale([{ variantId: hit!.variantId, quantity: 2000 }])); }),
     'customer-show': () => step(() => customerTest(say)),
     'customer-clear': () => step(() => customerClear(say)),

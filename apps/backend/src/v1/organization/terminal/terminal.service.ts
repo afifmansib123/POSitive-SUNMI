@@ -11,6 +11,7 @@ import { sequenceReport } from '../../sales/sequence.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
 import { PushService } from '../../platform/push/push.service.js';
 import { shops } from '../shop/schemas/shop.schema.js';
+import { receiptStations } from '../paper/schemas/paper.schema.js';
 import { terminalErrors, terminals } from './schemas/terminal.schema.js';
 
 export interface Hello { appVersion: string; waiting: number; waitingSince?: string | null; errors: { id: string; at: string; fatal: boolean; message: string; stack?: string }[] }
@@ -65,18 +66,30 @@ export class TerminalService {
     return row;
   }
 
-  async rename(ctx: RequestContext, id: string, name: string, version: number) {
+  // What a person may change about a terminal: what it is called, and the receipt station it
+  // prints by (chapter 29; null: none). What is not sent stays as it is.
+  async edit(ctx: RequestContext, id: string, dto: { name?: string; stationId?: string | null; version: number }) {
+    const shopId = ctx.shopId!;
+    const { version, ...patch } = dto;
+    if (patch.stationId) {
+      // A station of this shop. Another shop's and one that does not exist: the same answer.
+      const [station] = await this.db.select({ id: receiptStations.id }).from(receiptStations).where(and(eq(receiptStations.id, patch.stationId), eq(receiptStations.shopId, shopId)));
+      if (!station) throw new AppError('VALIDATION', [{ path: 'stationId', message: 'not a station of this shop' }]);
+    }
     const [after] = await this.db
       .update(terminals)
-      .set({ name, version: sql`${terminals.version} + 1`, updatedAt: new Date() })
-      .where(and(eq(terminals.id, id), eq(terminals.shopId, ctx.shopId!), eq(terminals.version, version)))
+      .set({ ...patch, version: sql`${terminals.version} + 1`, updatedAt: new Date() })
+      .where(and(eq(terminals.id, id), eq(terminals.shopId, shopId), eq(terminals.version, version)))
       .returning();
     if (!after) {
-      const [exists] = await this.db.select({ id: terminals.id }).from(terminals).where(and(eq(terminals.id, id), eq(terminals.shopId, ctx.shopId!)));
+      const [exists] = await this.db.select({ id: terminals.id }).from(terminals).where(and(eq(terminals.id, id), eq(terminals.shopId, shopId)));
       throw new AppError(exists ? 'VERSION_CONFLICT' : 'NOT_FOUND');
     }
-    await this.audit.record(ctx, { action: 'terminal.rename', entity: 'terminal', entityId: id, after: { name } });
-    this.push.publish(ctx.shopId!, 'terminals.changed', { terminalId: id });
+    if (patch.name !== undefined) await this.audit.record(ctx, { action: 'terminal.rename', entity: 'terminal', entityId: id, after: { name: patch.name } });
+    if (patch.stationId !== undefined) await this.audit.record(ctx, { action: 'terminal.station', entity: 'terminal', entityId: id, after: { stationId: patch.stationId } });
+    this.push.publish(shopId, 'terminals.changed', { terminalId: id });
+    // Which station a terminal has is part of what it fetches about paper.
+    if (patch.stationId !== undefined) this.push.publish(shopId, 'paper.changed', { terminalId: id });
     return after;
   }
 
@@ -170,7 +183,7 @@ export class TerminalService {
         if (open.has(t.id) && (!t.lastSeenAt || now - t.lastSeenAt.getTime() > DAY_MS)) alerts.push('silent');
         if (broken.has(t.id)) alerts.push('gap');
         return {
-          id: t.id, version: t.version, code: t.code, name: t.name, serial: t.serial, deviceType: t.deviceType,
+          id: t.id, version: t.version, code: t.code, name: t.name, serial: t.serial, deviceType: t.deviceType, stationId: t.stationId,
           appVersion: t.appVersion, lastSeenAt: t.lastSeenAt, waiting: t.waiting, waitingSince: t.waitingSince,
           activated: t.activatedAt !== null, shiftOpen: open.has(t.id), alerts,
           errors: errors.filter((e) => e.terminalId === t.id).slice(0, 5).map((e) => ({ id: e.id, at: e.at, appVersion: e.appVersion, fatal: e.fatal, message: e.message, stack: e.stack })),

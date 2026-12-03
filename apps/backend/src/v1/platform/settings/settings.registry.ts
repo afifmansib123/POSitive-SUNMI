@@ -24,6 +24,8 @@ export const SETTINGS = {
   'format.numerals': { schema: z.enum(['western', 'bangla']), default: 'western' },
   'format.grouping': { schema: z.enum(['lakh', 'thousands']), default: 'lakh' },
   'receipt.language': { schema: z.enum(['bn', 'en', 'both']), default: 'both' },
+  // How long the customer's display shows each of the shop's pictures while no sale is on it (CF-005).
+  'display.idle_seconds': { schema: z.number().int().min(3).max(60), default: 8 },
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

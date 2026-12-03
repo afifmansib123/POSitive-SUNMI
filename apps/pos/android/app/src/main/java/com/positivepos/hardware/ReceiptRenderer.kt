@@ -1,6 +1,7 @@
 package com.positivepos.hardware
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -43,6 +44,43 @@ object ReceiptRenderer {
     if (Build.VERSION.SDK_INT >= 28) b.setUseLineSpacingFromFallbacks(true)
     return b.build()
   }
+
+  // A picture file as black dots on white, at most `maxWidth` wide and never enlarged.
+  // Each dot becomes black or white, and what was lost by that choice is passed on to the
+  // dots not yet decided (Floyd and Steinberg's way): a grey area comes out as a pattern of
+  // dots that looks grey from arm's length, where a plain threshold would make it a black or
+  // a white patch. Transparent counts as paper.
+  fun picture(src: String, maxWidth: Int): Bitmap? = try {
+    val path = src.removePrefix("file://")
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
+    val full = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })!!
+    val w = minOf(maxWidth, full.width)
+    val h = maxOf(1, full.height * w / full.width)
+    val scaled = if (w == full.width) full else Bitmap.createScaledBitmap(full, w, h, true)
+    val px = IntArray(w * h)
+    scaled.getPixels(px, 0, w, 0, 0, w, h)
+    val grey = FloatArray(w * h) { i ->
+      val p = px[i]
+      val a = Color.alpha(p) / 255f
+      (0.299f * Color.red(p) + 0.587f * Color.green(p) + 0.114f * Color.blue(p)) * a + 255f * (1 - a)
+    }
+    for (y in 0 until h) for (x in 0 until w) {
+      val i = y * w + x
+      val black = grey[i] < 128f
+      val error = grey[i] - if (black) 0f else 255f
+      px[i] = if (black) Color.BLACK else Color.WHITE
+      if (x + 1 < w) grey[i + 1] += error * 7 / 16
+      if (y + 1 < h) {
+        if (x > 0) grey[i + w - 1] += error * 3 / 16
+        grey[i + w] += error * 5 / 16
+        if (x + 1 < w) grey[i + w + 1] += error * 1 / 16
+      }
+    }
+    Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+  } catch (_: Throwable) { null }
 
   fun render(receipt: JSONObject, width: Int): Bitmap {
     val blocks = receipt.getJSONArray("blocks")
@@ -103,6 +141,16 @@ object ReceiptRenderer {
               val left = (width - m.width * dot) / 2f
               for (x in 0 until m.width) if (m.get(x, 0)) c.drawRect(left + x * dot, top + 6, left + (x + 1) * dot, top + 6 + h, p)
             }
+          }
+        }
+        "picture" -> {
+          // The shop's logo, or a picture at the foot (chapter 29). A printer has black and
+          // nothing: the picture is made into dots here, so that what is drawn is what prints.
+          // A picture that is not on the device (not fetched yet, removed) is left out.
+          val dots = picture(b.optString("src"), width * b.optInt("width", 100).coerceIn(10, 100) / 100)
+          if (dots != null) pieces += object : Piece {
+            override val height = dots.height + 12
+            override fun draw(c: Canvas, top: Float) { c.drawBitmap(dots, (width - dots.width) / 2f, top + 6, null) }
           }
         }
         "feed" -> { val h = b.optInt("lines", 1) * 24; pieces += object : Piece { override val height = h; override fun draw(c: Canvas, top: Float) {} } }

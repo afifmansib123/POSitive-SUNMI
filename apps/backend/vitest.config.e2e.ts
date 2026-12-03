@@ -17,6 +17,9 @@ export default defineConfig({
       PAYMENT_PROVIDER: 'test',
       // the oldest app that may sell, for the tests of chapter 41
       MIN_APP_VERSION: '0.1.0',
+      // pictures on this machine, never in a bucket, whatever the developer's .env names (chapter 29)
+      PICTURE_STORE: 'disk',
+      PICTURE_DIR: '.pictures-test',
     },
   },
 });

@@ -1,6 +1,7 @@
 import { boolean, index, integer, pgTable, text, timestamp, unique, uuid, varchar } from 'drizzle-orm/pg-core';
 import { baseColumns } from '../../../../db/columns.js';
 import { accounts } from '../../../identity/auth/schemas/account.schema.js';
+import { receiptStations } from '../../paper/schemas/paper.schema.js';
 import { shops } from '../../shop/schemas/shop.schema.js';
 
 export const terminals = pgTable(
@@ -14,6 +15,8 @@ export const terminals = pgTable(
     code: varchar({ length: 4 }).notNull(),
     name: varchar({ length: 60 }).notNull(),
     deviceType: varchar({ length: 12 }).notNull(), // counter | handheld
+    // The receipt station this terminal prints by (chapter 29). None: the system's rules.
+    stationId: uuid().references(() => receiptStations.id),
     // What the terminal last said about itself (chapter 41, REL-03 and REL-09): the app it
     // runs, when it was last heard, how many documents it still holds and since when. Written
     // by the terminal's own hello, which does not raise `version`: nobody edited anything.

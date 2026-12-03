@@ -108,21 +108,84 @@ class HardwareModule(private val context: ReactApplicationContext) : NativeHardw
     promise.resolve(o.toString())
   }
 
+  // The window on the customer's screen: the one that is up, or a new one. null: this device
+  // has no such screen (or the app has no window yet to hang it on). Main thread only.
+  private fun screen(): CustomerScreen? {
+    val display = CustomerScreen.find(context) ?: return null
+    val activity = context.currentActivity ?: return null
+    return customer?.takeIf { it.isShowing && it.display.displayId == display.displayId }
+      ?: CustomerScreen(activity, display).also { it.pictures(pictures); it.show(); customer = it }
+  }
+
   override fun showCustomer(content: String, promise: Promise) {
     main.post {
       try {
-        val display = CustomerScreen.find(context)
-        val activity = context.currentActivity
-        if (display == null || activity == null) { promise.resolve(false); return@post }
-        val screen = customer?.takeIf { it.isShowing && it.display.displayId == display.displayId } ?: CustomerScreen(activity, display).also { it.show(); customer = it }
+        val screen = screen()
+        if (screen == null) { promise.resolve(false); return@post }
         screen.show(JSONObject(content))
         promise.resolve(true)
       } catch (e: Exception) { promise.reject("CUSTOMER_DISPLAY", e.message, e) }
     }
   }
 
+  // Nothing to show of a sale. With pictures of the shop's to show (chapter 29) the screen
+  // stays and shows them, one after another; with none it is given back to the device.
   override fun clearCustomer(promise: Promise) {
-    main.post { runCatching { customer?.dismiss() }; customer = null; promise.resolve(true) }
+    main.post {
+      try {
+        if (pictures.optJSONArray("idle")?.length() ?: 0 > 0) screen()?.idle()
+        else { runCatching { customer?.dismiss() }; customer = null }
+        promise.resolve(true)
+      } catch (e: Exception) { promise.reject("CUSTOMER_DISPLAY", e.message, e) }
+    }
+  }
+
+  // ---------- the shop's pictures (chapter 29) ----------
+  // Kept in the app's own folder, where nothing else on the device reads them and where they
+  // survive a restart: a terminal with no connection still prints its logo.
+  private val pictureDir get() = File(context.filesDir, "pictures").apply { mkdirs() }
+  @Volatile private var pictures = JSONObject()
+  // A name is made by the app from an id and "png" or "jpg". Anything else is not a name.
+  private fun pictureFile(name: String) = if (Regex("^[A-Za-z0-9-]{1,64}\\.(png|jpg)$").matches(name)) File(pictureDir, name) else null
+
+  override fun savePicture(name: String, base64: String, promise: Promise) {
+    work.execute {
+      try {
+        val file = pictureFile(name) ?: throw IllegalArgumentException("not a picture's name: $name")
+        val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+        // Written beside its place and then moved there: a picture is whole or it is not there.
+        val part = File(pictureDir, "$name.part")
+        part.writeBytes(bytes)
+        if (!part.renameTo(file)) throw java.io.IOException("could not keep $name")
+        promise.resolve(JSONObject().put("path", file.absolutePath).put("bytes", bytes.size).toString())
+      } catch (e: Exception) { promise.reject("PICTURE", e.message, e) }
+    }
+  }
+
+  override fun keepPictures(names: String, promise: Promise) {
+    work.execute {
+      try {
+        val keep = org.json.JSONArray(names).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+        var removed = 0
+        for (f in pictureDir.listFiles().orEmpty()) if (f.name !in keep && f.delete()) removed++
+        promise.resolve(removed.toDouble())
+      } catch (e: Exception) { promise.reject("PICTURE", e.message, e) }
+    }
+  }
+
+  override fun customerPictures(pictures: String, promise: Promise) {
+    main.post {
+      try {
+        this.pictures = JSONObject(pictures)
+        val idle = this.pictures.optJSONArray("idle")?.length() ?: 0
+        // A screen that is up takes the new pictures at once. None up and something to show:
+        // one is put up, idle. Nothing to show and an idle screen up: it is given back.
+        val up = customer?.takeIf { it.isShowing }
+        if (up != null) { up.pictures(this.pictures); if (up.isIdle && idle == 0) { runCatching { up.dismiss() }; customer = null } }
+        else if (idle > 0) screen()?.idle()
+        promise.resolve(CustomerScreen.find(context) != null)
+      } catch (e: Exception) { promise.reject("CUSTOMER_DISPLAY", e.message, e) }
+    }
   }
 
   // ---------- the cash drawer ----------

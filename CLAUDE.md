@@ -658,6 +658,36 @@ after the code, from the code:
 - A full-screen form makes room for the keyboard itself (`Setup.tsx`): the window is not
   made smaller for it.
 
+### Paper and pictures (chapter 29)
+
+- A template is options to the receipt functions (`ReceiptOptions.layout`), never a second way
+  of making a paper. Something new a shop may change is a field of `Template` and a named place
+  in the function, with a test for the line appearing and for it not appearing.
+- A line a shop may switch off is in `TEMPLATE_FIELDS` (`packages/documents/src/template.ts`).
+  Never add one the law wants: the shop's name, address and BIN, the number, the date, the
+  lines, VAT, the totals.
+- No row in `receipt_templates` is the system's template. Never seed rows for it.
+- A picture's bytes are reached only through `PictureStore` (`put`, `get`, `remove`), under
+  `positive/<shop code>/<id>.<ext>`. The objects are private and read through the backend.
+  No call about the bucket itself and no listing. Tests use the folder (`PICTURE_STORE=disk`);
+  nothing a test does may reach the bucket.
+- What a file is, is read from its bytes (`pictureInfo`). A picture never changes under its
+  id: another picture is another id.
+- An upload is judged, then kept, then written down. An object is removed after its row.
+- On the terminal, paper is `src/paper.ts`, reading the copy `paper` that only `syncPaper`
+  writes. A picture is a file the native side keeps. Nothing at a print waits for the network,
+  and nothing about a picture may stop a receipt: one that cannot be opened is left out.
+- What prints by itself and in how many copies is `paper.rules()`. A sale's receipt goes
+  through `printSaleByRule`. "On request" is `printed = 2`, never listed as not printed.
+  Further copies follow only a first copy that came out.
+- `SETTINGS_EDIT` exists for a counter and the web. A handheld looks and does not change.
+- In a device check: Metro's forwarding stays when the backend's is removed; the simulated
+  second screen (`overlay_display_devices`) lies over the top of the till, so switch it off
+  before tapping there; do not close a terminal's shift from the computer while the device
+  is to go on selling.
+- Before writing a requirement's number into a comment or a document, find it in the
+  requirements.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

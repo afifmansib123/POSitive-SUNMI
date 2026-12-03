@@ -15,6 +15,10 @@ import { EmployeeService } from './organization/employee/employee.service.js';
 import { ShopController } from './organization/shop/shop.controller.js';
 import { ShopRepository } from './organization/shop/shop.repository.js';
 import { ShopService } from './organization/shop/shop.service.js';
+import { PaperController } from './organization/paper/paper.controller.js';
+import { PaperService } from './organization/paper/paper.service.js';
+import { PICTURE_STORE, pictureStore } from './organization/paper/picture-store.js';
+import { PictureService } from './organization/paper/picture.service.js';
 import { TerminalController } from './organization/terminal/terminal.controller.js';
 import { TerminalService } from './organization/terminal/terminal.service.js';
 import { AuditController } from './platform/audit/audit.controller.js';
@@ -73,11 +77,13 @@ import { ReportsController } from './reports/reports.controller.js';
 @Module({
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
-    HealthController, PushController, AuthController, ShopController, TerminalController,
+    HealthController, PushController, AuthController, ShopController, TerminalController, PaperController,
     RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController, StockController, PurchasingController, CustomersController, ReportsController, OwnerController,
   ],
   providers: [
-    AuthService, ShopRepository, ShopService, TerminalService, RoleService,
+    AuthService, ShopRepository, ShopService, TerminalService, RoleService, PaperService, PictureService,
+    // Where pictures are kept: the bucket, or a folder (development without one, and tests).
+    { provide: PICTURE_STORE, useFactory: pictureStore },
     EmployeeService, PinService, SettingsService, AuditService, PushService,
     CatalogueWriter, UnitService, CategoryService, ProductService, ImportService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,

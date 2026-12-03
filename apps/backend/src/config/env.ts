@@ -28,7 +28,20 @@ const schema = z
     //   test: a provider that lives inside the backend, for development and the test environment (PAY-09)
     //   none: no provider; those two method types cannot be used
     PAYMENT_PROVIDER: z.enum(['test', 'none']).default('none'),
+    // Chapter 29: where a shop's pictures are kept (its logo, what its receipts and the
+    // customer's display show).
+    //   s3    in the bucket S3_BUCKET, under positive/<shop code>/, with the key named below
+    //   disk  in the folder PICTURE_DIR on this machine: development without a bucket, and tests
+    // Not said: s3 when a bucket is named, disk when none is.
+    PICTURE_STORE: z.enum(['s3', 'disk']).optional(),
+    PICTURE_DIR: z.string().default('.pictures'),
+    S3_BUCKET: z.string().optional(),
+    AWS_REGION: z.string().optional(),
+    AWS_ACCESS_KEY_ID: z.string().optional(),
+    AWS_SECRET_ACCESS_KEY: z.string().optional(),
   })
+  .transform((e) => ({ ...e, PICTURE_STORE: e.PICTURE_STORE ?? (e.S3_BUCKET ? ('s3' as const) : ('disk' as const)) }))
+  .refine((e) => e.PICTURE_STORE === 'disk' || (e.S3_BUCKET && e.AWS_REGION && e.AWS_ACCESS_KEY_ID && e.AWS_SECRET_ACCESS_KEY), { message: 'PICTURE_STORE=s3 needs S3_BUCKET, AWS_REGION, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY', path: ['PICTURE_STORE'] })
   .refine((e) => e.MQTT_ACCOUNTS === 'open' || (e.MQTT_USERNAME && e.MQTT_PASSWORD && e.MQTT_DEVICE_SECRET), { message: 'MQTT_ACCOUNTS=dynsec needs MQTT_USERNAME, MQTT_PASSWORD and MQTT_DEVICE_SECRET', path: ['MQTT_ACCOUNTS'] });
 
 export type Env = z.infer<typeof schema>;
