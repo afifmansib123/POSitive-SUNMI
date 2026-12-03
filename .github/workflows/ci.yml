@@ -1,0 +1,67 @@
+# What `finish.sh` runs on the owner's Mac before a chapter is committed, run again for every
+# push and pull request (chapter 41, REL-01): type-check, lint, every test, the backend's e2e
+# suite three times, the back office in a real browser, and a debug build of the Android app.
+#
+# NOT YET RUN: this file was written on a machine with no GitHub Actions. The first push shows
+# whether every step is right; see docs/chapters/chapter-41-push-and-release.md, "What was not run".
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4          # the version is package.json's "packageManager"
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+
+      # Postgres and both brokers, exactly as on a developer's machine.
+      - run: docker compose up -d
+      - name: wait for Postgres
+        run: until docker compose exec -T postgres pg_isready -U positive; do sleep 1; done
+      - run: cp apps/backend/.env.example apps/backend/.env
+
+      - run: pnpm -w build:packages
+      - run: pnpm -r typecheck
+      - run: pnpm -r lint
+      - run: pnpm --filter @positive/documents test
+      - run: pnpm --filter @positive/pricing test
+      - run: pnpm --filter @positive/push test
+      - run: pnpm --filter @positive/web test
+      - run: pnpm --filter @positive/backend test
+
+      # A test that fails once in many runs is a bug: the suite must pass three times in a row.
+      - name: backend e2e, three times
+        working-directory: apps/backend
+        run: for i in 1 2 3; do pnpm test:e2e || exit 1; done
+
+      # Never together with the backend's e2e tests: both use the database positive_test.
+      - name: the back office in a browser
+        run: pnpm --filter @positive/web test:browser
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: browser-traces, path: apps/web/test-results, retention-days: 7 }
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -w build:packages
+      - run: pnpm --filter @positive/pos typecheck
+      # A debug build: it needs no key, and proves that the native module and the app compile.
+      - name: build the debug app
+        working-directory: apps/pos/android
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a --no-daemon

@@ -11,7 +11,23 @@ services:
     volumes: ["pgdata:/var/lib/postgresql/data"]
   mqtt:
     image: eclipse-mosquitto:2
-    ports: ["1883:1883"]
+    # 1883 for the backend, 9001 (a WebSocket) for the terminals.
+    ports: ["1883:1883", "9001:9001"]
     volumes: ["./infra/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
+  # A second broker, set up as production's is: accounts, one per shop, made by the backend.
+  # Only the test of those accounts uses it. The password here is for this container on this
+  # Mac and for nothing else.
+  mqtt-accounts:
+    image: eclipse-mosquitto:2
+    ports: ["1885:1883", "9002:9001"]
+    volumes: ["./infra/mosquitto-accounts.conf:/mosquitto/config/mosquitto.conf:ro"]
+    command:
+      - sh
+      - -c
+      - |
+        f=/mosquitto/data/dynamic-security.json
+        [ -f $$f ] || mosquitto_ctrl dynsec init $$f backend local-broker-password
+        chown mosquitto:mosquitto $$f
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
 volumes:
   pgdata:

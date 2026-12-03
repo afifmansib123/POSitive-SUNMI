@@ -1,0 +1,18 @@
+# What a production image is built without (infra/production/Dockerfile).
+.git
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/test-results
+**/tmp-shots
+tmp-shots
+docs
+apps/pos/android
+apps/pos/src
+apps/pos/scripts
+**/.env
+**/.env.*
+!**/.env.example
+*.keystore
+*.jks

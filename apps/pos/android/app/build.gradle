@@ -72,6 +72,26 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+// REL-03: the app's version is the one in its package.json, and nowhere else. The name is that
+// text ("0.1.0"); the code, which Android compares to decide what is newer, is worked out from
+// it exactly as `versionCode` in packages/documents/src/version.ts does: 0.1.0 is 1000, 1.2.3 is 1002003.
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def (vMajor, vMinor, vPatch) = appVersion.tokenize('.').collect { it as int }
+
+// The key a release is signed with is never in the repository (chapter 41). It is named from
+// outside: in ~/.gradle/gradle.properties, with -P on the command line, or in the environment.
+//   POSITIVE_RELEASE_STORE_FILE      the keystore file, with its whole path
+//   POSITIVE_RELEASE_STORE_PASSWORD  its password
+//   POSITIVE_RELEASE_KEY_ALIAS       the key's name in it
+//   POSITIVE_RELEASE_KEY_PASSWORD    the key's password
+// Android installs an update only if it is signed with the key of the app already there:
+// whoever loses this key can never update the terminals again.
+def signing = { String name -> (findProperty(name) ?: System.getenv(name)) as String }
+def releaseStore = signing('POSITIVE_RELEASE_STORE_FILE')
+if (!releaseStore && gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }) {
+    throw new GradleException('A release build needs its signing key: set POSITIVE_RELEASE_STORE_FILE, POSITIVE_RELEASE_STORE_PASSWORD, POSITIVE_RELEASE_KEY_ALIAS and POSITIVE_RELEASE_KEY_PASSWORD (see docs/chapters/chapter-41-push-and-release.md).')
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -82,8 +102,8 @@ android {
         applicationId "com.positivepos"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode vMajor * 1000000 + vMinor * 1000 + vPatch
+        versionName appVersion
     }
     signingConfigs {
         debug {
@@ -92,15 +112,22 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            if (releaseStore) {
+                storeFile file(releaseStore)
+                storePassword signing('POSITIVE_RELEASE_STORE_PASSWORD')
+                keyAlias signing('POSITIVE_RELEASE_KEY_ALIAS')
+                keyPassword signing('POSITIVE_RELEASE_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // With the release key, named from outside (above). Never the debug key: that one is public.
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
@@ -120,4 +147,14 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+}
+
+// The app's JavaScript holds the version too (src/version.ts reads package.json), and it is
+// what the terminal reports to the backend. React Native's bundling task decides whether to
+// run again by looking at .js and .ts files only: a release whose only change was the version
+// in package.json was built with the old JavaScript, and reported the old version (found on
+// the V2s in chapter 41: Android said 0.1.2, the app said 0.1.1). So package.json is named
+// as something the bundle is made from.
+tasks.matching { it.name.startsWith('createBundle') && it.name.endsWith('JsAndAssets') }.configureEach {
+    inputs.file(file('../../package.json'))
 }

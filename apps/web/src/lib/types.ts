@@ -55,6 +55,11 @@ export interface PaymentMethod {
   feeRate: number; feeReturnedOnRefund: boolean; requiresReference: boolean; isSystem: boolean;
 }
 export interface Terminal { id: string; version: number; code: string; name: string; serial: string; deviceType: 'counter' | 'handheld'; appVersion: string | null }
+// A terminal with what it last said about itself and what needs a look (chapter 41).
+export type TerminalAlert = 'old' | 'unsent' | 'silent' | 'gap';
+export interface TerminalError { id: string; at: string; appVersion: string | null; fatal: boolean; message: string; stack: string | null }
+export interface TerminalHealth extends Terminal { lastSeenAt: string | null; waiting: number; waitingSince: string | null; activated: boolean; shiftOpen: boolean; alerts: TerminalAlert[]; errors: TerminalError[] }
+export interface DevicesHealth { minAppVersion: string; terminals: TerminalHealth[] }
 
 // Promotions (chapters 4 and 26).
 export type PromotionType = 'special_price' | 'product_percent' | 'category_percent' | 'order_percent';

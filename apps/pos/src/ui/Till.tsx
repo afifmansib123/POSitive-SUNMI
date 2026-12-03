@@ -10,6 +10,7 @@ import * as held from '../held';
 import { meta } from '../db';
 import { isCustomerCode } from '@positive/documents';
 import { ERRORS, errorMessage, type ErrorKey } from '@positive/error-codes';
+import { APP_VERSION } from '../version';
 import type { Discount } from '@positive/pricing';
 import type { MovementType, PaymentEntry } from '../terminal';
 import { Refused, refundAmounts, unprinted, type KnownSale } from '../terminal';
@@ -35,7 +36,8 @@ type Modal = null | { kind: 'approve'; permission: 'OPEN_DRAWER' | 'SHIFT_CLOSE'
   | { kind: 'hold' } | { kind: 'held' } | { kind: 'buyer'; thenPay?: boolean } | { kind: 'open' } | { kind: 'weigh'; found: Found }
   | { kind: 'pay'; exchange?: { input: ReturnInput; total: number }; entries?: PaymentEntry[] } | { kind: 'paid'; paid: Paid } | { kind: 'drawer'; approvedBy?: string } | { kind: 'close'; approvedBy?: string } | { kind: 'closed'; closed: Closed } | { kind: 'quantity'; key: string; decimals: 0 | 3; now: number };
 
-export function Till({ onDev, synced, onStale }: { onDev: () => void; synced: number; onStale: () => Promise<void> }) {
+// `dev`: a development build, which has the development screen behind the button "Dev".
+export function Till({ onDev, dev, synced, onStale }: { onDev: () => void; dev: boolean; synced: number; onStale: () => Promise<void> }) {
   const { t, name, lang } = useWords();
   const b = useSyncExternalStore(basket.subscribe, basket.get);
   const me = useSyncExternalStore(staff.subscribe, staff.session);
@@ -89,11 +91,11 @@ export function Till({ onDev, synced, onStale }: { onDev: () => void; synced: nu
   const waiting = useMemo(() => unprinted(), [tick, b, modal]);
   const open = useMemo(() => shiftOpen(), [tick, modal]);
 
-  if (!meta('shopCode')) return <Centered><Text style={s.big}>{t('notSetUp')}</Text><Button id="till-dev" label="Dev" onPress={onDev} /></Centered>;
+  if (!meta('shopCode')) return <Centered><Text style={s.big}>{t('notSetUp')}</Text>{dev ? <Button id="till-dev" label="Dev" onPress={onDev} /> : null}</Centered>;
   // Nobody is signed in: the till shows nothing of the shop but the names.
-  if (!me) return <Centered><PinEntry id="signin" title={t('signIn')} people={staff.staffList()} check={staff.signIn} onDone={() => { setError(null); refresh(); }} /><Button id="till-dev" small quiet label="Dev" onPress={onDev} /></Centered>;
+  if (!me) return <Centered><PinEntry id="signin" title={t('signIn')} people={staff.staffList()} check={staff.signIn} onDone={() => { setError(null); refresh(); }} />{dev ? <Button id="till-dev" small quiet label="Dev" onPress={onDev} /> : null}</Centered>;
   if (!staff.can('SELL')) return <Centered><Text style={s.big}>{me.name}: {t('mayNotSell')}</Text><Button id="till-lock" label={t('lock')} onPress={staff.signOut} /></Centered>;
-  if (!open && modal?.kind !== 'closed') return <OpenShift onOpen={(float) => guard(async () => { await startShift(float); })} onDev={onDev} error={error} />;
+  if (!open && modal?.kind !== 'closed') return <OpenShift onOpen={(float) => guard(async () => { await startShift(float); })} onDev={dev ? onDev : undefined} error={error} />;
 
   // After a discount or a new price: may this person do that alone? If not, a manager's PIN, or it is undone.
   const changed = (undo: () => void) => { const need = basket.needs()[0]; setModal(need ? { kind: 'lend', permission: need, undo } : null); };
@@ -116,7 +118,7 @@ export function Till({ onDev, synced, onStale }: { onDev: () => void; synced: nu
         {deviceType() === 'handheld' ? null : <Button id="till-drawer" small label={t('drawer')} onPress={() => setModal(staff.can('OPEN_DRAWER') ? { kind: 'drawer' } : { kind: 'approve', permission: 'OPEN_DRAWER' })} />}
         <Button id="till-close-shift" small label={t('closeShift')} onPress={() => (b.lines.length ? setError(t('basketNotEmpty')) : setModal(staff.can('SHIFT_CLOSE') ? { kind: 'close' } : { kind: 'approve', permission: 'SHIFT_CLOSE' }))} />
         <Button id="till-lock" small quiet label={t('lock')} onPress={() => (b.lines.length ? setError(t('basketNotEmpty')) : staff.signOut())} />
-        <Button id="till-dev" small quiet label="Dev" onPress={onDev} />
+        {dev ? <Button id="till-dev" small quiet label="Dev" onPress={onDev} /> : null}
       </View>
 
       <View style={[s.body, !wide && s.column]}>
@@ -454,7 +456,7 @@ function Drawer({ onDo, onCancel }: { onDo: (type: MovementType, amount: number,
   );
 }
 
-function OpenShift({ onOpen, onDev, error }: { onOpen: (float: number) => void; onDev: () => void; error: string | null }) {
+function OpenShift({ onOpen, onDev, error }: { onOpen: (float: number) => void; onDev?: () => void; error: string | null }) {
   const { t, lang } = useWords();
   const [text, setText] = useState('');
   return (
@@ -466,7 +468,7 @@ function OpenShift({ onOpen, onDev, error }: { onOpen: (float: number) => void; 
       {error ? <Text style={[s.notice, s.bad]}>{error}</Text> : null}
       <View style={s.rowButtons}>
         <Button id="till-lang" small quiet label={lang === 'en' ? 'বাংলা' : 'English'} onPress={() => setLang(lang === 'en' ? 'bn' : 'en')} />
-        <Button id="till-dev" small quiet label="Dev" onPress={onDev} />
+        {onDev ? <Button id="till-dev" small quiet label="Dev" onPress={onDev} /> : null}
         <Button id="till-lock" small quiet label={t('lock')} onPress={staff.signOut} />
         <Button id="open-confirm" big grow label={t('openShift')} onPress={() => onOpen(text ? parse(text, 2) : 0)} />
       </View>
@@ -745,6 +747,8 @@ function StatusSheet({ link, onClose }: { link: sender.Status; onClose: () => vo
       <Text style={s.barTitle} testID="status-title">{link.online === false ? `${t('offline')}${link.offlineSince ? ` · ${t('since')} ${clock(link.offlineSince)}` : ''}` : t('online')}</Text>
       <Text style={s.label} testID="status-waiting">{link.waiting ? `${link.waiting} ${t('waiting')}${link.waitingSince ? ` · ${t('since')} ${clock(link.waitingSince)}` : ''}` : t('allSent')}</Text>
       <Text style={[s.label, link.pricesOld && s.badText]} testID="status-prices">{t('pricesFrom')}: {link.syncedAt ? clock(link.syncedAt) : t('never')}</Text>
+      <Text style={s.label} testID="status-live">{t(link.live ? 'liveOn' : 'liveOff')}</Text>
+      <Text style={s.label} testID="status-version">{t('appVersion')}: {APP_VERSION}</Text>
       {link.refused.length ? <Text style={[s.label, s.badText]}>{t('refusedDocs')}: {link.refused.length}</Text> : null}
       {link.refused.slice(0, 6).map((r, i) => <Text key={i} style={s.lineSub} testID={`status-refused-${i}`}>{r.number ?? r.kind} · {r.why}</Text>)}
       <View style={s.rowButtons}>

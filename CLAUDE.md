@@ -622,6 +622,42 @@ after the code, from the code:
   typed); a scan beyond what was sent changes nothing; what was short is the backend's answer.
 - A device check holds the screen upright while it runs and gives auto-rotate back.
 
+### Push and release (chapter 41)
+
+- A message from the broker only wakes the terminal. `push.ts` hears and calls `sender.wake(action)`;
+  nothing but `action` is ever taken from a message, and nothing from a message is written to the
+  database. What changed is fetched from the backend. The five-minute clock stays.
+- A new `action` in `PushService` gets its entry in `PARTS` (`apps/pos/src/sender.ts`). A word
+  the app does not know fetches everything.
+- `packages/push` has no runtime dependency and nothing of Node, like `packages/pricing`. Its
+  tests talk to the real brokers of `docker compose` (the open one and the one with accounts).
+- Who may hear a shop is the broker's to enforce: `BrokerAccounts` makes one account per shop.
+  Anything new that talks to Mosquitto's plugin is tested against the plugin, not a stand-in.
+- A terminal signs in as itself (`PUT /terminals/:id/activation`). No password of a person is
+  in the app or kept on a device. The borrowed owner's sign-in exists under `__DEV__` only.
+- Who a terminal is (`terminalSerial`, its counters, its documents) is never forgotten or
+  changed while it holds counters or documents. Setting up changes the sign-in; it makes a device
+  another terminal only when the device has made nothing.
+- A signed-out terminal's documents wait (`TERMINAL_SIGNED_OUT` is in the outbox's `WAIT`).
+- A version is written in a `package.json` and read from there (Android's name and code, the
+  app, the backend, the back office). Versions are compared with `packages/documents`'
+  `isOlder`, never as text.
+- What the app does at its start is `boot.ts`. The development screen exists under `__DEV__`
+  only; nothing a terminal needs may live in it.
+- A release build is signed by a key named from outside the repository (`POSITIVE_RELEASE_*`)
+  and talks only over TLS, except to `localhost`. Never commit a keystore, a `.env`, or a
+  secret in a workflow file; never write to the owner's AWS account outside `positive/` in
+  his bucket.
+- What production runs is `infra/production/`. A new setting of the backend is added to
+  `env.ts`, `.env.example`, the compose file and `infra/production/.env.example` together.
+- CI (`.github/workflows/ci.yml`) runs what the finishing run runs. A new package's tests are
+  added to both.
+- Android's log joins identical lines: a `POSITIVE_` line that can repeat carries a number.
+- Removing the USB forwarding does not end an open connection: a check that needs "no
+  connection" waits until the till says so.
+- A full-screen form makes room for the keyboard itself (`Setup.tsx`): the window is not
+  made smaller for it.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

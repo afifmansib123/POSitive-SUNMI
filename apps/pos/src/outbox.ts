@@ -18,7 +18,11 @@ export interface UploadReport { sent: number; refused: number; left: number; sto
 // A document that gets no answer in this time is tried again later. Long, because nobody is
 // waiting for it; not for ever, because a hung request must not hold the whole queue.
 const SEND_TIMEOUT_MS = 20_000;
-const WAIT = ['SHIFT_NOT_FOUND', 'SALE_NOT_FOUND', 'SHIFT_ALREADY_OPEN'];
+//   TERMINAL_SIGNED_OUT, UNAUTHENTICATED   it is the terminal that was refused, not the
+//                                     document (chapter 41): signed out from the back office,
+//                                     or a token that ran out. Everything waits until a manager
+//                                     has set the terminal up again; nothing is set aside.
+const WAIT = ['SHIFT_NOT_FOUND', 'SALE_NOT_FOUND', 'SHIFT_ALREADY_OPEN', 'TERMINAL_SIGNED_OUT', 'UNAUTHENTICATED'];
 
 export async function upload(max = 5000): Promise<UploadReport> {
   const report: UploadReport = { sent: 0, refused: 0, left: 0, stoppedBy: null };

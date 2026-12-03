@@ -3,16 +3,14 @@ import { cashRounding, refundLine, refundTotals, verifyResult, type Cart, type C
 import { api, ApiError } from './api';
 import { priceLocally } from './catalogue';
 import { db, meta, one, rows } from './db';
+import { uuid } from './id';
 
 // What the terminal MAKES. Section 10 of the requirements: "every sale is made on the terminal
 // in the same way, and the connection only decides when the backend sees it."
 // So there is no online way and offline way of making a sale. There is one way: write it here,
 // completely, and let outbox.ts carry it to the backend whenever it can.
 
-export const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-  const r = Math.floor(Math.random() * 16);
-  return (c === 'x' ? r : (r % 4) + 8).toString(16);
-});
+export { uuid };
 const need = (key: string) => { const v = meta(key); if (!v) throw new Error(`not set up: ${key}. Sync once with a connection first.`); return v; };
 
 // `sentAnswer`: the document is at the backend already (it was asked first, and stored it).

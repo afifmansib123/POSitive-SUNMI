@@ -15,6 +15,8 @@ export default defineConfig({
       PIN_PEPPER: 'test-pepper-test-pepper-test-pepper-test',
       MQTT_URL: 'mqtt://localhost:1884',
       PAYMENT_PROVIDER: 'test',
+      // the oldest app that may sell, for the tests of chapter 41
+      MIN_APP_VERSION: '0.1.0',
     },
   },
 });

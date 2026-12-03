@@ -1,0 +1,114 @@
+# Production on one server (chapter 41): the database, the broker, the backend, the back
+# office, the door with HTTPS, and a backup every night.
+#   cd infra/production && cp .env.example .env    (and fill it in)
+#   docker compose up -d --build
+# Everything that must be kept is in named volumes: pgdata (the shop's data), mqttdata (the
+# broker's accounts), caddydata (the certificate), backups.
+name: positive
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: positive
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: positive
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U positive -d positive"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # The broker with accounts: nobody enters without a name and a password. The backend's own
+  # account is made when the container first starts; the backend then makes one per shop.
+  mqtt:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    environment:
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?set MQTT_PASSWORD in .env}
+    volumes:
+      - ../mosquitto-accounts.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqttdata:/mosquitto/data
+    command:
+      - sh
+      - -c
+      - |
+        f=/mosquitto/data/dynamic-security.json
+        [ -f $$f ] || mosquitto_ctrl dynsec init $$f backend "$$MQTT_PASSWORD"
+        chown mosquitto:mosquitto $$f
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
+
+  backend:
+    build: { context: ../.., dockerfile: infra/production/Dockerfile }
+    image: positive
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      mqtt: { condition: service_started }
+    working_dir: /repo/apps/backend
+    # Migrations first, every start: a new version brings its own, and one that is applied is skipped.
+    command: sh -c "pnpm exec tsx src/db/migrate.ts && node dist/main"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgres://positive:${POSTGRES_PASSWORD}@postgres:5432/positive
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      PIN_PEPPER: ${PIN_PEPPER:?set PIN_PEPPER in .env}
+      MQTT_URL: mqtt://mqtt:1883
+      MQTT_ACCOUNTS: dynsec
+      MQTT_USERNAME: backend
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      MQTT_DEVICE_SECRET: ${MQTT_DEVICE_SECRET:?set MQTT_DEVICE_SECRET in .env}
+      MQTT_DEVICE_URL: ${DEVICE_BROKER_URL:?set DEVICE_BROKER_URL in .env}
+      MIN_APP_VERSION: ${MIN_APP_VERSION:-0.0.0}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-none}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  web:
+    image: positive
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+    working_dir: /repo/apps/web
+    command: pnpm exec next start -p 3001
+    environment:
+      NODE_ENV: production
+      BACKEND_URL: http://backend:3000
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [backend, web, mqtt]
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    environment:
+      SITE: ${SITE:?set SITE in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+
+  # The whole database, once a day, into the volume `backups` (the last fourteen are kept)
+  # and, when a bucket is named, into S3.
+  backup:
+    build: { context: ., dockerfile: backup.Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://positive:${POSTGRES_PASSWORD}@postgres:5432/positive
+      BACKUP_EVERY_SECONDS: ${BACKUP_EVERY_SECONDS:-86400}
+      S3_BUCKET: ${S3_BUCKET:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-}
+    volumes: ["backups:/backups"]
+
+volumes:
+  pgdata:
+  mqttdata:
+  caddydata:
+  backups:

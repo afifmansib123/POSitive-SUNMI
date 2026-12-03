@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Development builds: anything goes (Metro and a backend on the developer's computer, by
+     whatever address). This file replaces the one in src/main for the debug build only. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

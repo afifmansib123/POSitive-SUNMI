@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where the app may talk without TLS (chapter 41): nowhere, except to the device itself.
+     "localhost" on a device is the device; with `adb reverse` it leads through the USB cable to
+     a computer, which is how a release build is tried before it goes anywhere. A real backend
+     and a real broker are https:// and wss://, or the app does not reach them. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

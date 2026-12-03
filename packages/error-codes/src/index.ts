@@ -14,6 +14,7 @@ export const ERRORS = {
   VERSION_CONFLICT: { code: '100003', http: 409, en: 'Someone else changed this. Reload and try again.', bn: 'অন্য কেউ এটি পরিবর্তন করেছে। রিলোড করে আবার চেষ্টা করুন।' },
   DUPLICATE_IN_PROGRESS: { code: '100004', http: 409, en: 'This request is already being processed.', bn: 'এই অনুরোধটি ইতিমধ্যে প্রক্রিয়াধীন।' },
   IDEMPOTENCY_KEY_REUSED: { code: '100005', http: 422, en: 'This request key was already used for a different request.', bn: 'এই কী অন্য অনুরোধে ব্যবহৃত হয়েছে।' },
+  PUSH_UNAVAILABLE: { code: '100006', http: 503, en: 'Live updates are not available right now. Changes still arrive, a little later.', bn: 'লাইভ আপডেট এখন পাওয়া যাচ্ছে না। পরিবর্তনগুলো একটু পরে আসবে।' },
   INTERNAL: { code: '100999', http: 500, en: 'Something went wrong. Try again.', bn: 'কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।' },
   // 11xxxx sign-in and access
   UNAUTHENTICATED: { code: '110001', http: 401, en: 'Sign in again.', bn: 'আবার সাইন ইন করুন।' },
@@ -25,6 +26,7 @@ export const ERRORS = {
   SHOP_CODE_TAKEN: { code: '120001', http: 409, en: 'This shop code is already used.', bn: 'এই দোকান কোড ইতিমধ্যে ব্যবহৃত।' },
   TERMINAL_NOT_BOUND: { code: '120002', http: 404, en: 'This device is not bound to a shop.', bn: 'এই ডিভাইসটি কোনো দোকানের সাথে যুক্ত নয়।' },
   SERIAL_TAKEN: { code: '120003', http: 409, en: 'This device is already bound to a shop.', bn: 'এই ডিভাইসটি ইতিমধ্যে একটি দোকানের সাথে যুক্ত।' },
+  TERMINAL_SIGNED_OUT: { code: '120004', http: 401, en: 'This terminal was signed out in the back office. A manager must set it up again.', bn: 'ব্যাক অফিস থেকে এই টার্মিনালটি সাইন আউট করা হয়েছে। একজন ম্যানেজারকে এটি আবার সেট আপ করতে হবে।' },
   // 13xxxx staff, roles, PIN
   PIN_WRONG: { code: '130001', http: 401, en: 'Wrong PIN.', bn: 'পিন ভুল।' },
   PIN_LOCKED: { code: '130002', http: 429, en: 'Too many wrong PINs. Wait a minute.', bn: 'অনেকবার ভুল পিন। এক মিনিট অপেক্ষা করুন।' },

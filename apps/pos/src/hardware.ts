@@ -45,6 +45,13 @@ export const customerDisplay = async (): Promise<{ present: boolean; width?: num
 export const showCustomer = (content: CustomerContent) => Native.showCustomer(JSON.stringify(content));
 export const clearCustomer = () => Native.clearCustomer();
 
+// The device's own serial number, as its maker wrote it (on a Sunmi it is also on the label
+// under the device, and it is what the partner portal knows the device by). A device that
+// will not say answers '': the set-up screen then has it typed.
+export interface DeviceInfo { serial: string; model: string; brand: string; android: string }
+export const deviceInfo = async (): Promise<DeviceInfo> => { try { return JSON.parse(await Native.deviceInfo()); } catch { return { serial: '', model: '', brand: '', android: '' }; } };
+export const deviceSerial = async () => (await deviceInfo()).serial;
+
 // One scan, whichever scanner read it: a gun on USB or Bluetooth, or the one built into a handheld.
 // `at` is the device's clock at the moment the scan was complete; `typedMs` how long a gun took
 // to type it.

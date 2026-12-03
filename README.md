@@ -15,6 +15,8 @@ Retail point of sale for Bangladesh, on Sunmi devices. One cloud backend, an And
 | `apps/web` | The back office (Next.js): sign-in, shop switcher, English and Bangla; products with variants, barcodes and packs, their stock, categories and units; the import of the shop's own product list from Excel or CSV, with opening stock, and the wipe of a trial import; the stock list, each variant's ledger, and stock documents (in, out, loss, stocktake). Talks to the backend only through its own server |
 | `packages/error-codes` | Error codes and their English and Bangla messages, shared by all apps |
 | `packages/documents` | Invoice and credit note numbers (the terminal issues them, the backend checks them), and the receipt as data: one layout function for 80 mm and 58 mm, in Bangla and English |
+| `packages/push` | The terminal's ear at the broker: a subscribe-only MQTT client over a WebSocket, with no dependencies, that runs inside the Android app |
+| `infra/production` | Production on one server: one compose file (Postgres, the broker, backend, back office, HTTPS, a nightly backup). `apps/pos/scripts/release.sh` builds the signed app |
 | `packages/pricing` | The pricing engine: prices, promotions, discounts and VAT of a cart, plus cash rounding and fee arithmetic. Runs on the terminal and on the backend |
 
 ## Run it
@@ -23,12 +25,12 @@ Needs Node 22+, pnpm 12.23.0 (`npm i -g pnpm@12.23.0`) and Docker running.
 
 ```bash
 pnpm install
-docker compose up -d  # Postgres on 5434, MQTT on 1883
+docker compose up -d  # Postgres on 5434, MQTT on 1883 (9001 for terminals), a second broker with accounts on 1885
 cd apps/backend
 cp .env.example .env
 pnpm db:migrate
 pnpm seed
-pnpm test:e2e      # 420 tests
+pnpm test:e2e      # 443 tests
 pnpm dev           # http://localhost:3000/v1/health
 pnpm sell:demo     # in a second terminal: a terminal in one file sells against the running backend
 cd ../web && pnpm dev   # the back office on http://localhost:3001 (owner@positive.test / owner-password)

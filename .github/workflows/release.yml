@@ -1,0 +1,45 @@
+# A release is a tag (REL-01): pushing the tag v0.1.0 builds the Android app signed with the
+# release key and keeps the APK as an artifact of the run, to be uploaded to the Sunmi partner
+# portal by hand (REL-05). The tag must be the version in apps/pos/package.json.
+#
+# The key is not in the repository. It is four secrets of the GitHub repository
+# (Settings > Secrets and variables > Actions), which only the owner can set:
+#   RELEASE_KEYSTORE_BASE64   the keystore file:  base64 -i positive-release.jks | pbcopy
+#   RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
+#
+# NOT YET RUN: see docs/chapters/chapter-41-push-and-release.md, "What was not run".
+name: release
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: the tag is the app's version
+        run: test "v$(node -p "require('./apps/pos/package.json').version")" = "$GITHUB_REF_NAME"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -w build:packages
+      - name: the key, out of the secret
+        run: echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/release.jks"
+      - name: build the release app
+        working-directory: apps/pos/android
+        env:
+          POSITIVE_RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
+          POSITIVE_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          POSITIVE_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          POSITIVE_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+      - run: sha256sum apps/pos/android/app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: positive-pos-${{ github.ref_name }}
+          path: apps/pos/android/app/build/outputs/apk/release/app-release.apk

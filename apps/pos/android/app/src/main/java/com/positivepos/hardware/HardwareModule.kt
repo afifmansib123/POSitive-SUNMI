@@ -164,5 +164,22 @@ class HardwareModule(private val context: ReactApplicationContext) : NativeHardw
     }
   }
 
+  // ---------- the device itself (chapter 41) ----------
+  // Its serial number. Android keeps Build.getSerial() for system apps; a Sunmi device also
+  // writes the number into system properties an ordinary app may read. They are asked in this
+  // order and the first that answers is taken; a device that has none answers "".
+  override fun deviceInfo(promise: Promise) {
+    var serial = ""
+    var from = ""
+    try {
+      val get = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+      for (name in listOf("ro.sunmi.serial", "ro.serialno", "ro.boot.serialno")) {
+        val value = (get.invoke(null, name) as? String).orEmpty().trim()
+        if (value.isNotEmpty() && value != "unknown") { serial = value; from = name; break }
+      }
+    } catch (_: Throwable) { /* not a device that tells */ }
+    promise.resolve(JSONObject().put("serial", serial).put("from", from).put("model", Build.MODEL).put("brand", Build.BRAND).put("android", Build.VERSION.RELEASE).toString())
+  }
+
   companion object { const val NAME = "Hardware" }
 }

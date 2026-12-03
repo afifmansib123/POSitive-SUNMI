@@ -21,6 +21,7 @@ import { AuditController } from './platform/audit/audit.controller.js';
 import { AuditService } from './platform/audit/audit.service.js';
 import { HealthController } from './platform/health/health.controller.js';
 import { IdempotencyInterceptor } from './platform/idempotency/idempotency.interceptor.js';
+import { PushController } from './platform/push/push.controller.js';
 import { PushService } from './platform/push/push.service.js';
 import { SettingsController } from './platform/settings/settings.controller.js';
 import { SettingsService } from './platform/settings/settings.service.js';
@@ -72,7 +73,7 @@ import { ReportsController } from './reports/reports.controller.js';
 @Module({
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
-    HealthController, AuthController, ShopController, TerminalController,
+    HealthController, PushController, AuthController, ShopController, TerminalController,
     RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController, StockController, PurchasingController, CustomersController, ReportsController, OwnerController,
   ],
   providers: [

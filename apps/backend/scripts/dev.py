@@ -5,6 +5,11 @@
   dev.py methods                     make sure the shop has a transfer, a printed-QR and a card method
   dev.py credit [poisha]             make sure the shop has a store credit method and the customer Amina Begum
                                      (01712345678); with a figure, bring her store credit to exactly that
+  dev.py price <barcode> <poisha>    change the price of what the barcode names, as the back office's page does
+  dev.py terminals                   each terminal of the shop as the Devices page is given it (chapter 41)
+  dev.py signout <serial>            sign that terminal out, as the Devices page does
+  dev.py closeshift <serial>         close the shift open on that terminal, as its manager would, counting 0
+                                     (a check that opened a shift on a device closes it here: on the device it prints)
   dev.py t2 list                     as the shop's second terminal: what is parked
   dev.py t2 hold "<name>" [stranger] park a basket there (with an item unknown to the first terminal)
   dev.py t2 take "<name>"            take a parked basket there
@@ -29,6 +34,30 @@ cmd = sys.argv[1] if len(sys.argv) > 1 else 'help'
 
 if cmd == 'get':
     print(json.dumps(call('GET', sys.argv[2], headers=h), ensure_ascii=False))
+elif cmd == 'price':
+    # chapter 41: one price changed, by the request the product's page sends (PATCH /variants/:id)
+    rows = items(call('GET', '/products?search=' + sys.argv[2], headers=h))
+    v = [v for p in rows for v in call('GET', '/products/' + p['id'], headers=h)['data']['variants'] if any(b['code'] == sys.argv[2] for b in v['barcodes'])][0]
+    r = call('PATCH', '/variants/' + v['id'], {'price': int(sys.argv[3]), 'version': v['version']}, h)
+    # the answer is the whole product: read the variant back from it
+    now_ = [x['price'] for x in r['data']['variants'] if x['id'] == v['id']][0] if r.get('ok') else r.get('error')
+    print(json.dumps({'was': v['price'], 'now': now_}))
+elif cmd == 'terminals':
+    for t in call('GET', '/terminals/health', headers=h)['data']['terminals']:
+        print(json.dumps({k: t[k] for k in ('code', 'serial', 'deviceType', 'appVersion', 'lastSeenAt', 'waiting', 'activated', 'alerts')} | {'errors': [e['message'] for e in t['errors']]}))
+elif cmd == 'signout':
+    t = [t for t in call('GET', '/terminals', headers=h)['data'] if t['serial'] == sys.argv[2]][0]
+    print(json.dumps(call('DELETE', '/terminals/%s/activation' % t['id'], headers=h).get('data')))
+elif cmd == 'closeshift':
+    t = [t for t in call('GET', '/terminals', headers=h)['data'] if t['serial'] == sys.argv[2]][0]
+    as_t = {**h, 'x-device-type': t['deviceType'], 'x-terminal-serial': t['serial']}
+    pin = call('POST', '/pin/check', {'pin': '1111'}, {**as_t, 'idempotency-key': str(uuid.uuid4())})['data']
+    as_t['x-employee-token'] = pin['employeeToken']
+    shift = call('GET', '/shifts/current', headers=as_t)['data']
+    if not shift: print('no shift is open on', t['code'])
+    else:
+        r = call('PUT', '/shifts/%s/close' % shift['id'], {'employeeId': pin['employee']['id'], 'offline': False, 'closedAt': now(), 'countedCash': 0}, as_t)
+        print(json.dumps({'terminal': t['code'], 'closed': r.get('ok'), 'error': r.get('error'), 'difference': (r.get('data') or {}).get('difference')}))
 elif cmd == 'methods':
     have = {m['name'] for m in items(call('GET', '/payment-methods', headers=h))}
     for m in [

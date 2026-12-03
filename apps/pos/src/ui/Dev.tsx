@@ -1,15 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { runG1 } from '../bench';
-import { byBarcode, counts, priceLocally } from '../catalogue';
+import { byBarcode, priceLocally } from '../catalogue';
 import { becomeTerminal, deviceType, hasEmployeeToken, terminalSerial } from '../api';
 import * as floor from '../floor';
 import { db, meta, one } from '../db';
 import { customerClear, customerTest, drawTest, hardware, printLastSale, printTest } from '../g2';
 import { endShift, moveCash, startShift } from '../drawer';
 import { cashDue, payCash } from '../till';
-import { devFailPrints, drawerInfo, onScan, preview, type Scan } from '../hardware';
+import { deviceInfo, devFailPrints, drawerInfo, preview, type Scan } from '../hardware';
 import * as basket from '../basket';
+import * as boot from '../boot';
+import * as errors from '../errors';
+import * as push from '../push';
+import { forget } from '../setup';
 import { makeSales, uploadAll } from '../g3';
 import { runGolden } from '../golden';
 import { outbox, upload } from '../outbox';
@@ -25,7 +29,7 @@ import { expectedCash, makeCashSale, openShift, unprinted } from '../terminal';
 // as one line starting with POSITIVE_, so a result can be read from the computer:
 //   adb logcat -d -s ReactNativeJS:V | grep POSITIVE_
 
-export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced: () => void; resync: React.MutableRefObject<() => Promise<void>> }) {
+export function Dev({ onTill, onSetup, onSynced, resync }: { onTill: () => void; onSetup: () => void; onSynced: () => void; resync: React.MutableRefObject<() => Promise<void>> }) {
   const [lines, setLines] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null); // the newest line stays in view
@@ -40,15 +44,7 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
     setBusy(false);
   }, [say]);
 
-  const sync = useCallback(() => step(async () => {
-    const r = await sender.syncAll();
-    say('SIGNED_IN', r.shop);
-    say('SYNC', r.catalogue);
-    say('SETTINGS', r.settings);
-    say('STOCK', r.stock);
-    say('STAFF', r.staff);
-    say('LOCAL', { ...counts(), rev: Number(meta('rev')) });
-  }), [say, step]);
+  const sync = useCallback(() => step(() => boot.sync(say)), [say, step]);
   resync.current = sync;
 
   // No connection is used from here on: everything below reads the local database only.
@@ -61,16 +57,9 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
     say('G1', runG1());
   }), [say, step]);
 
-  // Every scan, from whichever scanner, goes into the basket, whichever screen is showing. The
-  // log line is what chapter 14 measured: the milliseconds from the scanner's last key to the priced line.
-  const scanned = useCallback((scan: Scan) => {
-    try {
-      if (!basket.scan(scan)) return say('SCAN', { code: scan.code, source: scan.source, ignored: 'the till was busy' });
-      const b = basket.get();
-      say('SCAN', { code: scan.code, source: scan.source, ...(b.notice?.kind === 'added' ? { found: true, name: b.notice.name, lines: b.lines.length, total: b.result?.totals.total, typedMs: scan.typedMs, ms: b.notice.ms } : { found: b.notice?.kind !== 'not_found', notice: b.notice?.kind }) });
-    } catch (e) { say('ERROR', (e as Error).message); }
-  }, [say]);
-  useEffect(() => { const sub = onScan(scanned); return () => sub.remove(); }, [scanned]);
+  // Scans go into the basket through boot.ts, which listens to the scanners; here only the
+  // scan sent from the computer (posdev://run/scan-<code>).
+  const scanned = useCallback((scan: Scan) => boot.scanned(scan, say), [say]);
 
   // Every step of this screen by name, so it can be started by a button or from the computer:
   //   adb shell am start -a android.intent.action.VIEW -d "posdev://run/print-test"
@@ -109,6 +98,20 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
     'fail-prints': () => { devFailPrints(3); say('PRINTS', 'the next 3 will fail'); },
     'fail-print': () => { devFailPrints(1); say('PRINTS', 'the next 1 will fail'); },
     status: () => say('STATUS', sender.get()),
+    // ----- chapter 41 -----
+    // What the device says its serial number is (the set-up screen starts from it).
+    serial: () => step(async () => say('SERIAL', await deviceInfo())),
+    // The hello, now: what this terminal tells the backend about itself.
+    hello: () => step(async () => say('HELLO', await sender.hello())),
+    // An error nobody catches, as a fault in the app would be: kept, and sent with the next hello.
+    'throw': () => { setTimeout(() => { throw new Error('Staged: an error nobody caught'); }, 0); },
+    errors: () => say('ERRORS', errors.waiting().map((e) => ({ at: e.at, fatal: e.fatal, message: e.message }))),
+    // The ear at the broker: closed, and opened again.
+    'push-stop': () => { push.stop(); say('PUSH', 'stopped'); },
+    'push-start': () => { push.start(); say('PUSH', 'started'); },
+    // The set-up screen, as a device that was never set up shows it; and back to the borrowed shop.
+    setup: () => onSetup(),
+    'forget-setup': () => { forget(); sender.refresh(); say('SETUP', 'forgotten: this build borrows the seeded shop again'); },
     // Drawn, not printed, to be looked at from the computer: the label of rice, and the summary of the last stock document stored.
     'draw-label': () => step(async () => { const looked = floor.lookAt('8940110000014'); if (looked) say('LABEL_DRAWN', await preview(await floor.labelOf(looked))); }),
     'draw-summary': () => step(async () => { const sent = floor.last(); say('SUMMARY_DRAWN', sent ? await preview(await floor.summaryOf(sent)) : 'nothing was stored since the app started'); }),
@@ -149,15 +152,10 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
     const golden = runGolden();
     say('GOLDEN', golden);
     say('DB', { journal: one<{ journal_mode: string }>('pragma journal_mode')?.journal_mode, synchronous: one<{ synchronous: number }>('pragma synchronous')?.synchronous });
-    // On every start: fetch what is new, then work from the local copy. With no connection the
-    // sync fails at once, says so, and the terminal carries on with what it has.
-    // (A first version only synced when no cursor was stored. A first load that was killed
-    // half-way has a cursor, so it was never finished.)
-    sender.listen(onSynced);
+    // The start itself (listen to scanners, fetch, the clock, the broker) is boot.ts, the same
+    // in a release build; this screen only lends its `say`, so the results are on it too.
     (async () => {
-      await sync();
-      // From here on the clock keeps the terminal in step by itself (sender.ts).
-      sender.start();
+      await boot.boot({ say, onSynced });
       // A G3 run that was killed carries on by itself: its target is in the database.
       const target = Number(meta('g3Target') ?? 0);
       if (target) await step(() => makeSales(target, say));
@@ -165,7 +163,7 @@ export function Dev({ onTill, onSynced, resync }: { onTill: () => void; onSynced
       say('UNPRINTED', unprinted()); // sales stored but not printed: what a kill between the two leaves (chapter 12)
       await step(() => hardware(say));
     })();
-  }, [say, scan, sync]);
+  }, [say, scan, sync, onSynced]);
 
   return (
       <View style={styles.screen}>

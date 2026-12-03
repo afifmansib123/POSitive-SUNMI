@@ -19,6 +19,13 @@ const UUID = /^[0-9a-f-]{36}$/i;
 //   X-Device-Type                           counter | handheld | web
 //   X-Terminal-Serial                       the Sunmi serial (POS only)
 //   X-Employee-Token                        from the PIN check (POS only)
+//
+// A terminal that a manager activated (chapter 41) sends a token of its own instead of a
+// person's. It is an account token like any other, of an account made for that one device,
+// and it also names the terminal (`term`) and the number of its sign-in (`tv`). Such a token
+// is good only together with that terminal's shop and serial, only while the number on the
+// terminal's row is still the same, and only as the kind of device the row says it is: it can
+// never speak as the back office, whatever header it sends.
 @Injectable()
 export class ContextGuard implements CanActivate {
   constructor(
@@ -45,6 +52,8 @@ export class ContextGuard implements CanActivate {
       client: CLIENTS[header('x-device-type') ?? 'web'] ?? 'WEB',
       isOwner: false,
     };
+    const ownTerminal: string | undefined = typeof account.term === 'string' ? account.term : undefined;
+    if (ownTerminal && !(header('x-shop-id') && header('x-terminal-serial'))) throw new AppError('TERMINAL_SIGNED_OUT');
 
     // 2. The shop: the account must be allowed in
     const shopId = header('x-shop-id');
@@ -62,11 +71,15 @@ export class ContextGuard implements CanActivate {
       const serial = header('x-terminal-serial');
       if (serial) {
         const [terminal] = await this.db
-          .select({ id: terminals.id })
+          .select({ id: terminals.id, deviceType: terminals.deviceType, tokenVersion: terminals.tokenVersion })
           .from(terminals)
           .where(and(eq(terminals.serial, serial), eq(terminals.shopId, shopId)));
         if (!terminal) throw new AppError('TERMINAL_NOT_BOUND');
         ctx.terminalId = terminal.id;
+        if (ownTerminal) {
+          if (terminal.id !== ownTerminal || terminal.tokenVersion !== account.tv) throw new AppError('TERMINAL_SIGNED_OUT');
+          ctx.client = CLIENTS[terminal.deviceType] ?? 'POS';
+        }
       }
 
       // 4. The employee: on the POS from the PIN token, on the web from the account

@@ -29,6 +29,6 @@ case "$1" in
   type) $0 tap $2 || exit 1; sleep 1; adb -s $S shell input text "$(echo "$3" | sed 's/ /%s/g')"; sleep 1 ;;
   back) adb -s $S shell input keyevent 4; sleep 1 ;;
   link) adb -s $S shell am start -a android.intent.action.VIEW -d "posdev://run/$2" >/dev/null 2>&1; sleep 1.5 ;;
-  fix) adb -s $S reverse tcp:8081 tcp:8081 >/dev/null; adb -s $S reverse tcp:3000 tcp:3000 >/dev/null ;;
+  fix) adb -s $S reverse tcp:8081 tcp:8081 >/dev/null; adb -s $S reverse tcp:3000 tcp:3000 >/dev/null; adb -s $S reverse tcp:9001 tcp:9001 >/dev/null ;;  # Metro, the backend, the broker (chapter 41)
   *) sed -n 2,14p "$0" ;;
 esac
