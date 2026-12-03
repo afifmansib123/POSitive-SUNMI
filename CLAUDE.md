@@ -335,9 +335,11 @@ after the code, from the code:
 
 - What only a hand can check (a real scanner, a drawer, paper, a second device) is not left in
   prose. It is a row in the table "Hand tests waiting for the owner".
-- That table is the LAST section of every chapter document, carried forward whole from the
-  chapter before and added to; the same table is in `HANDOFF.md`. A row leaves only when the
-  owner says he did it.
+- That table and, after it, the questions for the customer are the END of every chapter
+  document (the owner's word, 2026-12-03: both together, to be worked through before the
+  payment gateways). Both are carried forward whole from the chapter before and added to, and
+  both are in `HANDOFF.md`, where the build script takes them from. A hand test leaves only
+  when the owner says he did it; a question only when the customer answered it.
 - The message that hands a chapter over ends with the full table.
 
 ### A new session
@@ -436,6 +438,9 @@ after the code, from the code:
 - On an edit, null takes a detail away, a field that is not sent stays, an empty text is refused.
 - A browser check waits for the page to say what happened ("Saved") before it reads the
   backend. A check that reads in the instant after a click fails on a slow machine.
+- `allInnerTexts()` and `count()` do not wait. After a click that changes the page, expect
+  something of the new page first (`toHaveCount`, `toHaveText`), then read. A check that
+  passes alone and fails in the full run has usually read too early (chapter 39).
 - A test must not look for a short pattern in text that holds random hex (ids, salts, hashes).
 
 ### Promotions and many prices on the web (chapter 26)
@@ -573,6 +578,24 @@ after the code, from the code:
 - Two rows made in one request have the same `created_at`: anything listed in "the order they
   were made" is then in the order of random ids. Sort what a person or a test will read.
 - Stopping a finishing run: stop its children too (see `HANDOFF.md`, "Waiting right now").
+
+### Transfers between the shops (chapter 39)
+
+- A transfer is one row (`stock_transfers`) for the whole journey: `in_transit`, `received` or
+  `cancelled`. Its stock moves go through `StockService.move` with the transfer's id as the
+  document: `transfer_out` from the sender on send (and back, with a plus, when taken back),
+  `transfer_in` into the receiver on receipt. Never write a level, a batch or a movement beside it.
+- The state changes by one `UPDATE ... WHERE status = 'in_transit' RETURNING`, the first
+  statement of the transaction. The request that gets no row back changes nothing and is
+  answered from what is stored.
+- Cost and batches are written on the line when the goods leave and used as written when they
+  arrive. Nothing is looked up again on receipt.
+- The same product in two shops is the row tied to the same row of the owner's list:
+  `source_id ?? id` on both sides (`TransferService.send`). Anything else that crosses from
+  one shop to another (a return at the other shop) finds its product the same way.
+- The receiver answers every line; the page never fills in what arrived by itself.
+- What is on the way is in no shop's stock. A figure for the owner that adds up stock adds
+  what is on the way, or says that it does not.
 
 ## Pricing
 

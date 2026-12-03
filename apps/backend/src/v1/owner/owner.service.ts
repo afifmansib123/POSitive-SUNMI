@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { AppError } from '../../common/app-error.js';
 import { type Db, InjectDb } from '../../db/db.module.js';
 import { accountShops } from '../identity/auth/schemas/account.schema.js';
 import { shops } from '../organization/shop/schemas/shop.schema.js';
 import type { Range } from '../reports/range.js';
 import { ReportService } from '../reports/report.service.js';
+import { stockTransfers } from '../stock/schemas/transfer.schema.js';
 
 type Money = Record<string, number>;
 const OVERVIEW = ['sales', 'total', 'refunds', 'refundTotal', 'net', 'netVat', 'netBase', 'cost', 'profit', 'promotions', 'discounts', 'offline', 'flagged'] as const;
@@ -76,6 +78,56 @@ export class OwnerService {
       },
       stock: add(each.map((e) => e.stock), ['variants', 'value', 'negative'] as const),
     };
-    return { from: range.from, to: range.to, shops: each, together };
+    return { from: range.from, to: range.to, shops: each, together, transit: await this.transit(mine.map((s) => s.id)) };
+  }
+
+  // Goods on their way between the shops (HQ-019, AC-29): sent, and received by nobody yet.
+  // They are in no shop's stock, so without this line the owner's stock would simply be smaller
+  // while a van is on the road. Not a figure of the chosen days: what is on the way NOW.
+  private async transit(shopIds: string[]) {
+    const from = alias(shops, 'from_shop'), to = alias(shops, 'to_shop');
+    const items = await this.db
+      .select({ id: stockTransfers.id, number: stockTransfers.number, fromCode: from.code, fromName: from.name, toCode: to.code, toName: to.name, lines: stockTransfers.lines, value: stockTransfers.value, sentAt: stockTransfers.sentAt })
+      .from(stockTransfers).innerJoin(from, eq(from.id, stockTransfers.fromShopId)).innerJoin(to, eq(to.id, stockTransfers.toShopId))
+      .where(and(inArray(stockTransfers.fromShopId, shopIds), eq(stockTransfers.status, 'in_transit'))).orderBy(asc(stockTransfers.sentAt), asc(stockTransfers.serial));
+    return { count: items.length, value: items.reduce((t, x) => t + x.value, 0), items: items.slice(0, 50) };
+  }
+
+  // GET /owner/stock: each thing, with how much of it every shop has and how much is on the way
+  // (HQ-019). "The same thing" in two shops is two rows tied to one row of the owner's list
+  // (chapter 38), so the key of a line is source ?? id. A product a shop keeps for itself is
+  // a line that only that shop has an amount in.
+  async stock(accountId: string, q: { search?: string; page: number; pageSize: number }) {
+    const mine = await this.shops(accountId);
+    if (!mine.length) throw new AppError('NO_SHOP_ACCESS');
+    const shopList = mine.map((s) => ({ id: s.id, code: s.code, name: s.name, nameBn: s.nameBn }));
+    const inShops = sql`(${sql.join(mine.map((s) => sql`${s.id}::uuid`), sql`, `)})`;
+    const like = q.search ? `%${q.search.toLowerCase().replace(/[%_\\]/g, '\\$&')}%` : null;
+    const page = (await this.db.execute(sql`
+      select coalesce(v.source_id, v.id) as key,
+             coalesce(max(p.name) filter (where v.source_id is null), min(p.name)) as name,
+             coalesce(max(v.name) filter (where v.source_id is null), min(v.name)) as "variantName",
+             min(u.symbol) as unit, (count(*) over ())::int as total
+      from variants v join products p on p.id = v.product_id left join units u on u.id = p.unit_id
+      where v.shop_id in ${inShops} and v.deleted_at is null and p.deleted_at is null
+        ${like ? sql`and (lower(p.name) like ${like} or lower(coalesce(p.name_bn, '')) like ${like} or lower(coalesce(p.short_code, '')) like ${like})` : sql``}
+      group by 1 order by 2, 1 limit ${q.pageSize} offset ${(q.page - 1) * q.pageSize}`)).rows as { key: string; name: string; variantName: string; unit: string | null; total: number }[];
+    if (!page.length) return { shops: shopList, items: [], total: 0, page: q.page, pageSize: q.pageSize };
+    const keys = sql`(${sql.join(page.map((r) => sql`${r.key}::uuid`), sql`, `)})`;
+    const held = (await this.db.execute(sql`
+      select coalesce(v.source_id, v.id) as key, v.shop_id as "shopId", coalesce(sum(l.quantity), 0)::bigint as quantity
+      from variants v left join stock_levels l on l.shop_id = v.shop_id and l.variant_id = v.id
+      where v.shop_id in ${inShops} and v.deleted_at is null and coalesce(v.source_id, v.id) in ${keys} group by 1, 2`)).rows as { key: string; shopId: string; quantity: string }[];
+    const onTheWay = (await this.db.execute(sql`
+      select coalesce(v.source_id, v.id) as key, sum(tl.quantity)::bigint as quantity
+      from stock_transfer_lines tl join stock_transfers t on t.id = tl.transfer_id and t.status = 'in_transit' join variants v on v.id = tl.from_variant_id
+      where t.from_shop_id in ${inShops} and coalesce(v.source_id, v.id) in ${keys} group by 1`)).rows as { key: string; quantity: string }[];
+    const items = page.map((r) => {
+      const byShop = Object.fromEntries(mine.map((s) => [s.id, null as number | null])); // null: this shop does not have it
+      for (const h of held) if (h.key === r.key) byShop[h.shopId] = Number(h.quantity);
+      const inTransit = Number(onTheWay.find((t) => t.key === r.key)?.quantity ?? 0);
+      return { key: r.key, name: r.name, variantName: r.variantName, unit: r.unit, byShop, inTransit, total: Object.values(byShop).reduce<number>((t, x) => t + (x ?? 0), 0) + inTransit };
+    });
+    return { shops: shopList, items, total: page[0]!.total, page: q.page, pageSize: q.pageSize };
   }
 }

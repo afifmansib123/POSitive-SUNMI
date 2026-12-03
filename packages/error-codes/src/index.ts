@@ -100,6 +100,8 @@ export const ERRORS = {
   NOTHING_TO_ORDER: { code: '200104', http: 409, en: 'Nothing on this list can be ordered now: it is on order already, or no quantity is set.', bn: 'এই তালিকার কিছুই এখন অর্ডার করা যাচ্ছে না: আগেই অর্ডার করা আছে, অথবা পরিমাণ ঠিক করা নেই।' },
   STOCK_INSUFFICIENT: { code: '200001', http: 409, en: 'Not enough stock for this sale.', bn: 'এই বিক্রয়ের জন্য যথেষ্ট স্টক নেই।' },
   STOCK_DOCUMENT_SUBMITTED: { code: '200002', http: 409, en: 'This stock document was already submitted and cannot be changed.', bn: 'এই স্টক ডকুমেন্টটি ইতিমধ্যে জমা হয়েছে, পরিবর্তন করা যাবে না।' },
+  TRANSFER_NOT_TIED: { code: '200003', http: 422, en: 'The other shop does not have these products from the shared list yet. Push the list into it first.', bn: 'অন্য দোকানে যৌথ তালিকার এই পণ্যগুলো এখনও নেই। আগে তালিকাটি সেখানে পুশ করুন।' },
+  TRANSFER_NOT_IN_TRANSIT: { code: '200004', http: 409, en: 'This transfer is no longer on its way: it was received or taken back.', bn: 'এই ট্রান্সফার আর পথে নেই: এটি গ্রহণ করা হয়েছে বা ফিরিয়ে নেওয়া হয়েছে।' },
   // 21xxxx customers and store credit
   CUSTOMER_PHONE_TAKEN: { code: '210001', http: 409, en: 'A customer with this phone number already exists.', bn: 'এই ফোন নম্বরে একজন গ্রাহক ইতিমধ্যে আছেন।' },
   CUSTOMER_NOT_FOUND: { code: '210002', http: 404, en: 'This customer is not known here.', bn: 'এই গ্রাহক এখানে নেই।' },

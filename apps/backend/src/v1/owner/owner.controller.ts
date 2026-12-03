@@ -10,6 +10,7 @@ import { OwnerService } from './owner.service.js';
 // A push into one shop: with the prices of the list, or only what the products are.
 const pushDto = z.object({ targetShopId: z.uuid(), prices: z.boolean().default(true) });
 const checkDto = z.object({ target: z.uuid(), prices: z.enum(['true', 'false']).default('true') });
+const stockDto = z.object({ search: z.string().trim().min(1).max(60).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(50) });
 const rangeDto = z.object({ from: z.string().max(10).optional(), to: z.string().max(10).optional() });
 
 // The owner's view is asked for without a shop: it is about all the shops the account owns.
@@ -48,6 +49,12 @@ export class OwnerController {
   @Put('catalogue/pushes/:id')
   startPush(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(pushDto)) dto: z.infer<typeof pushDto>) {
     return this.pushes.start(ctx.accountId, id, dto);
+  }
+
+  // Each thing in every shop, and what is on the way between them (chapter 39).
+  @Get('stock')
+  stock(@Ctx() ctx: RequestContext, @Query(new ZodPipe(stockDto)) q: z.infer<typeof stockDto>) {
+    return this.owner.stock(ctx.accountId, q);
   }
 
   @Get('view')

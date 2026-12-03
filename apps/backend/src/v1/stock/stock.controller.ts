@@ -4,8 +4,10 @@ import { AppError } from '../../common/app-error.js';
 import { Ctx, type RequestContext, RequirePermission } from '../../common/request-context.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { expiringDto, levelPatchDto, levelsSinceDto, listStockDto, type StockDocumentDto, stockDocumentDto } from './dto/stock.dto.js';
+import { listTransfersDto, type ListTransfersDto, type ReceiveDto, receiveDto, type TransferDto, transferDto } from './dto/transfer.dto.js';
 import { StockDocumentService } from './stock-document.service.js';
 import { StockQueryService } from './stock-query.service.js';
+import { TransferService } from './transfer.service.js';
 
 const listDocumentsDto = z.object({
   type: z.enum(['in', 'out', 'loss', 'stocktake', 'opening']).optional(), status: z.enum(['held', 'submitted', 'wiped']).optional(),
@@ -25,6 +27,7 @@ export class StockController {
   constructor(
     private readonly documents: StockDocumentService,
     private readonly stock: StockQueryService,
+    private readonly transfers: TransferService,
   ) {}
 
   @Get('stock')
@@ -72,5 +75,32 @@ export class StockController {
   @Put('stock-documents/:id') @RequirePermission('STOCK_DOCUMENTS')
   putDocument(@Ctx() ctx: RequestContext, @Id() id: string, @Body(new ZodPipe(stockDocumentDto)) dto: StockDocumentDto) {
     return this.documents.put(ctx, id, dto);
+  }
+
+  // ----- between the shops of one owner (chapter 39) -----
+  // 'shops' is declared before ':id': a route is matched in the order it is written.
+  @Get('stock-transfers/shops')
+  transferShops(@Ctx() ctx: RequestContext) {
+    return this.transfers.shops(shop(ctx));
+  }
+  @Get('stock-transfers')
+  listTransfers(@Ctx() ctx: RequestContext, @Query(new ZodPipe(listTransfersDto)) q: ListTransfersDto) {
+    return this.transfers.list(shop(ctx), q);
+  }
+  @Get('stock-transfers/:id')
+  getTransfer(@Ctx() ctx: RequestContext, @Id() id: string) {
+    return this.transfers.get(shop(ctx), id);
+  }
+  @Put('stock-transfers/:id') @RequirePermission('STOCK_DOCUMENTS')
+  sendTransfer(@Ctx() ctx: RequestContext, @Id() id: string, @Body(new ZodPipe(transferDto)) dto: TransferDto) {
+    return this.transfers.send(ctx, id, dto);
+  }
+  @Put('stock-transfers/:id/receive') @RequirePermission('STOCK_DOCUMENTS')
+  receiveTransfer(@Ctx() ctx: RequestContext, @Id() id: string, @Body(new ZodPipe(receiveDto)) dto: ReceiveDto) {
+    return this.transfers.receive(ctx, id, dto);
+  }
+  @Put('stock-transfers/:id/cancel') @RequirePermission('STOCK_DOCUMENTS')
+  cancelTransfer(@Ctx() ctx: RequestContext, @Id() id: string) {
+    return this.transfers.cancel(ctx, id);
   }
 }

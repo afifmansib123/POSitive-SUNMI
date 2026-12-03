@@ -18,6 +18,9 @@ export interface Moved {
   avgCost: number;
   unitCost: number; // what this movement was valued at
   wentNegative: boolean;
+  // For stock going out: the dated goods it was taken from, earliest expiry first. What a
+  // transfer needs to let them arrive with their batch and expiry (chapter 39).
+  taken: { batchNo: string | null; expiry: string | null; quantity: number }[];
 }
 
 // The one way stock changes. Sales, refunds and stock documents all call move(), inside their
@@ -54,12 +57,13 @@ export class StockService {
         .returning({ quantity: stockLevels.quantity, avgCost: stockLevels.avgCost });
       const unitCost = incoming ? m.unitCost! : level!.avgCost;
 
-      if (m.quantity < 0) await this.takeFromBatches(tx, shopId, m.variantId, -m.quantity);
+      let taken: Moved['taken'] = [];
+      if (m.quantity < 0) taken = await this.takeFromBatches(tx, shopId, m.variantId, -m.quantity);
       else if (m.batch && (m.batch.batchNo || m.batch.expiry)) {
         await tx.insert(stockBatches).values({ shopId, variantId: m.variantId, batchNo: m.batch.batchNo ?? null, expiry: m.batch.expiry ?? null, received: m.quantity, remaining: m.quantity, unitCost, documentId, receivedAt: at });
       }
       await tx.insert(stockMovements).values({ shopId, variantId: m.variantId, type: m.type, quantity: m.quantity, balanceAfter: level!.quantity, unitCost, documentId, note: m.note ?? null, at });
-      out[i] = { variantId: m.variantId, quantity: level!.quantity, avgCost: level!.avgCost, unitCost, wentNegative: m.quantity < 0 && level!.quantity < 0 };
+      out[i] = { variantId: m.variantId, quantity: level!.quantity, avgCost: level!.avgCost, unitCost, wentNegative: m.quantity < 0 && level!.quantity < 0, taken };
     }
     return out;
   }
@@ -85,17 +89,20 @@ export class StockService {
   // the batches say which dated goods are still on the shelf.
   private async takeFromBatches(tx: Tx, shopId: string, variantId: string, quantity: number) {
     const batches = await tx
-      .select({ id: stockBatches.id, remaining: stockBatches.remaining })
+      .select({ id: stockBatches.id, remaining: stockBatches.remaining, batchNo: stockBatches.batchNo, expiry: stockBatches.expiry })
       .from(stockBatches)
       .where(and(eq(stockBatches.shopId, shopId), eq(stockBatches.variantId, variantId), gt(stockBatches.remaining, 0)))
       .orderBy(sql`${stockBatches.expiry} asc nulls last`, asc(stockBatches.receivedAt), asc(stockBatches.id));
     let left = quantity;
+    const taken: Moved['taken'] = [];
     for (const b of batches) {
       if (left <= 0) break;
       const take = Math.min(left, b.remaining);
       await tx.update(stockBatches).set({ remaining: b.remaining - take }).where(eq(stockBatches.id, b.id));
+      taken.push({ batchNo: b.batchNo, expiry: b.expiry, quantity: take });
       left -= take;
     }
+    return taken;
   }
 }
 

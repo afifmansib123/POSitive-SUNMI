@@ -34,6 +34,8 @@ export function explain(e: unknown, lang: Lang): string {
   if (e.key === 'UNREACHABLE') return t('unreachable');
   const words = e.key in ERRORS ? ERRORS[e.key as ErrorKey][lang] : e.message;
   if (e.key === 'BARCODE_TAKEN' && e.details && typeof e.details === 'object' && 'product' in e.details) return `${words} ${t('takenBy', { product: String(e.details.product) })}`;
+  // Which products the other shop does not have (chapter 39): the backend names them.
+  if (e.key === 'TRANSFER_NOT_TIED' && Array.isArray(e.details)) return `${words} (${e.details.map((d: { message: string }) => d.message).join(', ')})`;
   if (e.key === 'VALIDATION' && Array.isArray(e.details) && e.details[0]?.message) return `${words} (${e.details.map((d: { path?: string; message: string }) => [d.path, d.message].filter(Boolean).join(': ')).join('; ')})`;
   return words;
 }

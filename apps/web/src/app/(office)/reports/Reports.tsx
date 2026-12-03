@@ -221,7 +221,7 @@ export function CloseReport({ data: d, terminals }: { data: DailyClose; terminal
   );
 }
 
-const MOVEMENT: Record<string, Word> = { sale: 'mSale', refund: 'mRefund', stock_in: 'mStockIn', stock_out: 'mStockOut', loss: 'mLoss', stocktake: 'mStocktake' };
+const MOVEMENT: Record<string, Word> = { sale: 'mSale', refund: 'mRefund', stock_in: 'mStockIn', stock_out: 'mStockOut', loss: 'mLoss', stocktake: 'mStocktake', transfer_out: 'mTransferOut', transfer_in: 'mTransferIn' };
 
 export function StockReportView({ data: d }: { data: StockReport }) {
   const { t, money } = useWords();

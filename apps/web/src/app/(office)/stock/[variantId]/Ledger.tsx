@@ -6,9 +6,9 @@ import type { Word } from '@/lib/words';
 import { ExportButton } from '@/ui/Report';
 import { useWords } from '@/ui/Words';
 
-const KIND: Record<MovementType, Word> = { sale: 'mSale', refund: 'mRefund', stock_in: 'mStockIn', stock_out: 'mStockOut', loss: 'mLoss', stocktake: 'mStocktake' };
+const KIND: Record<MovementType, Word> = { sale: 'mSale', refund: 'mRefund', stock_in: 'mStockIn', stock_out: 'mStockOut', loss: 'mLoss', stocktake: 'mStocktake', transfer_out: 'mTransferOut', transfer_in: 'mTransferIn' };
 // Where the document behind a movement can be read: a stock document, a sale, a return (chapter 28).
-const PAGE: Record<MovementType, string> = { stock_in: '/stock/documents/', stock_out: '/stock/documents/', loss: '/stock/documents/', stocktake: '/stock/documents/', sale: '/sales/', refund: '/sales/returns/' };
+const PAGE: Record<MovementType, string> = { stock_in: '/stock/documents/', stock_out: '/stock/documents/', loss: '/stock/documents/', stocktake: '/stock/documents/', sale: '/sales/', refund: '/sales/returns/', transfer_out: '/stock/transfers/', transfer_in: '/stock/transfers/' };
 
 // Only reads: every figure here was stored by StockService.move (chapter 8). The newest first.
 export function Ledger({ row, movements, batches }: { row: StockRow; movements: Movement[]; batches: Batch[] }) {

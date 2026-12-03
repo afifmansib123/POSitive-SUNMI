@@ -18,7 +18,7 @@ const M = (money: number): Cell => ({ money });
 // is the backend's sum of them. Nothing is added up here.
 // It is drawn for a phone first (AC-20): tiles for the day, and tables that scroll sideways.
 export function OwnerView({ data: d, today, refused }: { data: OwnerViewData; today: string; refused: boolean }) {
-  const { t, name, money, rate, lang } = useWords();
+  const { t, name, money, rate, lang, when } = useWords();
   const [problem, setProblem] = useState<string | null>(null);
   // Into one of the shops: the same thing the shop picker does (WS-002).
   const enter = async (shopId: string) => {
@@ -34,7 +34,7 @@ export function OwnerView({ data: d, today, refused }: { data: OwnerViewData; to
     <>
       <div className="who">
         <h1>{t('oTitle')}</h1><span className="grow" />
-        <Link className="quiet" data-testid="to-catalogue" href="/owner/catalogue">{t('scTitle')}</Link><Link className="quiet" data-testid="to-shops" href="/shops">{t('oPick')}</Link><LanguageButton /><SignOutButton />
+        <Link className="quiet" data-testid="to-catalogue" href="/owner/catalogue">{t('scTitle')}</Link><Link className="quiet" data-testid="to-stock" href="/owner/stock">{t('oStockAcross')}</Link><Link className="quiet" data-testid="to-shops" href="/shops">{t('oPick')}</Link><LanguageButton /><SignOutButton />
       </div>
       <div className="bar">
         <form action="/owner" method="get" className="filters" data-testid="range">
@@ -102,6 +102,24 @@ export function OwnerView({ data: d, today, refused }: { data: OwnerViewData; to
           ]} />
         </section>
       ))}
+      {/* What is on the way between the shops NOW, whatever days were asked for (HQ-019). It is
+          in no shop's stock value above until it is received. */}
+      {d.shops.length > 1 ? (
+        <section data-testid="transit">
+          <h2>{t('oTransit')}</h2>
+          {d.transit.count === 0 ? <p className="muted" data-testid="transit-none">{t('oTransitNone')}</p> : (
+            <>
+              <p data-testid="transit-said">{t('oTransitSaid', { n: d.transit.count, value: money(d.transit.value) })}</p>
+              <div className="scroll">
+                <table data-testid="transit-table">
+                  <thead><tr><th>{t('trNumber')}</th><th>{t('trSentAt')}</th><th>{t('trFrom')}</th><th>{t('trTo')}</th><th className="num">{t('colLines')}</th><th className="num">{t('trValue')}</th></tr></thead>
+                  <tbody>{d.transit.items.map((x) => <tr key={x.id} data-testid="transit-row"><td>{x.number}</td><td>{when(x.sentAt)}</td><td>{x.fromName} ({x.fromCode})</td><td>{x.toName} ({x.toCode})</td><td className="num">{x.lines}</td><td className="num">{money(x.value)}</td></tr>)}</tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+      ) : null}
       <ReportTable table={figures} />
       <ReportTable table={payments} empty={t('rNothing')} />
       <ReportTable table={vat} empty={t('rNothing')} />

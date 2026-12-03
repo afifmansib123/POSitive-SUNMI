@@ -11,13 +11,15 @@ import { Button, Notice, useReady } from '@/ui/bits';
 import { ExportButton } from '@/ui/Report';
 import { useWords } from '@/ui/Words';
 
-// The two parts of every stock page: what is on the shelf, and the documents that changed it.
-export function StockTabs({ here }: { here: 'list' | 'documents' }) {
+// The parts of every stock page: what is on the shelf, the documents that changed it, and what
+// goes between this shop and the owner's other shops (chapter 39).
+export function StockTabs({ here }: { here: 'list' | 'documents' | 'transfers' }) {
   const { t } = useWords();
   return (
     <nav className="tabs">
       <Link href="/stock" data-testid="tab-stock" className={here === 'list' ? 'here' : ''}>{t('stockList')}</Link>
       <Link href="/stock/documents" data-testid="tab-documents" className={here === 'documents' ? 'here' : ''}>{t('stockDocuments')}</Link>
+      <Link href="/stock/transfers" data-testid="tab-transfers" className={here === 'transfers' ? 'here' : ''}>{t('trTab')}</Link>
     </nav>
   );
 }

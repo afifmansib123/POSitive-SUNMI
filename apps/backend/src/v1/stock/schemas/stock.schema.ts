@@ -26,7 +26,8 @@ export const stockLevels = pgTable(
   (t) => [primaryKey({ columns: [t.shopId, t.variantId] }), index('stock_levels_shop_updated').on(t.shopId, t.updatedAt)],
 );
 
-export const MOVEMENT_TYPES = ['sale', 'refund', 'stock_in', 'stock_out', 'loss', 'stocktake'] as const;
+// transfer_out, transfer_in: goods sent to and arrived from another shop of the owner (chapter 39).
+export const MOVEMENT_TYPES = ['sale', 'refund', 'stock_in', 'stock_out', 'loss', 'stocktake', 'transfer_out', 'transfer_in'] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
 export const stockMovements = pgTable(

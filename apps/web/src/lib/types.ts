@@ -30,7 +30,7 @@ export interface ImportResult {
 // Stock (chapters 8 and 24).
 export interface StockRow { variantId: string; productId: string; name: string; nameBn: string | null; variantName: string; unit: string; quantity: number; avgCost: number; value: number; minStock: number | null; soldOut: boolean }
 export interface StockList { items: StockRow[]; total: number; value: number; page: number; pageSize: number }
-export type MovementType = 'sale' | 'refund' | 'stock_in' | 'stock_out' | 'loss' | 'stocktake';
+export type MovementType = 'sale' | 'refund' | 'stock_in' | 'stock_out' | 'loss' | 'stocktake' | 'transfer_out' | 'transfer_in';
 export interface Movement { id: string; type: MovementType; quantity: number; balanceAfter: number; unitCost: number; documentId: string; note: string | null; at: string }
 export interface Batch { id: string; batchNo: string | null; expiry: string | null; remaining: number; unitCost: number }
 export type DocumentType = 'in' | 'out' | 'loss' | 'stocktake' | 'opening';

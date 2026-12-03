@@ -9,6 +9,8 @@ In the template, on a line of its own inside a code fence:
                                                      from the first line that contains the first
                                                      text up to (not including) the next line that
                                                      contains the second
+  {{between:path|text on the first line|}}          with nothing after the second bar: up to the
+                                                     end of the file
 Paths are from the repository's root. It fails, and writes nothing, if a marker is not found.
 The template is a working file: keep it outside the repository (for example ~/.positive-dev/).
 """
@@ -24,7 +26,7 @@ def between(m):
     path, start, end = m.group(1).split('|')
     lines = open(os.path.join(root, path)).read().split('\n')
     i = next(k for k, l in enumerate(lines) if start in l)
-    j = next(k for k, l in enumerate(lines) if end in l and k > i)
+    j = next(k for k, l in enumerate(lines) if end in l and k > i) if end else len(lines)
     return '\n'.join(lines[i:j]).rstrip('\n')
 
 src = re.sub(r'\{\{file:([^}]+)\}\}', whole, src)
