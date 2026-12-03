@@ -1,11 +1,15 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Ctx, type RequestContext } from '../../common/request-context.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { rangeOf } from '../reports/range.js';
+import { CataloguePushService } from './catalogue-push.service.js';
 import { OwnerService } from './owner.service.js';
 
 // from and to: a day (2026-11-29) or a month (2026-11). Left out: today. See reports/range.ts.
+// A push into one shop: with the prices of the list, or only what the products are.
+const pushDto = z.object({ targetShopId: z.uuid(), prices: z.boolean().default(true) });
+const checkDto = z.object({ target: z.uuid(), prices: z.enum(['true', 'false']).default('true') });
 const rangeDto = z.object({ from: z.string().max(10).optional(), to: z.string().max(10).optional() });
 
 // The owner's view is asked for without a shop: it is about all the shops the account owns.
@@ -13,11 +17,37 @@ const rangeDto = z.object({ from: z.string().max(10).optional(), to: z.string().
 // and an account that owns nothing is answered NO_SHOP_ACCESS.
 @Controller('owner')
 export class OwnerController {
-  constructor(private readonly owner: OwnerService) {}
+  constructor(
+    private readonly owner: OwnerService,
+    private readonly pushes: CataloguePushService,
+  ) {}
 
   @Get('shops')
   shops(@Ctx() ctx: RequestContext) {
     return this.owner.shops(ctx.accountId);
+  }
+
+  // ----- the shared catalogue (chapter 38) -----
+  @Get('catalogue')
+  catalogue(@Ctx() ctx: RequestContext) {
+    return this.pushes.summary(ctx.accountId);
+  }
+  @Get('catalogue/check')
+  check(@Ctx() ctx: RequestContext, @Query(new ZodPipe(checkDto)) q: z.infer<typeof checkDto>) {
+    return this.pushes.check(ctx.accountId, q.target, q.prices === 'true');
+  }
+  @Get('catalogue/pushes')
+  listPushes(@Ctx() ctx: RequestContext) {
+    return this.pushes.list(ctx.accountId);
+  }
+  @Get('catalogue/pushes/:id')
+  getPush(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.pushes.get(ctx.accountId, id);
+  }
+  // PUT with an id the page made up: starting the same push twice starts it once.
+  @Put('catalogue/pushes/:id')
+  startPush(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(pushDto)) dto: z.infer<typeof pushDto>) {
+    return this.pushes.start(ctx.accountId, id, dto);
   }
 
   @Get('view')

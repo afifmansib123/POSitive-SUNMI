@@ -51,6 +51,8 @@ export const ERRORS = {
   VARIANT_IS_DEFAULT: { code: '150008', http: 409, en: 'Make another variant the default first.', bn: 'আগে অন্য একটি ভ্যারিয়েন্টকে ডিফল্ট করুন।' },
   IMPORT_IN_USE: { code: '150009', http: 409, en: 'Something was sold, counted or moved since this import. It is no trial any more and cannot be wiped.', bn: 'এই আমদানির পর কিছু বিক্রি, গণনা বা স্থানান্তর হয়েছে। এটি আর পরীক্ষামূলক নয় এবং মুছে ফেলা যাবে না।' },
   IMPORT_WIPED: { code: '150010', http: 409, en: 'This import was wiped. Start a new one.', bn: 'এই আমদানি মুছে ফেলা হয়েছে। নতুন একটি শুরু করুন।' },
+  PUSH_RUNNING: { code: '150011', http: 409, en: 'A push into this shop is still running. Wait for it to finish.', bn: 'এই দোকানে একটি পুশ এখনও চলছে। শেষ হওয়া পর্যন্ত অপেক্ষা করুন।' },
+  PUSH_NOT_THIS_SHOP: { code: '150012', http: 422, en: 'This shop keeps the list. The list is pushed into the other shops.', bn: 'এই দোকানেই তালিকা রাখা হয়। তালিকা অন্য দোকানগুলোতে পাঠানো হয়।' },
   // 16xxxx pricing: VAT items, promotions, price check
   VAT_ITEM_NAME_TAKEN: { code: '160001', http: 409, en: 'A VAT item with this name already exists.', bn: 'এই নামে একটি ভ্যাট আইটেম ইতিমধ্যে আছে।' },
   VAT_ITEM_IN_USE: { code: '160002', http: 409, en: 'Categories still use this VAT item.', bn: 'ক্যাটাগরিতে এখনও এই ভ্যাট আইটেম ব্যবহৃত হচ্ছে।' },

@@ -15,6 +15,7 @@ export const units = pgTable(
     allowsDecimal: boolean().notNull().default(false),
     // Only for weight units, so a scale reading in grams can be converted: g = 1, kg = 1000.
     gramsPerUnit: integer(),
+    sourceId: uuid(), // the same unit in the owner's list (chapter 38)
     rev: bigint({ mode: 'number' }).notNull(),
     deletedAt: timestamp({ withTimezone: true }),
   },

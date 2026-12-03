@@ -63,6 +63,7 @@ import { CustomersController } from './customers/customers.controller.js';
 import { StoreCreditService } from './customers/store-credit.service.js';
 import { OwnerController } from './owner/owner.controller.js';
 import { OwnerService } from './owner/owner.service.js';
+import { CataloguePushService } from './owner/catalogue-push.service.js';
 import { ReportService } from './reports/report.service.js';
 import { ReportsController } from './reports/reports.controller.js';
 
@@ -78,7 +79,7 @@ import { ReportsController } from './reports/reports.controller.js';
     CatalogueWriter, UnitService, CategoryService, ProductService, ImportService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,
     ActorService, ShiftService, SaleService, HeldSaleService, RefundService, VoidService,
-    StockService, StockDocumentService, StockQueryService, ReportService, PurchasingService, ReorderService, SupplierReturnService, CustomerService, StoreCreditService, OwnerService,
+    StockService, StockDocumentService, StockQueryService, ReportService, PurchasingService, ReorderService, SupplierReturnService, CustomerService, StoreCreditService, OwnerService, CataloguePushService,
     PaymentMethodService, ProviderPaymentService, SalePaymentService, ReconciliationService,
     // The one place that decides which provider the backend talks to. A real provider is one more line here.
     { provide: PAYMENT_PROVIDER, useFactory: () => (env.PAYMENT_PROVIDER === 'test' ? new TestProvider() : null) },

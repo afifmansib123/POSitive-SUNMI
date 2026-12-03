@@ -551,6 +551,29 @@ after the code, from the code:
   (the first of three takes the share rounded down), and when the page disagrees, find out
   which of the two is wrong before changing either.
 
+### The shared product list (chapter 38)
+
+- The owner's list is the catalogue of the owner's first shop (the shop whose id is the
+  group's id). There is no other copy and no page that edits "the list" apart from that shop.
+- A shop's row is tied to the list by `source_id` (products, variants, categories, units).
+  Only a push writes it. Never match two shops' products by name; a product not yet tied is
+  matched once, by a barcode, and only when the barcodes lead to one untied product.
+- What a push decides is `PushJob` (`owner/push-job.ts`), which has no database in it. A check
+  and a push run the same job; anything new a push should do is decided there, and written by
+  `CataloguePushService.apply`, never decided in the service.
+- A push writes into a shop only through that shop's `CatalogueWriter.write`, in slices, with
+  the task's row updated in the same transaction. It writes only fields that differ: a push
+  that changes nothing opens no transaction and moves no revision.
+- Never pushed: stock, costs, promotions, suppliers, settings, payment methods. A VAT item a
+  shop has is never changed by a push; one it lacks is made.
+- Nothing a push meets is deleted. What left the list goes off sale.
+- A task is started by `PUT` under an id the page made, and worked on after the answer. A
+  test waits for it by asking for the task until it is no longer running; it never sleeps a
+  fixed time and never reads the shop before the task says done.
+- Two rows made in one request have the same `created_at`: anything listed in "the order they
+  were made" is then in the order of random ids. Sort what a person or a test will read.
+- Stopping a finishing run: stop its children too (see `HANDOFF.md`, "Waiting right now").
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

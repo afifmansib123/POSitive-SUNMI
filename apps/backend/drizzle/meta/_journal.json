@@ -99,6 +99,13 @@
       "when": 1796291004450,
       "tag": "0013_shop_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796292864211,
+      "tag": "0014_shared_catalogue",
+      "breakpoints": true
     }
   ]
 }

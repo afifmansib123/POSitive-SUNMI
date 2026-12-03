@@ -184,6 +184,7 @@ export function EditProduct({ product, lists }: { product: Product; lists: Lists
     <>
       <p><Link href="/products" data-testid="back">{t('back')}</Link></p>
       {edit ? null : <Notice id="read-only" bad={false}>{t('notAllowedHere')}</Notice>}
+      {p.sourceId ? <Notice id="from-list">{t('scFromList')}</Notice> : null}
       {/* The key makes the form start again from what was saved: the fields are the product's, not the page's. */}
       <DetailsCard key={`${p.id}:${p.version}`} p={p} lists={lists} edit={edit} busy={busy} said={saidAt('product')}
         onSave={(d) => act('product', () => api<Product>('PATCH', `/products/${p.id}`, { ...sendDetails(d), version: p.version }))} onRemove={remove} />

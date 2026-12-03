@@ -14,6 +14,7 @@ export const categories = pgTable(
     // Which VAT its products carry. Empty = the shop's regime decides (setting tax.regime).
     vatItemId: uuid().references(() => vatItems.id),
     sortOrder: integer().notNull().default(0),
+    sourceId: uuid(), // the same category in the owner's list (chapter 38)
     rev: bigint({ mode: 'number' }).notNull(),
     deletedAt: timestamp({ withTimezone: true }),
   },

@@ -4,6 +4,7 @@ export interface Variant { id: string; version: number; name: string; price: num
 export interface Product {
   id: string; version: number; name: string; nameBn: string | null; categoryId: string; unitId: string; priceMethod: 'piece' | 'weight';
   brand: string | null; supplierItemCode: string | null; shortCode: string | null; status: Status; variants: Variant[];
+  sourceId?: string | null; // tied to the owner's list (chapter 38): the next push brings it back to what the list says
 }
 export type Status = 'on_sale' | 'off_sale';
 export interface Category { id: string; version: number; name: string; nameBn: string | null; vatItemId: string | null; sortOrder: number }

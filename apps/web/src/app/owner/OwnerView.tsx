@@ -34,7 +34,7 @@ export function OwnerView({ data: d, today, refused }: { data: OwnerViewData; to
     <>
       <div className="who">
         <h1>{t('oTitle')}</h1><span className="grow" />
-        <Link className="quiet" data-testid="to-shops" href="/shops">{t('oPick')}</Link><LanguageButton /><SignOutButton />
+        <Link className="quiet" data-testid="to-catalogue" href="/owner/catalogue">{t('scTitle')}</Link><Link className="quiet" data-testid="to-shops" href="/shops">{t('oPick')}</Link><LanguageButton /><SignOutButton />
       </div>
       <div className="bar">
         <form action="/owner" method="get" className="filters" data-testid="range">

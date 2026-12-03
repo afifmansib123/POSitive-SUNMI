@@ -30,7 +30,8 @@ export const products = pgTable(
     shortCode: varchar({ length: 12 }),
     imageUrl: varchar({ length: 300 }),
     status: varchar({ length: 10 }).notNull().default('on_sale'), // on_sale | off_sale
-    // Set when the product was pushed from the owner's shared catalogue (second-shop chapter).
+    // Set when the product is tied to the owner's list (chapter 38): the id of the same product
+    // in the shop that keeps the list. Written by a push and by nothing else.
     sourceId: uuid(),
     // Set when an import made the product (chapter 24): the run it came from, so a trial run can be wiped.
     importId: uuid(),
@@ -42,6 +43,7 @@ export const products = pgTable(
     index('products_shop_rev').on(t.shopId, t.rev, t.id),
     index('products_shop_category').on(t.shopId, t.categoryId),
     index('products_import').on(t.importId).where(sql`${t.importId} is not null`),
+    index('products_source').on(t.shopId, t.sourceId).where(sql`${t.sourceId} is not null`),
   ],
 );
 
@@ -59,6 +61,7 @@ export const variants = pgTable(
     // Exactly one variant per product is the default: the one a tap on the product card adds.
     isDefault: boolean().notNull().default(false),
     status: varchar({ length: 10 }).notNull().default('on_sale'),
+    sourceId: uuid(), // the same variant in the owner's list, as on the product (chapter 38)
     rev: bigint({ mode: 'number' }).notNull(),
     deletedAt: timestamp({ withTimezone: true }),
   },

@@ -24,3 +24,4 @@ export * from '../v1/payments/reconciliation/schemas/reconciliation.schema.js';
 export * from '../v1/sales/refund/schemas/refund.schema.js';
 export * from '../v1/stock/schemas/stock.schema.js';
 export * from '../v1/purchasing/schemas/purchasing.schema.js';
+export * from '../v1/owner/schemas/catalogue-push.schema.js';
