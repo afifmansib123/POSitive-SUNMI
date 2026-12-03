@@ -29,9 +29,13 @@ export function SaleView({ sale: s }: { sale: Sale }) {
     id: 'payments', title: t('rPayments'), head: [t('rMethod'), t('methodType'), t('rAmount'), t('sTendered'), t('sChange'), t('sRounding'), t('sReference')],
     rows: s.payments.map((p) => [p.methodName, type(p.method), M(p.amount), p.tendered === null ? null : M(p.tendered), p.change === null ? null : M(p.change), M(p.rounding), [p.reference, p.approvalCode, p.last4 ? `···· ${p.last4}` : null].filter(Boolean).join(' · ')]),
   };
+  // A credit note written in another shop of the owner (POS-134) is that shop's document: it is
+  // named with its shop and not linked, because it is not opened from here. The column is there
+  // only when there is such a note.
+  const elsewhere = s.creditNotes.some((c) => c.takenBackAt);
   const back: Table = {
-    id: 'credit-notes', title: t('rCreditNotes'), head: [t('rNumber'), t('rWhen'), t('rTotal'), t('rReason')],
-    rows: s.creditNotes.map((c) => [{ text: c.creditNoteNo, href: `/sales/returns/${c.id}` }, { when: c.refundedAt }, M(c.total), c.reason]),
+    id: 'credit-notes', title: t('rCreditNotes'), head: [t('rNumber'), t('rWhen'), t('rTotal'), t('rReason'), ...(elsewhere ? [t('sTakenBackAt')] : [])],
+    rows: s.creditNotes.map((c) => [c.takenBackAt ? c.creditNoteNo : { text: c.creditNoteNo, href: `/sales/returns/${c.id}` }, { when: c.refundedAt }, M(c.total), c.reason, ...(elsewhere ? [c.takenBackAt ? `${c.takenBackAt.name} (${c.takenBackAt.code})` : t('sHere')] : [])]),
   };
   return (
     <>
@@ -93,13 +97,16 @@ export function ReturnView({ refund: r }: { refund: Refund }) {
         <h2 data-testid="return-number">{r.creditNoteNo}</h2>
         <div className="grid">
           <div className="field"><span>{t('rWhen')}</span><output>{when(r.refundedAt)}</output></div>
-          <div className="field"><span>{t('rAgainst')}</span><output><Link href={`/sales/${r.saleId}`} data-testid="return-sale">{r.invoiceNo}</Link></output></div>
+          {/* a sale of another shop is not opened from here: its number, and who sold it */}
+          <div className="field"><span>{t('rAgainst')}</span><output>{r.otherShop ? <span data-testid="return-sale">{r.invoiceNo}</span> : <Link href={`/sales/${r.saleId}`} data-testid="return-sale">{r.invoiceNo}</Link>}</output></div>
+          {r.otherShop ? <div className="field"><span>{t('sSoldAt')}</span><output data-testid="return-sold-at">{name(r.otherShop.name, r.otherShop.nameBn)} ({r.otherShop.code})</output></div> : null}
           <div className="field"><span>{t('deviceCode')}</span><output>{r.terminalCode ?? ''}{r.terminalName ? ` · ${r.terminalName}` : ''}</output></div>
           <div className="field"><span>{t('sTakenBackBy')}</span><output data-testid="return-by">{r.employeeName ?? t('sUnknownEmployee')}</output></div>
           {r.customer ? <div className="field"><span>{t('cuCustomer')}</span><output><Link href={`/customers/${r.customer.id}`} data-testid="return-customer">{r.customer.name}</Link> · {r.customer.phone}</output></div> : null}
           {r.storeCredit ? <div className="field"><span>{t('cuCreditGiven')}</span><output data-testid="return-credit">{t('cuCreditNow', { amount: money(r.storeCredit.issued), balance: signed(r.storeCredit.balanceAfter) })}</output></div> : null}
           <div className="field long"><span>{t('rReason')}</span><output data-testid="return-reason">{r.reason ?? ''}</output></div>
         </div>
+        {r.otherShop ? <Notice id="return-other-shop" bad={false}>{t('sSoldAtNote', { shop: name(r.otherShop.name, r.otherShop.nameBn) })}</Notice> : null}
         {r.flagged ? <Notice id="return-flags" bad>{t('sFlagged')}: {r.flags.map((f) => f.code).join(', ')}</Notice> : null}
       </section>
       <Tiles tiles={[{ id: 'total', label: t('rRefunded'), value: money(r.total) }, { id: 'vat', label: t('rVatCol'), value: money(r.vat), note: t('sBeforeVat', { base: money(r.base) }) }]} />

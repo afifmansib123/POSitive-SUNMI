@@ -27,6 +27,7 @@
     "sync:timing": "tsx scripts/sync-timing.ts",
     "push:listen": "tsx scripts/push-listen.ts",
     "sell:demo": "tsx scripts/sell-demo.ts",
+    "second:shop": "tsx scripts/second-shop.ts",
     "report:timing": "tsx scripts/report-timing.ts",
     "typecheck": "pnpm -w build:packages && tsc --noEmit"
   },

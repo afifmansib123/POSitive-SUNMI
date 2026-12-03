@@ -1,6 +1,6 @@
 import { creditNoteReceipt } from '@positive/documents';
 import type { Cart, PricingResult } from '@positive/pricing';
-import { api } from './api';
+import { api, ApiError } from './api';
 import * as basket from './basket';
 import { meta, one, rows } from './db';
 import { openDrawer, print, printerInfo } from './hardware';
@@ -34,14 +34,22 @@ function returnedHere(saleId: string) {
   return back;
 }
 
-type AtBackend = { id: string; invoiceNo: string; soldAt: string; pricesIncludeVat: boolean; total: number; customer?: SaleCustomer | null; payments?: { methodId: string | null; method: string; methodName: string; amount: number }[]; lines: (Omit<KnownLine, 'lineId' | 'returned'> & { lineId: string; returned: number })[] };
+type AtBackend = { id: string; invoiceNo: string; soldAt: string; pricesIncludeVat: boolean; total: number; otherShop?: { id: string; code: string; name: string }; customer?: SaleCustomer | null; payments?: { methodId: string | null; method: string; methodName: string; amount: number }[]; lines: (Omit<KnownLine, 'lineId' | 'returned'> & { lineId: string; returned: number })[] };
+
+// The sale is not on this terminal and the backend did not answer: it may exist all the same.
+export class NoAnswer extends Error {}
 
 // Find a sale by its invoice number (typed, or scanned from the code on the receipt).
+// The backend looks in this shop and then in the owner's other shops (POS-134, chapter 40): a
+// sale of another shop comes back with `otherShop`, no method on its payments, and `notHere` on
+// a line this shop cannot take. Such a sale is never on this terminal, so it needs a
+// connection; "the backend said there is none" (null) and "nobody answered" (NoAnswer) are told apart.
 export async function findSale(invoiceNo: string): Promise<KnownSale | null> {
   const no = invoiceNo.trim().toUpperCase();
   const mine = one<{ id: string; body: string; made_at: string }>("select id, body, made_at from documents where kind = 'sale' and number = ?", [no]);
   // Ask the backend too when it can be asked: another terminal may have taken some of it back.
-  const theirs = await api<AtBackend>(`/sales/by-invoice/${encodeURIComponent(no)}`, { timeoutMs: 3000 }).catch(() => null);
+  let answered = true;
+  const theirs = await api<AtBackend>(`/sales/by-invoice/${encodeURIComponent(no)}`, { timeoutMs: 3000 }).catch((e) => { answered = e instanceof ApiError; return null; });
   if (mine) {
     const sale = JSON.parse(mine.body) as SaleBody;
     const here = returnedHere(mine.id);
@@ -58,10 +66,12 @@ export async function findSale(invoiceNo: string): Promise<KnownSale | null> {
       })),
     };
   }
+  if (!theirs && !answered) throw new NoAnswer();
   if (!theirs) return null;
   const here = returnedHere(theirs.id);
   return {
-    id: theirs.id, invoiceNo: theirs.invoiceNo, at: theirs.soldAt, pricesIncludeVat: theirs.pricesIncludeVat, total: theirs.total, local: false, customer: theirs.customer ?? null,
+    id: theirs.id, invoiceNo: theirs.invoiceNo, at: theirs.soldAt, pricesIncludeVat: theirs.pricesIncludeVat, total: theirs.total, local: false, otherShop: theirs.otherShop ?? null, customer: theirs.customer ?? null,
+    // a payment of another shop's sale carries no method: no way back but cash, credit or an exchange
     payments: (theirs.payments ?? []).flatMap((p) => (p.methodId ? [{ methodId: p.methodId, type: p.method, name: p.methodName, amount: p.amount }] : [])),
     lines: theirs.lines.map((l) => ({ ...l, returned: Math.max(l.returned, here.get(l.lineId) ?? 0) })),
   };
@@ -85,7 +95,7 @@ export const creditRoute = (sale: KnownSale) => {
 // The credit note of a stored refund, laid out for this device's paper.
 export async function creditNoteOf(id: string, reprint = false) {
   const d = one<{ body: string; number: string }>("select body, number from documents where id = ? and kind = 'refund'", [id])!;
-  const r = JSON.parse(d.body) as { invoiceNo: string; refundedAt: string; reason: string; kind: string; lines: { lineId: string; quantity: number; amounts: { total: number } }[]; totals: { base: number; sd: number; vat: number; total: number }; customer?: SaleCustomer | null; payments: { methodId?: string; exchangeSaleId?: string; amount: number; rounding?: number; reference?: string }[]; names: Record<string, { name: string; nameBn: string | null; unit: string | null }> };
+  const r = JSON.parse(d.body) as { invoiceNo: string; soldAt?: string; refundedAt: string; reason: string; kind: string; lines: { lineId: string; quantity: number; amounts: { total: number } }[]; totals: { base: number; sd: number; vat: number; total: number }; customer?: SaleCustomer | null; payments: { methodId?: string; exchangeSaleId?: string; amount: number; rounding?: number; reference?: string }[]; names: Record<string, { name: string; nameBn: string | null; unit: string | null }> };
   const paid = r.payments.find((p) => p.methodId);
   const cashId = one<{ id: string }>("select id from payment_methods where type = 'cash'")?.id;
   const by = paid && paid.methodId !== cashId ? one<{ name: string; nameBn: string | null; type: string }>('select name, name_bn as nameBn, type from payment_methods where id = ?', [paid.methodId!]) : undefined;
@@ -98,16 +108,22 @@ export async function creditNoteOf(id: string, reprint = false) {
     lines: r.lines.map((l) => ({ ...r.names[l.lineId]!, quantity: l.quantity, total: l.amounts.total })), totals: r.totals,
     credit: r.payments.find((p) => p.exchangeSaleId)?.amount ?? 0, cash: paid?.amount ?? 0, rounding: paid?.rounding ?? 0, method: by && !asCredit ? { ...by, reference: paid?.reference } : null,
     customer: asCredit && r.customer ? { name: r.customer.name, phone: r.customer.phone } : null,
-    storeCredit: asCredit ? { issued: paid!.amount, balanceAfter: creditAnswer(id)?.balanceAfter ?? null } : null, reprint,
+    storeCredit: asCredit ? { issued: paid!.amount, balanceAfter: creditAnswer(id)?.balanceAfter ?? null } : null, soldAt: r.soldAt ?? null, reprint,
   }, receiptOptions(paper));
 }
 const printCreditNote = async (id: string) => print(await creditNoteOf(id));
 
 const CREDIT_WAIT_MS = 5000; // how long a credit note waits for the backend's answer before it prints without the balance
 
+// Chapter 40: the proof, in the log, that what came back was sold at another shop of the owner.
+const sayOtherShop = (sale: KnownSale, made: { creditNoteNo: string; total: number; cashBack: number }, newInvoiceNo?: string) => {
+  if (sale.otherShop) console.log(`POSITIVE_RETURN_OTHER_SHOP ${JSON.stringify({ creditNoteNo: made.creditNoteNo, invoiceNo: sale.invoiceNo, soldAt: sale.otherShop.code, total: made.total, cashBack: made.cashBack, ...(newInvoiceNo ? { newInvoiceNo } : {}) })}`);
+};
+
 // Money back. The order is the till's order: recorded (and numbered), then the drawer, then the paper.
 export async function refund(input: ReturnInput): Promise<Returned> {
   const made = await makeRefund(input);
+  sayOtherShop(input.sale, made);
   if (made.cashBack > 0) await openDrawer();
   // Given as store credit: the slip should say what the customer holds now, and only the
   // backend knows. The credit note is recorded already; the queue is given a few seconds to
@@ -145,6 +161,7 @@ export async function exchange(input: ReturnInput, payments?: PaymentEntry[]): P
   if (basket.buyerRequired(b)) throw new Error('this invoice needs the buyer\'s name and BIN');
   const sale = await makeCashSale(basket.cart(b), { buyer: b.buyer, id: saleId, exchange: { refundId: made.id, amount: quote.credit }, ...(quote.rest ? { payments } : {}), approvals: basket.approvals(b), names: basket.names(b) });
   basket.clear();
+  sayOtherShop(input.sale, made, sale.invoiceNo);
   if (made.cashBack > 0 || sale.cash) await openDrawer();
   const printed = await printCreditNote(made.id);
   await printSale(sale.id, 3);

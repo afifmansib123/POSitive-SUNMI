@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { and, count, desc, eq, exists, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { ErrorKey } from '@positive/error-codes';
-import { cashRounding, expectedFee, refundLine, refundTotals, type RefundAmounts } from '@positive/pricing';
+import { cashRounding, expectedFee, mulDiv, refundLine, refundTotals, type RefundAmounts } from '@positive/pricing';
 import { createHash } from 'node:crypto';
 import { AppError } from '../../../common/app-error.js';
 import type { RequestContext } from '../../../common/request-context.js';
@@ -16,7 +17,8 @@ import { paymentMethods, PROVIDER_TYPES } from '../../payments/method/schemas/pa
 import { ProviderPaymentService } from '../../payments/provider/provider-payment.service.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
 import { SettingsService } from '../../platform/settings/settings.service.js';
-import { StockService } from '../../stock/stock.service.js';
+import { counterparts } from '../../stock/counterpart.js';
+import { type Move, StockService } from '../../stock/stock.service.js';
 import { ActorService } from '../actor.js';
 import { creditNoteNoFits, fiscalYearOf, parseCreditNoteNo } from '../sale/invoice-number.js';
 import { type SaleFlag, saleLines, salePayments, sales } from '../sale/schemas/sale.schema.js';
@@ -78,15 +80,23 @@ export class RefundService {
 
     // 1. The sale and the shift. Both are uploaded before a refund that names them; if one is
     //    missing the order was wrong, and the terminal tries again after sending it.
-    const [sale] = await this.db.select().from(sales).where(and(eq(sales.id, dto.saleId), eq(sales.shopId, shopId)));
+    //    POS-134: the sale may be another shop's of the same owner. Then this is still this
+    //    shop's credit note in every way (terminal, shift, number, drawer, stock); only the sale
+    //    is the other's, and `otherShopId` says whose.
+    const [shop] = await this.db.select().from(shops).where(eq(shops.id, shopId));
+    let [sale] = await this.db.select().from(sales).where(and(eq(sales.id, dto.saleId), eq(sales.shopId, shopId)));
+    if (!sale) {
+      const [theirs] = await this.db.select({ sale: sales }).from(sales).innerJoin(shops, eq(shops.id, sales.shopId)).where(and(eq(sales.id, dto.saleId), eq(shops.groupId, shop!.groupId)));
+      sale = theirs?.sale;
+    }
     if (!sale) throw new AppError('SALE_NOT_FOUND');
+    const otherShopId = sale.shopId === shopId ? null : sale.shopId;
     const [shift] = await this.db.select().from(shifts).where(and(eq(shifts.id, dto.shiftId), eq(shifts.shopId, shopId), eq(shifts.terminalId, terminal.id)));
     if (!shift) throw new AppError('SHIFT_NOT_FOUND');
     if (!dto.offline && shift.closedAt) throw new AppError('SHIFT_CLOSED');
     if (!dto.offline && Math.abs(refundedAt.getTime() - Date.now()) > MAX_CLOCK_SKEW_MS) throw new AppError('PRICING_CLOCK_SKEW', { serverTime: new Date().toISOString() });
 
     // 2. The credit note number: this shop, this terminal, the fiscal year of the refund
-    const [shop] = await this.db.select().from(shops).where(eq(shops.id, shopId));
     const number = parseCreditNoteNo(dto.creditNoteNo);
     if (!number) throw new AppError('VALIDATION', [{ path: 'creditNoteNo', message: 'not a credit note number' }]);
     if (!creditNoteNoFits(dto.creditNoteNo, shop!.code, terminal.code, refundedAt)) {
@@ -100,7 +110,7 @@ export class RefundService {
     }
     const paidBack = dto.payments.reduce((a, p) => a + p.amount, 0);
     if (paidBack !== dto.totals.total) wrong('REFUND_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { total: dto.totals.total, paidBack } });
-    const payments = await this.preparePayments(shopId, sale, dto, wrong);
+    const payments = await this.preparePayments(shopId, sale, otherShopId !== null, dto, wrong);
 
     // 4. May this employee refund? Last of the checks, because an online approval is used up here.
     for (const code of await this.actor.allowed(ctx, dto, 'REFUND')) flags.push({ code, detail: { employeeId: dto.employeeId } });
@@ -142,9 +152,20 @@ export class RefundService {
           if (back + p.amount > p.originalAmount!) wrongHere('REFUND_EXCEEDS_SALE', { code: 'over_refund_payment', detail: { originalPaymentId: p.originalPaymentId, paid: p.originalAmount, returnedBefore: back, returning: p.amount } });
         }
 
+        // POS-134: goods of another shop's sale go on THIS shop's shelf, so on this shop's row
+        // of the same product (`counterparts`, the one matcher). What this shop does not have
+        // from the owner's list cannot be taken back here: refused while it can be, and a
+        // return that already happened is stored as it happened, flagged, and moves no stock.
+        const mine = otherShopId ? await counterparts(tx, sold.flatMap((s) => (s.variantId ? [s.variantId] : [])), shopId) : null;
+        const soldLine = (l: (typeof lines)[number]) => sold.find((s) => s.id === l.saleLineId);
+        for (const l of lines) {
+          const line = soldLine(l);
+          if (mine && line?.variantId && !mine.has(line.variantId)) wrongHere('RETURN_PRODUCT_NOT_HERE', { code: 'product_not_here', lineId: l.lineId, detail: { lineId: l.lineId, name: [line.name, line.variantName].filter(Boolean).join(' ') } });
+        }
+
         const all = [...flags, ...found];
         await tx.insert(refunds).values({
-          id, shopId, terminalId: terminal.id, shiftId: shift.id, employeeId, saleId: sale.id, kind: dto.kind,
+          id, shopId, terminalId: terminal.id, shiftId: shift.id, employeeId, saleId: sale.id, otherShopId, kind: dto.kind,
           creditNoteNo: dto.creditNoteNo, fiscalYear: number.fiscalYear, serial: number.serial, numberRepeat,
           refundedAt, offline: dto.offline, reason: dto.reason, ...dto.totals,
           approvals: dto.approvals, flagged: all.length > 0, flags: all, requestHash,
@@ -154,11 +175,14 @@ export class RefundService {
         // Stock (chapter 8), in this same transaction. Returned goods come back at the current
         // average cost. Goods marked write_off come back and leave again as a loss, so the
         // ledger shows both what was returned and what was thrown away.
-        const back = lines.filter((l) => l.saleLineId && sold.find((s) => s.id === l.saleLineId)?.variantId);
-        const variantOf = (l: (typeof lines)[number]) => sold.find((s) => s.id === l.saleLineId)!.variantId!;
-        await this.stock.move(tx, shopId, id, refundedAt, back.flatMap((l) => [
-          { variantId: variantOf(l), quantity: l.quantity, type: 'refund' as const },
-          ...(l.stock === 'write_off' ? [{ variantId: variantOf(l), quantity: -l.quantity, type: 'loss' as const, note: `returned damaged: ${dto.reason}` }] : []),
+        // Goods of another shop's sale were never this shop's: they come in from outside, like
+        // a transfer, at what the sale recorded they cost (the cost of the line, for one unit).
+        const variantOf = (l: (typeof lines)[number]) => { const v = soldLine(l)?.variantId; return v ? (mine ? mine.get(v) : v) : undefined; };
+        const costOfOne = (l: (typeof lines)[number]) => { const s = soldLine(l)!; return mine && s.cost !== null ? { unitCost: mulDiv(s.cost, 1000, s.quantity) } : {}; };
+        const back = lines.filter((l) => variantOf(l));
+        await this.stock.move(tx, shopId, id, refundedAt, back.flatMap((l): Move[] => [
+          { variantId: variantOf(l)!, quantity: l.quantity, type: 'refund', ...costOfOne(l), ...(mine ? { note: `sold at another shop: ${sale.invoiceNo}` } : {}) },
+          ...(l.stock === 'write_off' ? [{ variantId: variantOf(l)!, quantity: -l.quantity, type: 'loss' as const, note: `returned damaged: ${dto.reason}` }] : []),
         ]));
         // Store credit (chapter 35): issued here, with the credit note, or not at all. After the
         // sale's row and the stock rows, so the customer's row is the last one locked.
@@ -198,7 +222,7 @@ export class RefundService {
   }
 
   // Check each route the money takes back, and turn it into the row to store.
-  private async preparePayments(shopId: string, sale: { id: string; customerId: string | null }, dto: RefundDto, wrong: (error: ErrorKey, flag: SaleFlag) => void) {
+  private async preparePayments(shopId: string, sale: { id: string; customerId: string | null }, otherShop: boolean, dto: RefundDto, wrong: (error: ErrorKey, flag: SaleFlag) => void) {
     const methodIds = [...new Set(dto.payments.flatMap((p) => (p.methodId ? [p.methodId] : [])))];
     const methods = methodIds.length ? await this.db.select().from(paymentMethods).where(and(eq(paymentMethods.shopId, shopId), inArray(paymentMethods.id, methodIds))) : [];
     const originals = await this.db.select().from(salePayments).where(eq(salePayments.saleId, sale.id));
@@ -225,8 +249,14 @@ export class RefundService {
       // so the sale must have one. (Giving credit needs no balance, so it works offline too.)
       if (type === 'store_credit' && !sale.customerId) wrong('STORE_CREDIT_NEEDS_CUSTOMER', { code: 'store_credit_no_customer', detail: where });
 
+      // POS-134: money for another shop's sale goes back in cash or as store credit (or into an
+      // exchange, above). The sale's own payments were taken by the other shop's methods: none
+      // of them is given back here, and nothing goes through a provider (refused below, since no
+      // payment of that sale was collected by a method of this shop).
+      if (otherShop && method && type !== 'cash' && type !== 'store_credit' && !PROVIDER_TYPES.includes(method.type)) wrong('REFUND_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { ...where, reason: 'a sale of another shop is paid back in cash, as store credit or into an exchange' } });
+
       // Which payment of the sale this gives back. Needed when it goes back through the provider.
-      const original = p.originalPaymentId ? originals.find((o) => o.id === p.originalPaymentId) : undefined;
+      const original = p.originalPaymentId && !otherShop ? originals.find((o) => o.id === p.originalPaymentId) : undefined;
       if (p.originalPaymentId && !original) wrong('REFUND_PAYMENT_MISMATCH', { code: 'payment_mismatch', detail: { ...where, reason: 'not a payment of this sale' } });
       let status = 'done';
       if (method && PROVIDER_TYPES.includes(method.type)) {
@@ -306,8 +336,10 @@ export class RefundService {
     const credit = await this.creditOf(refund.id, payments);
     const [terminal] = await this.db.select({ code: terminals.code, name: terminals.name }).from(terminals).where(eq(terminals.id, refund.terminalId));
     const [employee] = refund.employeeId ? await this.db.select({ name: employees.name }).from(employees).where(eq(employees.id, refund.employeeId)) : [];
+    // The shop that sold it, when that is another shop (chapter 40): named, for the page.
+    const [otherShop] = refund.otherShopId ? await this.db.select({ id: shops.id, code: shops.code, name: shops.name, nameBn: shops.nameBn }).from(shops).where(eq(shops.id, refund.otherShopId)) : [];
     return {
-      ...rest, invoiceNo: sale!.invoiceNo, terminalCode: terminal?.code ?? null, terminalName: terminal?.name ?? null, employeeName: employee?.name ?? null,
+      ...rest, otherShop: otherShop ?? null, invoiceNo: sale!.invoiceNo, terminalCode: terminal?.code ?? null, terminalName: terminal?.name ?? null, employeeName: employee?.name ?? null,
       lines: lines.map((l) => ({ ...l.line, name: l.name, nameBn: l.nameBn, variantName: l.variantName })), payments, ...credit,
     };
   }
@@ -322,9 +354,10 @@ export class RefundService {
       q.pending ? exists(this.db.select({ one: sql`1` }).from(refundPayments).where(and(eq(refundPayments.refundId, refunds.id), eq(refundPayments.status, 'pending')))) : undefined,
     );
     const [{ total }] = (await this.db.select({ total: count() }).from(refunds).where(where)) as [{ total: number }];
+    const soldAt = alias(shops, 'sold_at');
     const items = await this.db
-      .select({ id: refunds.id, creditNoteNo: refunds.creditNoteNo, saleId: refunds.saleId, kind: refunds.kind, refundedAt: refunds.refundedAt, total: refunds.total, vat: refunds.vat, reason: refunds.reason, offline: refunds.offline, flagged: refunds.flagged, flags: refunds.flags, reviewedAt: refunds.reviewedAt, invoiceNo: sales.invoiceNo, terminalCode: terminals.code })
-      .from(refunds).leftJoin(sales, eq(sales.id, refunds.saleId)).leftJoin(terminals, eq(terminals.id, refunds.terminalId)).where(where).orderBy(desc(refunds.refundedAt), desc(refunds.serial)).limit(q.pageSize).offset((q.page - 1) * q.pageSize);
+      .select({ otherShopId: refunds.otherShopId, otherShopCode: soldAt.code, otherShopName: soldAt.name, id: refunds.id, creditNoteNo: refunds.creditNoteNo, saleId: refunds.saleId, kind: refunds.kind, refundedAt: refunds.refundedAt, total: refunds.total, vat: refunds.vat, reason: refunds.reason, offline: refunds.offline, flagged: refunds.flagged, flags: refunds.flags, reviewedAt: refunds.reviewedAt, invoiceNo: sales.invoiceNo, terminalCode: terminals.code })
+      .from(refunds).leftJoin(sales, eq(sales.id, refunds.saleId)).leftJoin(terminals, eq(terminals.id, refunds.terminalId)).leftJoin(soldAt, eq(soldAt.id, refunds.otherShopId)).where(where).orderBy(desc(refunds.refundedAt), desc(refunds.serial)).limit(q.pageSize).offset((q.page - 1) * q.pageSize);
     return { items, total, page: q.page, pageSize: q.pageSize };
   }
 

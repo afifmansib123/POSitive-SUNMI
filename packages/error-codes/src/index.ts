@@ -93,6 +93,7 @@ export const ERRORS = {
   CREDIT_NOTE_NUMBER_TAKEN: { code: '190006', http: 409, en: 'This credit note number was already used.', bn: 'এই ক্রেডিট নোট নম্বর ইতিমধ্যে ব্যবহৃত।' },
   REFUND_PAYMENT_NOT_PENDING: { code: '190007', http: 409, en: 'This refund payment is not waiting to be sent.', bn: 'এই রিফান্ড পেমেন্টটি পাঠানোর অপেক্ষায় নেই।' },
   EXCHANGE_CREDIT_INVALID: { code: '190008', http: 409, en: 'The exchange credit does not belong to this sale or was already used.', bn: 'এক্সচেঞ্জ ক্রেডিটটি এই বিক্রয়ের নয় বা ইতিমধ্যে ব্যবহৃত।' },
+  RETURN_PRODUCT_NOT_HERE: { code: '190009', http: 422, en: 'This shop does not have this product from the shared list, so it cannot take it back. Return it at the shop that sold it, or push the list into this shop first.', bn: 'এই দোকানে যৌথ তালিকার এই পণ্যটি নেই, তাই এখানে ফেরত নেওয়া যাবে না। যে দোকান বিক্রি করেছে সেখানে ফেরত দিন, অথবা আগে তালিকাটি এই দোকানে পুশ করুন।' },
   // 20xxxx stock
   SUPPLIER_NAME_TAKEN: { code: '200101', http: 409, en: 'A supplier with this name already exists.', bn: 'এই নামে একজন সরবরাহকারী ইতিমধ্যে আছেন।' },
   SUPPLIER_IN_USE: { code: '200102', http: 409, en: 'This supplier has an order that is still open.', bn: 'এই সরবরাহকারীর একটি অর্ডার এখনও খোলা আছে।' },

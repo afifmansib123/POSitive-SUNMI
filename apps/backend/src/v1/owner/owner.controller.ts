@@ -57,6 +57,13 @@ export class OwnerController {
     return this.owner.stock(ctx.accountId, q);
   }
 
+  // What the shops owe each other for the chosen days (HQ-023, chapter 40): the pairs, and the
+  // returns and the store credit they are made of, listed.
+  @Get('settlement')
+  settle(@Ctx() ctx: RequestContext, @Query(new ZodPipe(rangeDto)) q: z.infer<typeof rangeDto>) {
+    return this.owner.settle(ctx.accountId, rangeOf(q.from, q.to));
+  }
+
   @Get('view')
   view(@Ctx() ctx: RequestContext, @Query(new ZodPipe(rangeDto)) q: z.infer<typeof rangeDto>) {
     return this.owner.view(ctx.accountId, rangeOf(q.from, q.to));

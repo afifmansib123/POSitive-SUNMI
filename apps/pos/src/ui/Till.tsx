@@ -14,7 +14,7 @@ import type { Discount } from '@positive/pricing';
 import type { MovementType, PaymentEntry } from '../terminal';
 import { Refused, refundAmounts, unprinted, type KnownSale } from '../terminal';
 import { abandon, canAsk, cashDue, cashier, endShift, lastSale, mirror, money, moveCash, notPrinted, pay, printSale, quantity, shiftOpen, shopName, startShift, type Closed, type Paid } from '../till';
-import { creditRoute, exchange, exchangeQuote, findSale, recentSales, refund, refundRoutes, type Returned, type ReturnInput } from '../returns';
+import { creditRoute, exchange, exchangeQuote, findSale, NoAnswer, recentSales, refund, refundRoutes, type Returned, type ReturnInput } from '../returns';
 import { clearPending, detail, entryFor, methods, pending, savePending, standing, type CreditContext, type Method, type Problem } from '../payment';
 import * as sender from '../sender';
 import * as staff from '../staff';
@@ -613,7 +613,7 @@ function Find({ first, onFound, onCancel }: { first?: string; onFound: (sale: Kn
   const [text, setText] = useState(first ?? '');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const look = (no: string) => { Keyboard.dismiss(); setBusy(true); setMessage(null); findSale(no).then((sale) => { setBusy(false); if (sale) onFound(sale); else setMessage(t('saleNotFound')); }).catch((e) => { setBusy(false); setMessage((e as Error).message); }); };
+  const look = (no: string) => { Keyboard.dismiss(); setBusy(true); setMessage(null); findSale(no).then((sale) => { setBusy(false); if (sale) onFound(sale); else setMessage(t('saleNotFound')); }).catch((e) => { setBusy(false); setMessage(e instanceof NoAnswer ? t('saleNoAnswer') : (e as Error).message); }); };
   useEffect(() => { if (first) look(first); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const recent = useMemo(() => recentSales(6), []);
   return (
@@ -641,7 +641,8 @@ function Return({ sale, hasBasket, onRefund, onExchange, onCancel }: { sale: Kno
   const [stock, setStock] = useState<'restock' | 'write_off'>('restock');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const left = (l: KnownSale['lines'][number]) => l.quantity - l.returned;
+  // What can still come back of a line. Of a line this shop does not have the product of: nothing (POS-134).
+  const left = (l: KnownSale['lines'][number]) => (l.notHere ? 0 : l.quantity - l.returned);
   const picks = sale.lines.map((l) => ({ lineId: l.lineId, quantity: picked[l.lineId] ?? 0 })).filter((p) => p.quantity > 0);
   const total = picks.length ? refundAmounts(sale, picks).totals.total : 0;
   const quote = picks.length && hasBasket ? exchangeQuote(sale, picks) : null;
@@ -670,16 +671,24 @@ function Return({ sale, hasBasket, onRefund, onExchange, onCancel }: { sale: Kno
       </View>
     }>
       <Text style={s.barTitle} testID="return-title">{sale.invoiceNo} · {clock(sale.at)}</Text>
-      {nothing ? <Text style={[s.notice, s.bad]} testID="return-nothing">{t('nothingLeft')}</Text> : null}
+      {/* a sale of another shop of the owner: the goods and the money are this shop's from here on */}
+      {sale.otherShop ? <Text style={s.notice} testID="return-other-shop">{t('soldAt')}: {sale.otherShop.name} ({sale.otherShop.code}). {t('soldAtHow')}</Text> : null}
+      {nothing ? <Text style={[s.notice, s.bad]} testID="return-nothing">{t(sale.lines.some((l) => l.notHere && l.returned < l.quantity) ? 'nothingHere' : 'nothingLeft')}</Text> : null}
       {sale.lines.map((l, i) => (
         <View key={l.lineId} style={s.line}>
           <View style={s.grow}>
             <Text style={[s.lineName, s.flat]}>{name(l.name, l.nameBn)}</Text>
             <Text style={s.lineSub} testID={`return-${i}-info`}>{quantity(l.quantity)} {t('sold')}{l.returned ? ` · ${quantity(l.returned)} ${t('cameBack')}` : ''}</Text>
+            {l.notHere ? <Text style={[s.lineSub, s.badText]} testID={`return-${i}-not-here`}>{t('notHere')}</Text> : null}
           </View>
-          <Round id={`return-${i}-minus`} label="−" onPress={() => step(l, -1000)} />
-          <View style={s.qty}><Text style={s.qtyText} testID={`return-${i}-qty`}>{quantity(picked[l.lineId] ?? 0)}</Text></View>
-          <Round id={`return-${i}-plus`} label="+" onPress={() => step(l, 1000)} />
+          {/* nothing to press on a line that cannot be taken back here */}
+          {l.notHere ? null : (
+            <>
+              <Round id={`return-${i}-minus`} label="−" onPress={() => step(l, -1000)} />
+              <View style={s.qty}><Text style={s.qtyText} testID={`return-${i}-qty`}>{quantity(picked[l.lineId] ?? 0)}</Text></View>
+              <Round id={`return-${i}-plus`} label="+" onPress={() => step(l, 1000)} />
+            </>
+          )}
         </View>
       ))}
       <View style={s.rowButtons}>
@@ -981,8 +990,8 @@ function Check({ onClose }: { onClose: () => void }) {
 // The shop floor (HH-002, HH-004, HH-008): a stock document written by scanning. What is being
 // written, what is wrong with it and how it is sent are floordoc.ts; this arranges and asks.
 // While it is open every scan comes here, and the sale in the basket is not touched.
-const FLOOR_KINDS: Record<floordoc.Kind, Word> = { in: 'fIn', out: 'fOut', loss: 'fLoss', stocktake: 'fCount', receipt: 'fReceipt', supplier_return: 'fReturn' };
-const FLOOR_PROBLEMS: Record<floordoc.Problem, Word> = { no_lines: 'fNoLines', reason: 'fNeedReason', quantity: 'fNeedQuantity', cost: 'fNeedCost', expiry: 'fBadExpiry' };
+const FLOOR_KINDS: Record<floordoc.Kind, Word> = { in: 'fIn', out: 'fOut', loss: 'fLoss', stocktake: 'fCount', receipt: 'fReceipt', supplier_return: 'fReturn', transfer_out: 'fTransferOut', transfer_in: 'fTransferIn' };
+const FLOOR_PROBLEMS: Record<floordoc.Problem, Word> = { no_lines: 'fNoLines', reason: 'fNeedReason', quantity: 'fNeedQuantity', cost: 'fNeedCost', expiry: 'fBadExpiry', unanswered: 'fUnanswered', too_many: 'fTooMany' };
 function Floor({ onClose }: { onClose: () => void }) {
   const { t, name, lang } = useWords();
   const d = useSyncExternalStore(floordoc.subscribe, floordoc.get);
@@ -995,13 +1004,16 @@ function Floor({ onClose }: { onClose: () => void }) {
   const [printed, setPrinted] = useState<string | null>(null);
   const [held, setHeld] = useState<{ id: string; lines: number; createdAt: string }[] | null>(null);
   // Chapter 34: which order the goods arrive against, or which supplier they go back to.
-  const [picking, setPicking] = useState<null | { what: 'order'; orders: floordoc.OpenOrder[] } | { what: 'supplier'; suppliers: { id: string; name: string }[] }>(null);
+  // Chapter 40: which shop the goods go to, or which transfer has arrived.
+  const [picking, setPicking] = useState<null | { what: 'order'; orders: floordoc.OpenOrder[] } | { what: 'supplier'; suppliers: { id: string; name: string }[] } | { what: 'shop'; shops: floordoc.OtherShop[] } | { what: 'arrival'; transfers: floordoc.Incoming[] }>(null);
   const said = (e: unknown) => (e instanceof ApiError ? (e.error in ERRORS ? errorMessage(e.error as ErrorKey, lang) : e.message) : t('fNotSent'));
   const asking = (work: () => Promise<void>) => { setBusy(true); setMessage(null); work().then(() => setBusy(false)).catch((e) => { setBusy(false); setMessage(e instanceof ApiError ? said(e) : t('fNeedsConnection')); }); };
   const take = (found: Found) => {
     Keyboard.dismiss(); setQuery(''); setMessage(null); setAsked(null);
     const line = floordoc.add(found);
     if (line === 'not_on_order') return setMessage(`${name(found.name, found.nameBn)}: ${t('fNotOnOrder')}`);
+    if (line === 'not_on_transfer') return setMessage(`${name(found.name, found.nameBn)}: ${t('fNotOnTransfer')}`);
+    if (line === 'more_than_sent') return setMessage(`${name(found.name, found.nameBn)}: ${t('fTooMany')}`);
     if (!line) return;
     if (floordoc.get()?.kind === 'in' && line.unitCost === null) floordoc.offerCost(found.variantId).catch(() => {});
     if (line.decimals === 3 && line.quantity === 0) setEditing(line.variantId); // weighed: its quantity is typed
@@ -1030,14 +1042,18 @@ function Floor({ onClose }: { onClose: () => void }) {
       )}>
         <Text style={s.barTitle} testID="floor-sent">{t(FLOOR_KINDS[sent.kind])} · {t('fStored')}</Text>
         {sent.number ? <Row label={t(sent.kind === 'receipt' ? 'fOrder' : 'fNumber')} value={sent.number} id="floor-sent-number" /> : null}
-        {sent.party ? <Row label={t('fSupplier')} value={sent.party} id="floor-sent-party" /> : null}
-        <Row label={t('fLines')} value={String(sent.lines.filter((l) => l.quantity > 0 || sent.kind === 'stocktake').length)} id="floor-sent-lines" />
-        <Row label={t(sent.kind === 'supplier_return' ? 'fOwed' : 'fValue')} value={`৳ ${money(sent.value)}`} id="floor-sent-value" />
+        {sent.party ? <Row label={t(sent.kind === 'transfer_out' ? 'fToShop' : sent.kind === 'transfer_in' ? 'fFromShop' : 'fSupplier')} value={sent.party} id="floor-sent-party" /> : null}
+        <Row label={t('fLines')} value={String(sent.lines.filter((l) => l.quantity > 0 || sent.kind === 'stocktake' || sent.kind === 'transfer_in').length)} id="floor-sent-lines" />
+        <Row label={t(sent.kind === 'supplier_return' ? 'fOwed' : sent.kind === 'transfer_in' ? 'fArrivedValue' : 'fValue')} value={`৳ ${money(sent.value)}`} id="floor-sent-value" />
+        {/* a transfer that arrived: what did not, as the backend wrote it on the transfer */}
+        {sent.kind === 'transfer_in' ? <Row label={t('fShortValue')} value={`৳ ${money(sent.transfer?.differenceValue ?? 0)}`} id="floor-sent-difference" /> : null}
+        {sent.kind === 'transfer_in' ? <Row label={t('fShortArrived')} value={String(short.length)} id="floor-sent-short" /> : null}
+        {sent.kind === 'transfer_in' ? short.slice(0, 6).map((l, i) => <Row key={i} label={name(l.name, l.nameBn)} value={`${t('fShortBy')} ${quantity(l.short!)} ${l.unit}`} id={`floor-short-${i}`} />) : null}
         {sent.kind === 'stocktake' ? <Row label={t('fDiffer')} value={String(differ.length)} id="floor-sent-differ" /> : null}
         {differ.slice(0, 6).map((l, i) => <Row key={i} label={name(l.name, l.nameBn)} value={`${l.difference! > 0 ? '+' : '−'}${quantity(Math.abs(l.difference!))} ${l.unit}`} id={`floor-differ-${i}`} />)}
         {/* AC-14: the shortage shown against the order */}
         {sent.kind === 'receipt' ? <Row label={t('fShortLines')} value={String(short.length)} id="floor-sent-short" /> : null}
-        {short.slice(0, 6).map((l, i) => <Row key={i} label={name(l.name, l.nameBn)} value={`${t('fStillToCome')} ${quantity(l.short!)} ${l.unit}`} id={`floor-short-${i}`} />)}
+        {sent.kind === 'receipt' ? short.slice(0, 6).map((l, i) => <Row key={i} label={name(l.name, l.nameBn)} value={`${t('fStillToCome')} ${quantity(l.short!)} ${l.unit}`} id={`floor-short-${i}`} />) : null}
         {printed ? <Text style={s.notice} testID="floor-printed">{printed}</Text> : null}
       </Sheet>
     );
@@ -1045,10 +1061,20 @@ function Floor({ onClose }: { onClose: () => void }) {
   if (!d && picking) {
     return (
       <Sheet footer={<View style={s.rowButtons}><Button id="floor-pick-cancel" big grow label={t('cancel')} onPress={() => { setPicking(null); setMessage(null); }} /></View>}>
-        <Text style={s.barTitle} testID="floor-pick-title">{t(picking.what === 'order' ? 'fWhichOrder' : 'fWhichSupplier')}</Text>
+        <Text style={s.barTitle} testID="floor-pick-title">{t(picking.what === 'order' ? 'fWhichOrder' : picking.what === 'supplier' ? 'fWhichSupplier' : picking.what === 'shop' ? 'fWhichShop' : 'fWhichTransfer')}</Text>
         {picking.what === 'order' && !picking.orders.length ? <Text style={s.hint} testID="floor-pick-none">{t('fNoOrders')}</Text> : null}
         {picking.what === 'supplier' && !picking.suppliers.length ? <Text style={s.hint} testID="floor-pick-none">{t('fNoSuppliers')}</Text> : null}
-        {picking.what === 'order' ? picking.orders.map((o, i) => (
+        {picking.what === 'shop' && !picking.shops.length ? <Text style={s.hint} testID="floor-pick-none">{t('fNoShops')}</Text> : null}
+        {picking.what === 'arrival' && !picking.transfers.length ? <Text style={s.hint} testID="floor-pick-none">{t('fNothingComing')}</Text> : null}
+        {picking.what === 'shop' ? picking.shops.map((p, i) => (
+          <Pressable key={p.id} testID={`floor-pick-${i}`} style={s.result} onPress={() => { floordoc.startTransfer(p); setPicking(null); }}>
+            <Text style={[s.resultNo, s.grow]}>{p.name}</Text><Text style={s.linePrice}>{p.code}</Text>
+          </Pressable>
+        )) : picking.what === 'arrival' ? picking.transfers.map((x, i) => (
+          <Pressable key={x.id} testID={`floor-pick-${i}`} style={s.result} disabled={busy} onPress={() => asking(async () => { await floordoc.startArrival(x.id); setPicking(null); })}>
+            <View style={s.grow}><Text style={s.resultNo}>{x.number}</Text><Text style={s.lineSub}>{x.fromName} ({x.fromCode}) · {clock(x.sentAt)}</Text></View><Text style={s.linePrice}>{x.lines}</Text>
+          </Pressable>
+        )) : picking.what === 'order' ? picking.orders.map((o, i) => (
           <Pressable key={o.id} testID={`floor-pick-${i}`} style={s.result} disabled={busy} onPress={() => asking(async () => { await floordoc.startReceipt(o.id); setPicking(null); })}>
             <View style={s.grow}><Text style={s.resultNo}>{o.number}</Text><Text style={s.lineSub}>{o.supplierName}</Text></View><Text style={s.linePrice}>{o.arrived} / {o.lines}</Text>
           </Pressable>
@@ -1072,6 +1098,11 @@ function Floor({ onClose }: { onClose: () => void }) {
           <Button id="floor-order" label={t('fReceipt')} disabled={busy} onPress={() => asking(async () => setPicking({ what: 'order', orders: await floordoc.openOrders() }))} />
           <Button id="floor-return" label={t('fReturn')} disabled={busy} onPress={() => asking(async () => setPicking({ what: 'supplier', suppliers: await floordoc.suppliers() }))} />
         </View>
+        {/* HH-009: goods for another shop of the owner, and goods arriving from one */}
+        <View style={s.rowButtons}>
+          <Button id="floor-transfer-out" label={t('fTransferOut')} disabled={busy} onPress={() => asking(async () => setPicking({ what: 'shop', shops: await floordoc.otherShops() }))} />
+          <Button id="floor-transfer-in" label={t('fTransferIn')} disabled={busy} onPress={() => asking(async () => setPicking({ what: 'arrival', transfers: await floordoc.incoming() }))} />
+        </View>
         {held === null ? <Text style={s.lineSub} testID="floor-held-unknown">{t('fHeldUnknown')}</Text> : held.length ? <Text style={s.label}>{t('fOnHold')}</Text> : null}
         {(held ?? []).map((h, i) => (
           <Pressable key={h.id} testID={`floor-held-${i}`} style={s.result} onPress={() => asking(() => floordoc.resume(h.id))}>
@@ -1086,26 +1117,28 @@ function Floor({ onClose }: { onClose: () => void }) {
   if (line) return <FloorLine key={line.variantId} kind={d.kind} line={line} onDone={() => setEditing(null)} />;
   const wrong = floordoc.problems(d);
   const against = d.kind === 'receipt';
+  const arriving = d.kind === 'transfer_in';
   return (
     <Sheet footer={(
       <View style={s.rowButtons}>
         {asked === 'discard' ? (
           <><Button id="floor-discard-yes" label={t('fReallyDiscard')} disabled={busy} onPress={() => { floordoc.discard(); setAsked(null); setMessage(null); }} /><Button id="floor-ask-no" quiet label={t('cancel')} onPress={() => setAsked(null)} /></>
         ) : asked === 'send' ? (
-          <><Button id="floor-send-yes" big grow label={t('fReallySend')} disabled={busy} onPress={() => go(false)} /><Button id="floor-ask-no" quiet label={t('cancel')} onPress={() => setAsked(null)} /></>
+          <><Button id="floor-send-yes" big grow label={t(arriving ? 'fReallyReceive' : 'fReallySend')} disabled={busy} onPress={() => go(false)} /><Button id="floor-ask-no" quiet label={t('cancel')} onPress={() => setAsked(null)} /></>
         ) : (
           <>
             <Button id="floor-back" quiet label={t('close')} disabled={busy} onPress={onClose} />
             <Button id="floor-discard" quiet label={t('fDiscard')} disabled={busy} onPress={() => setAsked('discard')} />
             {d.kind === 'stocktake' ? <Button id="floor-hold" label={t('hold')} disabled={busy || !d.lines.length} onPress={() => go(true)} /> : null}
-            <Button id="floor-send" big grow label={t('fSend')} disabled={busy} onPress={() => { Keyboard.dismiss(); if (wrong.length) setMessage(t(FLOOR_PROBLEMS[wrong[0]!])); else { setMessage(null); setAsked('send'); } }} />
+            <Button id="floor-send" big grow label={t(arriving ? 'fReceive' : 'fSend')} disabled={busy} onPress={() => { Keyboard.dismiss(); if (wrong.length) setMessage(t(FLOOR_PROBLEMS[wrong[0]!])); else { setMessage(null); setAsked('send'); } }} />
           </>
         )}
       </View>
     )}>
-      <Text style={s.barTitle} testID="floor-title">{t(FLOOR_KINDS[d.kind])} · {against ? d.order!.number : d.lines.length}{d.held ? ` · ${t('fOnHoldShort')}` : ''}</Text>
-      {d.order ? <Text style={s.lineSub} testID="floor-party">{d.order.supplierName}</Text> : d.supplier ? <Text style={s.lineSub} testID="floor-party">{d.supplier.name}</Text> : null}
-      {against ? null : <TextInput testID="floor-search" style={s.search} value={query} onChangeText={setQuery} placeholder={t('cHint')} placeholderTextColor="#8a93a0" autoCorrect={false} autoCapitalize="none" />}
+      <Text style={s.barTitle} testID="floor-title">{t(FLOOR_KINDS[d.kind])} · {against ? d.order!.number : arriving ? d.number : d.lines.length}{d.held ? ` · ${t('fOnHoldShort')}` : ''}</Text>
+      {d.order ? <Text style={s.lineSub} testID="floor-party">{d.order.supplierName}</Text> : d.supplier ? <Text style={s.lineSub} testID="floor-party">{d.supplier.name}</Text> : d.shop ? <Text style={s.lineSub} testID="floor-party">{t(arriving ? 'fFromShop' : 'fToShop')}: {d.shop.name} ({d.shop.code})</Text> : null}
+      {arriving ? <Text style={s.hint} testID="floor-arriving-hint">{t('fArrivingHint')}</Text> : null}
+      {against || arriving ? null : <TextInput testID="floor-search" style={s.search} value={query} onChangeText={setQuery} placeholder={t('cHint')} placeholderTextColor="#8a93a0" autoCorrect={false} autoCapitalize="none" />}
       {results.map((r, i) => (
         <Pressable key={r.variantId} testID={`floor-result-${i}`} style={s.result} onPress={() => take(r)}>
           <Text style={[s.resultNo, s.grow]} numberOfLines={1}>{name(r.name, r.nameBn)}{r.variantName && r.variantName !== r.name ? ` · ${r.variantName}` : ''}</Text>
@@ -1121,7 +1154,8 @@ function Floor({ onClose }: { onClose: () => void }) {
             <Text style={[s.lineName, s.flat]} numberOfLines={1} testID={`floor-line-${i}-name`}>{name(l.name, l.nameBn)}</Text>
             {floordoc.comesIn(d.kind) ? <Text style={s.lineSub} testID={`floor-line-${i}-cost`}>{l.unitCost === null ? t('fNoCost') : `৳ ${money(l.unitCost)}`}{l.batchNo ? ` · ${l.batchNo}` : ''}{l.expiry ? ` · ${l.expiry}` : ''}</Text> : null}
           </View>
-          <View style={s.qty}><Text style={s.qtyText} testID={`floor-line-${i}-qty`}>{quantity(l.quantity)}{against ? ` / ${quantity(l.toCome ?? 0)}` : ''}</Text></View>
+          {/* arriving: what was said of what was sent; a line nobody has answered shows a dash, not a zero */}
+          <View style={s.qty}><Text style={s.qtyText} testID={`floor-line-${i}-qty`}>{arriving ? `${l.answered ? quantity(l.quantity) : '–'} / ${quantity(l.sent ?? 0)}` : `${quantity(l.quantity)}${against ? ` / ${quantity(l.toCome ?? 0)}` : ''}`}</Text></View>
         </Pressable>
       ))}
       {d.lines.length > 8 ? <Text style={s.lineSub} testID="floor-more">+ {d.lines.length - 8}</Text> : null}
@@ -1147,7 +1181,7 @@ function FloorLine({ kind, line, onDone }: { kind: floordoc.Kind; line: floordoc
   return (
     <Sheet footer={(
       <View style={s.rowButtons}>
-        <Button id="floor-line-remove" quiet label={t('remove')} onPress={() => { floordoc.remove(line.variantId); onDone(); }} />
+        <Button id="floor-line-remove" quiet label={t(kind === 'transfer_in' ? 'fNoAnswer' : 'remove')} onPress={() => { floordoc.remove(line.variantId); onDone(); }} />
         <Button id="floor-line-ok" big grow label={t('ok')} onPress={done} />
       </View>
     )}>
@@ -1160,8 +1194,8 @@ function FloorLine({ kind, line, onDone }: { kind: floordoc.Kind; line: floordoc
           <TextInput testID="floor-expiry" style={s.search} value={expiry} onChangeText={(v) => setExpiry(v.replace(/[^0-9-]/g, '').slice(0, 10))} placeholder={t('fExpiry')} placeholderTextColor="#8a93a0" keyboardType="numbers-and-punctuation" maxLength={10} />
         </>
       ) : null}
-      <Text style={s.label}>{t(kind === 'stocktake' ? 'fCounted' : 'quantity')} ({line.unit})</Text>
-      <Text style={s.huge} testID="floor-qty">{qty || quantity(line.quantity)}</Text>
+      <Text style={s.label}>{t(kind === 'stocktake' ? 'fCounted' : kind === 'transfer_in' ? 'fArrivedOf' : 'quantity')} ({line.unit}){kind === 'transfer_in' ? ` · ${t('fSentWas')} ${quantity(line.sent ?? 0)}` : ''}</Text>
+      <Text style={s.huge} testID="floor-qty">{qty || (kind === 'transfer_in' && !line.answered ? '–' : quantity(line.quantity))}</Text>
       <Keypad id="floorqty" value={qty} onChange={setQty} decimals={line.decimals} />
     </Sheet>
   );

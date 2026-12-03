@@ -265,10 +265,12 @@ export async function abandonPayment(reason: string, total: number, taken: Payme
 // ---------- a refund ----------
 // What the terminal knows of a sale it is taking goods back for: its own stored sale, or one the
 // backend sent. Each line carries what the sale RECORDED and how much of it has come back already.
-export interface KnownLine extends RecordedLine { lineId: string; name: string; nameBn?: string | null; unit?: string | null; returned: number }
+// `notHere`: a line of another shop's sale whose product this shop does not have: it cannot be taken back here.
+export interface KnownLine extends RecordedLine { lineId: string; name: string; nameBn?: string | null; unit?: string | null; returned: number; notHere?: boolean }
 // `payments`: how it was paid, so the money can go back the same way (an exchange credit is not listed).
 // `customer`: whom it was sold to, if anyone: store credit can be given only to them.
-export interface KnownSale { id: string; invoiceNo: string; at: string; pricesIncludeVat: boolean; total: number; lines: KnownLine[]; local: boolean; customer?: SaleCustomer | null; payments: { methodId: string; type: string; name: string; nameBn?: string | null; amount: number }[] }
+// `otherShop`: the sale is another shop's of the same owner (POS-134); the backend said so.
+export interface KnownSale { id: string; invoiceNo: string; at: string; pricesIncludeVat: boolean; total: number; lines: KnownLine[]; local: boolean; otherShop?: { id: string; code: string; name: string } | null; customer?: SaleCustomer | null; payments: { methodId: string; type: string; name: string; nameBn?: string | null; amount: number }[] }
 export interface RefundPick { lineId: string; quantity: number }
 export interface RefundInput {
   sale: KnownSale;
@@ -327,6 +329,7 @@ export async function makeRefund(input: RefundInput) {
     ...(input.approvedBy ? { approvals: [{ permission: 'REFUND', approvedBy: input.approvedBy }] } : {}),
     // For this terminal's own use (the printed credit note); the backend does not read them.
     ...(input.asCredit ? { customer: input.sale.customer } : {}),
+    ...(input.sale.otherShop ? { soldAt: `${input.sale.otherShop.name} (${input.sale.otherShop.code})` } : {}),
     invoiceNo: input.sale.invoiceNo, names: Object.fromEntries(lines.map((l) => [l.lineId, { name: l.name, nameBn: l.nameBn ?? null, unit: l.unit ?? null }])),
   }, creditNoteNo, [["insert or replace into counters (kind, fiscal_year, value) values ('credit_note', ?, ?)", [fy, serial]]]);
   return { id, creditNoteNo, total: totals.total, credit, cashBack: input.payBy || input.asCredit ? 0 : inCash + rounding, rounding, paidBack: inCash, asCredit: input.asCredit ? inCash : 0 };

@@ -13,6 +13,7 @@ import { shops } from '../organization/shop/schemas/shop.schema.js';
 import { AuditService } from '../platform/audit/audit.service.js';
 import { PushService } from '../platform/push/push.service.js';
 import type { ListTransfersDto, ReceiveDto, TransferDto } from './dto/transfer.dto.js';
+import { counterparts } from './counterpart.js';
 import { type CarriedBatch, stockTransferLines, stockTransfers } from './schemas/transfer.schema.js';
 import { costOf, type Move, StockService } from './stock.service.js';
 
@@ -82,19 +83,14 @@ export class TransferService {
 
     // What is sent, in the sender's catalogue.
     const ids = dto.lines.map((l) => l.variantId);
-    const mine = await this.db.select({ id: variants.id, sourceId: variants.sourceId, name: products.name, variantName: variants.name })
+    const mine = await this.db.select({ id: variants.id, name: products.name, variantName: variants.name })
       .from(variants).innerJoin(products, eq(products.id, variants.productId))
       .where(and(eq(variants.shopId, shopId), isNull(variants.deletedAt), inArray(variants.id, ids)));
     if (mine.length !== ids.length) throw new AppError('VALIDATION', [{ path: 'lines', message: 'unknown product' }]);
-    // The same thing in the receiver's catalogue. Two shops hold the same product when both rows
-    // are tied to the same row of the owner's list (chapter 38): the list's own row has no
-    // source, a pushed copy points at it. So "which row of the list" is source ?? id on both sides.
-    const keyOf = new Map(mine.map((v) => [v.id, v.sourceId ?? v.id]));
-    const keys = [...new Set(keyOf.values())];
-    const theirs = await this.db.select({ id: variants.id, sourceId: variants.sourceId }).from(variants)
-      .where(and(eq(variants.shopId, to.id), isNull(variants.deletedAt), or(inArray(variants.id, keys), inArray(variants.sourceId, keys))));
-    const there = new Map(theirs.map((v) => [v.sourceId ?? v.id, v.id]));
-    const untied = dto.lines.map((l, i) => ({ i, v: mine.find((m) => m.id === l.variantId)! })).filter(({ v }) => !there.has(keyOf.get(v.id)!));
+    // The same thing in the receiver's catalogue: the row tied to the same row of the owner's
+    // list (chapter 38). `counterparts` is the one place that is asked.
+    const there = await counterparts(this.db, ids, to.id);
+    const untied = dto.lines.map((l, i) => ({ i, v: mine.find((m) => m.id === l.variantId)! })).filter(({ v }) => !there.has(v.id));
     if (untied.length) throw new AppError('TRANSFER_NOT_TIED', untied.map(({ i, v }) => ({ path: `lines.${i}`, message: [v.name, v.variantName].filter(Boolean).join(' ') })));
 
     const now = new Date();
@@ -110,7 +106,7 @@ export class TransferService {
           let value = 0;
           await tx.insert(stockTransferLines).values(dto.lines.map((l, i) => {
             value += costOf(l.quantity, moved[i]!.unitCost);
-            return { transferId: id, lineNo: i + 1, fromVariantId: l.variantId, toVariantId: there.get(keyOf.get(l.variantId)!)!, quantity: l.quantity, unitCost: moved[i]!.unitCost, batches: moved[i]!.taken };
+            return { transferId: id, lineNo: i + 1, fromVariantId: l.variantId, toVariantId: there.get(l.variantId)!, quantity: l.quantity, unitCost: moved[i]!.unitCost, batches: moved[i]!.taken };
           }));
           await tx.update(stockTransfers).set({ value }).where(eq(stockTransfers.id, id));
           await this.audit.record(ctx, { action: 'stock.transfer.send', entity: 'stock_transfer', entityId: id, after: { number, to: to.code, lines: dto.lines.length, value } }, tx);

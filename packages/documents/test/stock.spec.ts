@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shelfLabel, stockSummaryReceipt, type Block, type ReceiptOptions, type StockSummaryData } from '../src/receipt.js';
+import { creditNoteReceipt, shelfLabel, stockSummaryReceipt, transferSlip, type Block, type ReceiptOptions, type StockSummaryData, type TransferSlipData } from '../src/receipt.js';
 
 // Chapter 34: what the handheld prints about stock (HH-015) and a label for a shelf (HH-007).
 const options = (o: Partial<ReceiptOptions> = {}): ReceiptOptions => ({ paper: 58, language: 'en', numerals: 'western', grouping: 'lakh', ...o });
@@ -52,5 +52,47 @@ describe('a shelf label', () => {
     const blocks = shelfLabel({ name: 'Onion', price: 85_50, unit: 'kg', code: null }, options()).blocks;
     expect(blocks.some((b) => b.t === 'barcode')).toBe(false);
     expect(words(blocks)).toContain('৳ 85.50');
+  });
+});
+
+// Chapter 40: the slip of a transfer between two shops (HH-009), and the credit note of a sale
+// that another shop of the owner made (POS-134).
+const sent: TransferSlipData = {
+  shop: { name: 'Corner shop', nameBn: 'মোড়ের দোকান' }, direction: 'out', number: 'TR-000007', from: 'Corner shop (DH01)', to: 'Second shop (DH02)',
+  at: '2026-12-03T05:00:00.000Z', terminal: 'T4', person: 'Salma', value: 700_00,
+  lines: [{ name: 'Soap', nameBn: 'সাবান', quantity: 20_000, unit: 'pc' }, { name: 'Onion', quantity: 1250, unit: 'kg' }],
+};
+describe('the slip of a transfer', () => {
+  it('sent: the number, both shops, who and when, each line with how much, the value at cost, two signatures', () => {
+    const text = words(transferSlip(sent, options()).blocks);
+    for (const must of ['Corner shop', 'Sent to another shop', 'Transfer | TR-000007', 'From | Corner shop (DH01)', 'To | Second shop (DH02)', '03-12-2026 11:00', 'T4', 'Salma', 'Soap |   20 pc', 'Onion |   1.25 kg', 'Sent, at cost | 700.00', 'Handed over by', 'Taken over by']) expect(text).toContain(must);
+    for (const absent of ['arrived', 'short', 'Arrived, at cost', 'Did not arrive']) expect(text).not.toContain(absent);
+  });
+  it('received short: beside what was sent, what arrived and what is short, and the two values', () => {
+    const text = words(transferSlip({ ...sent, direction: 'in', receivedValue: 630_00, differenceValue: 70_00, lines: [{ name: 'Soap', quantity: 20_000, unit: 'pc', received: 18_000, short: 2000 }, { name: 'Onion', quantity: 1250, unit: 'kg', received: 1250, short: 0 }] }, options()).blocks);
+    for (const must of ['Arrived from another shop', 'sent 20 pc | arrived 18 · short 2', 'sent 1.25 kg | arrived 1.25', 'Sent, at cost | 700.00', 'Arrived, at cost | 630.00', 'Did not arrive, at cost | 70.00']) expect(text).toContain(must);
+    expect(text).not.toContain('arrived 1.25 ·');
+  });
+  it('received in full says nothing of a difference; nothing arrived of a line is said as 0', () => {
+    const full = words(transferSlip({ ...sent, direction: 'in', receivedValue: 700_00, differenceValue: 0, lines: [{ name: 'Soap', quantity: 20_000, unit: 'pc', received: 20_000, short: 0 }] }, options()).blocks);
+    expect(full).toContain('arrived 20');
+    for (const absent of ['short', 'Did not arrive']) expect(full).not.toContain(absent);
+    const none = words(transferSlip({ ...sent, direction: 'in', receivedValue: 0, differenceValue: 700_00, lines: [{ name: 'Soap', quantity: 20_000, unit: 'pc', received: 0, short: 20_000 }] }, options()).blocks);
+    expect(none).toContain('arrived 0 · short 20');
+  });
+  it('is in two languages when the shop prints both, and the number stays as it is in Bangla numerals', () => {
+    const text = words(transferSlip(sent, options({ language: 'both', numerals: 'bangla' })).blocks);
+    for (const must of ['অন্য দোকানে পাঠানো / Sent to another shop', 'সাবান', 'Soap', 'TR-000007', 'থেকে / From']) expect(text).toContain(must);
+  });
+});
+
+describe('a credit note for a sale of another shop', () => {
+  const note = { shop: { name: 'Second shop' }, creditNoteNo: 'DH02-T1-2627-CN000001', invoiceNo: 'DH01-T1-2627-000012', at: '2026-12-03T05:00:00.000Z', reason: 'Wrong scent', exchange: false, lines: [{ name: 'Soap', quantity: 1000, total: 40_00 }], totals: { base: 34_78, sd: 0, vat: 5_22, total: 40_00 }, credit: 0, cash: 40_00, rounding: 0 };
+  it('says where it was sold, on a line under the invoice number; an ordinary one says nothing', () => {
+    const blocks = creditNoteReceipt({ ...note, soldAt: 'Corner shop (DH01)' }, options()).blocks;
+    const at = blocks.findIndex((b) => b.t === 'text' && b.text === 'DH01-T1-2627-000012');
+    expect(blocks.slice(at + 1, at + 3)).toEqual([{ t: 'text', text: 'Sold at', bold: true }, { t: 'text', text: 'Corner shop (DH01)', align: 'right' }]);
+    expect(words(blocks)).toContain('Second shop'); // the head is the shop that took the goods back
+    expect(words(creditNoteReceipt(note, options()).blocks)).not.toContain('Sold at');
   });
 });

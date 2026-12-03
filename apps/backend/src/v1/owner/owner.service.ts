@@ -8,6 +8,7 @@ import { shops } from '../organization/shop/schemas/shop.schema.js';
 import type { Range } from '../reports/range.js';
 import { ReportService } from '../reports/report.service.js';
 import { stockTransfers } from '../stock/schemas/transfer.schema.js';
+import { SettlementService } from './settlement.service.js';
 
 type Money = Record<string, number>;
 const OVERVIEW = ['sales', 'total', 'refunds', 'refundTotal', 'net', 'netVat', 'netBase', 'cost', 'profit', 'promotions', 'discounts', 'offline', 'flagged'] as const;
@@ -30,6 +31,7 @@ export class OwnerService {
   constructor(
     @InjectDb() private readonly db: Db,
     private readonly reports: ReportService,
+    private readonly settlement: SettlementService,
   ) {}
 
   // The shops this account OWNS, oldest first. An employee with a login owns none.
@@ -78,7 +80,18 @@ export class OwnerService {
       },
       stock: add(each.map((e) => e.stock), ['variants', 'value', 'negative'] as const),
     };
-    return { from: range.from, to: range.to, shops: each, together, transit: await this.transit(mine.map((s) => s.id)) };
+    // What the shops owe each other for these days (HQ-023, chapter 40): each two shops, once.
+    const settle = (await this.settlement.of(mine, range)).pairs;
+    return { from: range.from, to: range.to, shops: each, together, transit: await this.transit(mine.map((s) => s.id)), settle };
+  }
+
+  // GET /owner/settlement: the same pairs, and what they are made of, listed (HQ-023 says
+  // "listed"): every return taken at another shop than the one that sold, and every spending
+  // of store credit that another shop issued.
+  async settle(accountId: string, range: Range) {
+    const mine = await this.shops(accountId);
+    if (!mine.length) throw new AppError('NO_SHOP_ACCESS');
+    return { from: range.from, to: range.to, shops: mine.map((s) => ({ id: s.id, code: s.code, name: s.name, nameBn: s.nameBn })), ...(await this.settlement.of(mine, range)) };
   }
 
   // Goods on their way between the shops (HQ-019, AC-29): sent, and received by nobody yet.

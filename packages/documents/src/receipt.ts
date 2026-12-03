@@ -220,6 +220,9 @@ export interface CreditNoteData {
   // answered (null: it has not answered yet).
   customer?: { name: string; phone?: string | null } | null;
   storeCredit?: { issued: number; balanceAfter: number | null } | null;
+  // The goods were bought at another shop of the same owner (POS-134, chapter 40): that shop,
+  // as it is called. The head of the paper is the shop that took them back.
+  soldAt?: string | null;
   reprint?: boolean;
 }
 
@@ -247,6 +250,7 @@ const CN_WORDS = {
   asCredit: ['Given as store credit', 'স্টোর ক্রেডিট হিসেবে দেওয়া'],
   creditNow: ['Store credit now', 'এখন স্টোর ক্রেডিট'],
   creditLater: ['The balance follows when the till is connected', 'সংযোগ এলে ব্যালেন্স জানা যাবে'],
+  soldAt: ['Sold at', 'বিক্রয়ের দোকান'],
 } as const;
 
 export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt {
@@ -270,6 +274,8 @@ export function creditNoteReceipt(d: CreditNoteData, o: ReceiptOptions): Receipt
   b.push({ t: 'rule' });
   b.push(...numbered(w('number'), d.creditNoteNo));
   b.push(...numbered(w('against'), d.invoiceNo));
+  // a line of its own under the invoice it belongs to: a shop's name is as long as it likes
+  if (d.soldAt) { b.push({ t: 'text', text: w('soldAt'), bold: true }); b.push({ t: 'text', text: d.soldAt, align: 'right' }); }
   b.push(pair(w('date'), formatDhaka(d.at, o)));
   if (d.cashier) b.push(pair(w('cashier'), d.cashier));
   b.push(pair(w('reason'), d.reason));
@@ -447,6 +453,64 @@ export function stockSummaryReceipt(d: StockSummaryData, o: ReceiptOptions): Rec
   b.push(pair(w(d.kind === 'supplier_return' ? 'owed' : 'value'), money(d.value), true, undefined, 60));
   b.push({ t: 'feed', lines: 2 });
   b.push({ t: 'text', text: `${w('signature')}: ______________` });
+  return { paper: o.paper, blocks: b };
+}
+
+// ---------- goods between the shops, on the handheld's paper (chapter 40) ----------
+
+// The slip of a transfer (HH-009, WS-061): what left for another shop, or what arrived from one.
+// Sent: every line and the value at cost, for whoever carries the goods. Received: beside what
+// was sent, what arrived and what did not, as the backend recorded it. Nothing is added up here.
+export interface TransferSlipData {
+  shop: { name: string; nameBn?: string | null }; // the shop this handheld is in
+  direction: 'out' | 'in';
+  number: string; from: string; to: string; // the two shops, as they are called
+  at: string; terminal: string; person: string;
+  // received and short: only on what arrived
+  lines: { name: string; nameBn?: string | null; quantity: number; unit: string; received?: number | null; short?: number | null }[];
+  value: number; // what was sent, at the sending shop's cost
+  receivedValue?: number | null; differenceValue?: number | null;
+}
+const TRANSFER_WORDS = {
+  out: ['Sent to another shop', 'অন্য দোকানে পাঠানো'], in: ['Arrived from another shop', 'অন্য দোকান থেকে এসেছে'],
+  number: ['Transfer', 'ট্রান্সফার'], from: ['From', 'থেকে'], to: ['To', 'প্রতি'],
+  date: ['Date', 'তারিখ'], terminal: ['Terminal', 'টার্মিনাল'], by: ['By', 'কর্মী'],
+  sent: ['sent', 'পাঠানো'], arrived: ['arrived', 'পৌঁছেছে'], short: ['short', 'কম'],
+  value: ['Sent, at cost', 'পাঠানো, ক্রয়মূল্যে'], receivedValue: ['Arrived, at cost', 'পৌঁছেছে, ক্রয়মূল্যে'], differenceValue: ['Did not arrive, at cost', 'পৌঁছায়নি, ক্রয়মূল্যে'],
+  handed: ['Handed over by', 'হস্তান্তরকারী'], taken: ['Taken over by', 'গ্রহণকারী'],
+} as const;
+
+export function transferSlip(d: TransferSlipData, o: ReceiptOptions): Receipt {
+  const w = (key: keyof typeof TRANSFER_WORDS) => (o.language === 'en' ? TRANSFER_WORDS[key][0] : o.language === 'bn' ? TRANSFER_WORDS[key][1] : `${TRANSFER_WORDS[key][1]} / ${TRANSFER_WORDS[key][0]}`);
+  const named = (en: string, bn?: string | null) => (o.language === 'en' || !bn ? en : o.language === 'bn' ? bn : `${bn}\n${en}`);
+  const money = (n: number) => formatMoney(n, o);
+  const pair = (left: string, right: string, bold = false, size?: Size, leftShare = 50): Block => ({ t: 'cols', size, cells: [{ text: left, w: leftShare, bold }, { text: right, w: 100 - leftShare, align: 'right', bold }] });
+  const b: Block[] = [];
+  b.push({ t: 'text', text: named(d.shop.name, d.shop.nameBn), align: 'center', bold: true, size: 'l' });
+  b.push({ t: 'text', text: w(d.direction), align: 'center', bold: true });
+  b.push({ t: 'rule' });
+  b.push(pair(w('number'), d.number, true, undefined, 40));
+  // a shop's name on a line of its own: it does not fit beside its label on 58 mm
+  for (const side of ['from', 'to'] as const) { b.push({ t: 'text', text: w(side), bold: true }); b.push({ t: 'text', text: d[side], align: 'right' }); }
+  b.push(pair(w('date'), formatDhaka(d.at, o), false, undefined, 40));
+  b.push(pair(w('terminal'), d.terminal, false, undefined, 40));
+  b.push(pair(w('by'), d.person, false, undefined, 40));
+  b.push({ t: 'rule', dashed: true });
+  for (const l of d.lines) {
+    b.push({ t: 'text', text: named(l.name, l.nameBn) });
+    if (d.direction === 'out') b.push({ t: 'text', text: `  ${formatQuantity(l.quantity, o)} ${l.unit}`, size: 's' });
+    else b.push(pair(`  ${w('sent')} ${formatQuantity(l.quantity, o)} ${l.unit}`, `${w('arrived')} ${formatQuantity(l.received ?? 0, o)}${l.short ? ` · ${w('short')} ${formatQuantity(l.short, o)}` : ''}`, false, 's', 40));
+  }
+  b.push({ t: 'rule' });
+  b.push(pair(w('value'), money(d.value), d.direction === 'out', undefined, 60));
+  if (d.direction === 'in') {
+    b.push(pair(w('receivedValue'), money(d.receivedValue ?? 0), true, undefined, 60));
+    if (d.differenceValue) b.push(pair(w('differenceValue'), money(d.differenceValue), true, undefined, 60));
+  }
+  b.push({ t: 'feed', lines: 2 });
+  b.push({ t: 'text', text: `${w('handed')}: ____________` });
+  b.push({ t: 'feed', lines: 2 });
+  b.push({ t: 'text', text: `${w('taken')}: ____________` });
   return { paper: o.paper, blocks: b };
 }
 

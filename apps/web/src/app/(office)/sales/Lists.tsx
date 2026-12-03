@@ -79,7 +79,7 @@ export function ReturnsList({ list, page }: { list: Paged<RefundRow>; page: numb
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize));
   const table: Table = {
     id: 'returns', title: t('sReturns'), head: [t('rNumber'), t('rWhen'), t('deviceCode'), t('rAgainst'), t('rTotal'), t('rVatCol'), t('rReason')],
-    rows: list.items.map((r) => [{ text: r.creditNoteNo, href: `/sales/returns/${r.id}` }, { when: r.refundedAt }, r.terminalCode, { text: r.invoiceNo ?? '', href: `/sales/${r.saleId}` }, M(r.total), M(r.vat), r.reason]),
+    rows: list.items.map((r) => [{ text: r.creditNoteNo, href: `/sales/returns/${r.id}` }, { when: r.refundedAt }, r.terminalCode, r.otherShopId ? t('sSoldAtShop', { number: r.invoiceNo ?? '', shop: `${r.otherShopName} (${r.otherShopCode})` }) : { text: r.invoiceNo ?? '', href: `/sales/${r.saleId}` }, M(r.total), M(r.vat), r.reason]),
   };
   return (
     <>

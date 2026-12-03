@@ -21,6 +21,10 @@ export const refunds = pgTable(
     shiftId: uuid().notNull().references(() => shifts.id),
     employeeId: uuid().references(() => employees.id),
     saleId: uuid().notNull().references(() => sales.id),
+    // POS-134: the shop that SOLD it, when that is another shop of the same owner. Empty for the
+    // ordinary return. The credit note, the money and the stock are this shop's (shopId); the
+    // sale stays the other's, and what this shop gave back for it is what the two settle (HQ-023).
+    otherShopId: uuid().references(() => shops.id),
     // refund: goods back, money back.  exchange: goods back, the credit goes towards a new sale.
     kind: varchar({ length: 12 }).notNull().default('refund'),
 
@@ -53,6 +57,7 @@ export const refunds = pgTable(
     index('refunds_sequence').on(t.terminalId, t.fiscalYear, t.serial),
     index('refunds_sale').on(t.saleId),
     index('refunds_shift').on(t.shiftId),
+    index('refunds_other_shop').on(t.otherShopId, t.refundedAt).where(sql`${t.otherShopId} is not null`),
   ],
 );
 

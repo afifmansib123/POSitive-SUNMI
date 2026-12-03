@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import { type Cart, checkDiscountLimits, comparePricing, type PricingResult, verifyResult } from '@positive/pricing';
 import type { ErrorKey } from '@positive/error-codes';
 import { createHash } from 'node:crypto';
@@ -20,6 +20,7 @@ import { SalePaymentService } from '../../payments/sale-payment.service.js';
 import { AuditService } from '../../platform/audit/audit.service.js';
 import { SettingsService } from '../../platform/settings/settings.service.js';
 import { PricingService } from '../../pricing/check/pricing.service.js';
+import { counterparts } from '../../stock/counterpart.js';
 import { costOf, StockService } from '../../stock/stock.service.js';
 import { ActorService } from '../actor.js';
 import { refundLines, refunds, voids } from '../refund/schemas/refund.schema.js';
@@ -354,9 +355,13 @@ export class SaleService {
   private async forReading(sale: typeof sales.$inferSelect) {
     const [terminal] = await this.db.select({ code: terminals.code, name: terminals.name }).from(terminals).where(eq(terminals.id, sale.terminalId));
     const [employee] = sale.employeeId ? await this.db.select({ name: employees.name, staffNo: employees.staffNo }).from(employees).where(eq(employees.id, sale.employeeId)) : [];
-    const creditNotes = await this.db
-      .select({ id: refunds.id, creditNoteNo: refunds.creditNoteNo, refundedAt: refunds.refundedAt, total: refunds.total, reason: refunds.reason })
-      .from(refunds).where(eq(refunds.saleId, sale.id)).orderBy(refunds.refundedAt);
+    // A credit note may be another shop's (POS-134, chapter 40): then, and only then, it carries
+    // `takenBackAt`, so that the page can say where the goods came back and not link to a
+    // document it may not open. A credit note of this shop is answered as it always was.
+    const creditNotes = (await this.db
+      .select({ id: refunds.id, creditNoteNo: refunds.creditNoteNo, refundedAt: refunds.refundedAt, total: refunds.total, reason: refunds.reason, shopId: refunds.shopId, shopCode: shops.code, shopName: shops.name })
+      .from(refunds).innerJoin(shops, eq(shops.id, refunds.shopId)).where(eq(refunds.saleId, sale.id)).orderBy(refunds.refundedAt))
+      .map(({ shopId, shopCode, shopName, ...note }) => (shopId === sale.shopId ? note : { ...note, takenBackAt: { id: shopId, code: shopCode, name: shopName } }));
     // an offline sale may name an employee the backend does not know: then there is no name
     return { ...(await this.view(sale)), terminalCode: terminal?.code ?? null, terminalName: terminal?.name ?? null, employeeName: employee?.name ?? null, staffNo: employee?.staffNo ?? null, creditNotes };
   }
@@ -378,8 +383,34 @@ export class SaleService {
   async byInvoiceNo(shopId: string, invoiceNo: string) {
     // The original first; a flagged repeat of the number comes after it.
     const found = await this.db.select().from(sales).where(and(eq(sales.shopId, shopId), eq(sales.invoiceNo, invoiceNo))).orderBy(sales.invoiceRepeat, sales.receivedAt);
-    if (!found.length) throw new AppError('NOT_FOUND');
-    return this.forReading(found[0]!);
+    if (found.length) return this.forReading(found[0]!);
+    return this.ofAnotherShop(shopId, invoiceNo);
+  }
+
+  // POS-134: a sale of another shop of the same owner, asked for by its number at a till that
+  // is about to take its goods back. The same shape as a sale of this shop, and three things
+  // that make it usable here:
+  //   otherShop  who sold it
+  //   payments   without their method ids: the methods are the other shop's, and money for
+  //              this sale goes back in cash, as store credit or into an exchange
+  //   notHere    on a line whose product this shop does not have from the owner's list: it
+  //              cannot be put on a shelf here
+  // Built from `view` (what a terminal knows of a sale), not from `forReading`: the other
+  // shop's terminal, cashier and credit notes are that shop's to show.
+  private async ofAnotherShop(shopId: string, invoiceNo: string) {
+    const [me] = await this.db.select({ groupId: shops.groupId }).from(shops).where(eq(shops.id, shopId));
+    const others = me ? await this.db.select({ id: shops.id, code: shops.code, name: shops.name }).from(shops).where(and(eq(shops.groupId, me.groupId), ne(shops.id, shopId))) : [];
+    if (!others.length) throw new AppError('NOT_FOUND');
+    const [sale] = await this.db.select().from(sales).where(and(inArray(sales.shopId, others.map((s) => s.id)), eq(sales.invoiceNo, invoiceNo))).orderBy(sales.invoiceRepeat, sales.receivedAt);
+    if (!sale) throw new AppError('NOT_FOUND');
+    const seen = await this.view(sale);
+    const here = await counterparts(this.db, seen.lines.flatMap((l) => (l.variantId ? [l.variantId] : [])), shopId);
+    return {
+      ...seen,
+      otherShop: others.find((s) => s.id === sale.shopId)!,
+      payments: seen.payments.map((p) => ({ ...p, methodId: null })),
+      lines: seen.lines.map((l) => ({ ...l, notHere: Boolean(l.variantId) && !here.has(l.variantId!) })),
+    };
   }
 
   async list(shopId: string, q: { shiftId?: string; terminalId?: string; customerId?: string; flagged?: 'open' | 'reviewed' | 'all'; offline?: 'true' | 'false'; from?: string; to?: string; page: number; pageSize: number }) {

@@ -5,7 +5,8 @@ import { uuid } from './terminal';
 
 // A document about stock being written on the shop floor: goods coming in, goods leaving without
 // a sale, a count (HH-002, HH-004, HH-008, chapter 33); goods arriving against a purchase order
-// and goods going back to a supplier (HH-003, HH-010, chapter 34). One at a time.
+// and goods going back to a supplier (HH-003, HH-010, chapter 34); goods sent to another shop
+// of the owner and goods arriving from one (HH-009, chapter 40). One at a time.
 //
 // It is NOT one of the terminal's documents (terminal.ts, the queue): the requirements let stock
 // documents wait for a connection (OFF-02), and the backend takes one only from a person it can
@@ -16,17 +17,22 @@ import { uuid } from './terminal';
 // What is being written is kept in `meta`, at every change: a count of two hundred lines must
 // survive a flat battery and an app that was closed.
 
-export type Kind = 'in' | 'out' | 'loss' | 'stocktake' | 'receipt' | 'supplier_return';
+export type Kind = 'in' | 'out' | 'loss' | 'stocktake' | 'receipt' | 'supplier_return' | 'transfer_out' | 'transfer_in';
 export interface Line {
   variantId: string; name: string; nameBn: string | null; unit: string; decimals: 0 | 3;
   quantity: number; // thousandths. A count: what was counted. Otherwise: how much comes or goes.
   unitCost: number | null; batchNo: string; expiry: string; // goods coming in only
   lineId?: string; toCome?: number; // against an order: the order's line, and what was still to come of it
+  // arriving from another shop: the transfer's line, how much was sent, and whether anybody has
+  // said how much arrived. A line nobody touched is EMPTY, which is not zero.
+  lineNo?: number; sent?: number; answered?: boolean;
 }
 export interface Draft {
   id: string; kind: Kind; reason: string; lines: Line[]; startedAt: string; held: boolean;
   order?: { id: string; number: string; supplierName: string }; // goods arriving against it
   supplier?: { id: string; name: string }; // goods going back to them
+  shop?: { id: string; code: string; name: string }; // a transfer: the shop the goods go to, or came from
+  number?: string; // arriving: the transfer's number
 }
 // Goods that come in carry a cost, a batch and an expiry.
 export const comesIn = (kind: Kind) => kind === 'in' || kind === 'receipt';
@@ -71,36 +77,85 @@ export async function startReceipt(orderId: string) {
 }
 export const startReturn = (supplier: { id: string; name: string }) => set({ ...fresh('supplier_return'), supplier });
 
+// ---------- between the shops (chapter 40) ----------
+
+export interface OtherShop { id: string; code: string; name: string }
+// Where this shop can send to: the owner's other shops.
+export const otherShops = () => api<OtherShop[]>('/stock-transfers/shops', { timeoutMs: 6000 });
+// Goods for another shop: scanned into lines like goods leaving, sent as one transfer.
+export const startTransfer = (shop: OtherShop) => set({ ...fresh('transfer_out'), shop: { id: shop.id, code: shop.code, name: shop.name } });
+
+export interface Incoming { id: string; number: string; fromCode: string; fromName: string; lines: number; sentAt: string }
+// What is on its way to this shop.
+export const incoming = async () => (await api<{ items: Incoming[] }>('/stock-transfers?direction=in&status=in_transit&pageSize=30', { timeoutMs: 6000 })).items;
+
+interface TransferAtBackend {
+  id: string; number: string; status: string; value: number; receivedValue: number; differenceValue: number;
+  from: OtherShop; to: OtherShop;
+  items: { lineNo: number; variantId: string; quantity: number; unitCost: number; received: number | null; difference: number | null; name: string | null; nameBn: string | null; variantName: string | null; unit: string | null }[];
+}
+// A transfer that is on its way here is opened to be counted. Its id is the transfer's. Every
+// line starts empty: nothing is assumed to have arrived (chapter 39's rule, here too).
+export async function startArrival(id: string) {
+  const t = await api<TransferAtBackend>(`/stock-transfers/${id}`, { timeoutMs: 8000 });
+  set({
+    ...fresh('transfer_in'), id: t.id, number: t.number, shop: t.from,
+    lines: t.items.map((l) => ({
+      variantId: l.variantId, name: called(l.name, l.variantName), nameBn: l.nameBn, unit: l.unit ?? '', decimals: byVariant(l.variantId)?.allowsDecimal ? 3 : 0,
+      quantity: 0, unitCost: null, batchNo: '', expiry: '', lineNo: l.lineNo, sent: l.quantity, answered: false,
+    })),
+  });
+}
+
 // ---------- lines ----------
 
 // One scan adds what that code sells: one piece, or a pack's quantity. The line of the thing
 // moves to the top, so the person sees what the last scan did. A weighed thing is added with
 // nothing: its quantity is typed. Against an order only what the order names can arrive:
 // anything else answers 'not_on_order' and changes nothing.
-export function add(found: Found): Line | 'not_on_order' | null {
+// Arriving from another shop the same holds for the transfer ('not_on_transfer'), a scan
+// answers its line, and a scan beyond what was sent changes nothing ('more_than_sent').
+export function add(found: Found): Line | 'not_on_order' | 'not_on_transfer' | 'more_than_sent' | null {
   if (!draft) return null;
   const by = found.priceMethod === 'weight' ? 0 : found.quantity;
   const old = draft.lines.find((l) => l.variantId === found.variantId);
   if (draft.kind === 'receipt' && !old) return 'not_on_order';
-  const line: Line = old ? { ...old, quantity: old.quantity + by }
+  if (draft.kind === 'transfer_in' && !old) return 'not_on_transfer';
+  if (draft.kind === 'transfer_in' && old!.quantity + by > old!.sent!) return 'more_than_sent';
+  // a weighed thing scanned on an arrival is not answered yet: its weight is typed
+  const line: Line = old ? { ...old, quantity: old.quantity + by, ...(draft.kind === 'transfer_in' && by > 0 ? { answered: true } : {}) }
     : { variantId: found.variantId, name: called(found.name, found.variantName), nameBn: found.nameBn, unit: found.unit, decimals: found.allowsDecimal ? 3 : 0, quantity: by, unitCost: null, batchNo: '', expiry: '' };
   // against an order the lines keep the order's order: a person reads them beside the delivery note
-  set({ ...draft, lines: draft.kind === 'receipt' ? draft.lines.map((l) => (l.variantId === line.variantId ? line : l)) : [line, ...draft.lines.filter((l) => l.variantId !== found.variantId)] });
+  set({ ...draft, lines: keepsOrder(draft.kind) ? draft.lines.map((l) => (l.variantId === line.variantId ? line : l)) : [line, ...draft.lines.filter((l) => l.variantId !== found.variantId)] });
   return line;
 }
+// A figure typed on an arriving line is its answer, zero included.
 export function change(variantId: string, patch: Partial<Pick<Line, 'quantity' | 'unitCost' | 'batchNo' | 'expiry'>>) {
-  if (draft) set({ ...draft, lines: draft.lines.map((l) => (l.variantId === variantId ? { ...l, ...patch } : l)) });
+  if (draft) set({ ...draft, lines: draft.lines.map((l) => (l.variantId === variantId ? { ...l, ...patch, ...(draft!.kind === 'transfer_in' && patch.quantity !== undefined ? { answered: true } : {}) } : l)) });
 }
-// A line of an order is not taken off the order: it has simply not arrived.
-export const remove = (variantId: string) => { if (draft) set({ ...draft, lines: draft.kind === 'receipt' ? draft.lines.map((l) => (l.variantId === variantId ? { ...l, quantity: 0 } : l)) : draft.lines.filter((l) => l.variantId !== variantId) }); };
+// A line of an order is not taken off the order: it has simply not arrived. A line of an
+// arriving transfer is not taken off either: its answer is taken back, and it is empty again.
+export const remove = (variantId: string) => {
+  if (!draft) return;
+  const kind = draft.kind;
+  set({ ...draft, lines: keepsOrder(kind) ? draft.lines.map((l) => (l.variantId === variantId ? { ...l, quantity: 0, ...(kind === 'transfer_in' ? { answered: false } : {}) } : l)) : draft.lines.filter((l) => l.variantId !== variantId) });
+};
+// The lines are somebody else's list (an order's, a transfer's): they keep its order and none leaves.
+const keepsOrder = (kind: Kind) => kind === 'receipt' || kind === 'transfer_in';
 
 // What the backend will also check, said before sending.
-export type Problem = 'no_lines' | 'reason' | 'quantity' | 'cost' | 'expiry';
+export type Problem = 'no_lines' | 'reason' | 'quantity' | 'cost' | 'expiry' | 'unanswered' | 'too_many';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export function problems(d: Draft): Problem[] {
   const p = new Set<Problem>();
   // against an order, a line with nothing is a line that did not come
   const lines = d.kind === 'receipt' ? d.lines.filter((l) => l.quantity > 0) : d.lines;
+  if (d.kind === 'transfer_in') {
+    // every line is answered, and none with more than was sent; zero is an answer
+    if (d.lines.some((l) => !l.answered)) p.add('unanswered');
+    if (d.lines.some((l) => l.quantity > (l.sent ?? 0))) p.add('too_many');
+    return [...p];
+  }
   if (!lines.length) p.add('no_lines');
   if ((d.kind === 'out' || d.kind === 'loss') && !d.reason.trim()) p.add('reason');
   for (const l of lines) {
@@ -116,7 +171,9 @@ export function problems(d: Draft): Problem[] {
 // What was stored, as the sheet shows it and the handheld's printer prints it (HH-015).
 export interface Sent {
   id: string; kind: Kind; at: string; number: string | null; party: string | null; reason: string | null; value: number;
-  lines: { name: string; nameBn: string | null; unit: string; quantity: number; unitCost: number | null; difference: number | null; short: number | null }[];
+  lines: { name: string; nameBn: string | null; unit: string; quantity: number; unitCost: number | null; difference: number | null; short: number | null; sent?: number }[];
+  // a transfer: both shops as they are called, and for one that arrived what did and did not
+  transfer?: { from: string; to: string; sentValue: number; differenceValue: number };
 }
 interface StockDoc { id: string; type: string; status: string; lines: number; value: number; items: { variantId: string; quantity: number; unitCost: number | null; difference: number | null; name: string | null; nameBn: string | null; variantName: string | null; unit: string | null }[] }
 const SEND_MS = 15_000;
@@ -139,6 +196,19 @@ export async function send(hold = false): Promise<Sent> {
     sent = {
       id: d.id, kind: d.kind, at, number: o.number, party: o.supplierName, reason: null, value: o.receipts.find((r) => r.id === d.id)?.value ?? 0,
       lines: d.lines.map((l) => ({ name: l.name, nameBn: l.nameBn, unit: l.unit, quantity: l.quantity, unitCost: l.quantity > 0 ? l.unitCost : null, difference: null, short: still.get(l.lineId!) ?? 0 })),
+    };
+  } else if (d.kind === 'transfer_out' || d.kind === 'transfer_in') {
+    // Out: one transfer under this draft's id. In: the answer to every line of the transfer
+    // this draft was opened from. Both are safe to say again; what was short is the backend's word.
+    const t = d.kind === 'transfer_out'
+      ? await api<TransferAtBackend>(`/stock-transfers/${d.id}`, { method: 'PUT', timeoutMs: SEND_MS, body: { toShopId: d.shop!.id, lines: d.lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })) } })
+      : await api<TransferAtBackend>(`/stock-transfers/${d.id}/receive`, { method: 'PUT', timeoutMs: SEND_MS, body: { lines: d.lines.map((l) => ({ lineNo: l.lineNo, received: l.quantity })) } });
+    const shop = (s: OtherShop) => `${s.name} (${s.code})`;
+    const arrived = d.kind === 'transfer_in';
+    sent = {
+      id: d.id, kind: d.kind, at, number: t.number, party: shop(arrived ? t.from : t.to), reason: null, value: arrived ? t.receivedValue : t.value,
+      transfer: { from: shop(t.from), to: shop(t.to), sentValue: t.value, differenceValue: t.differenceValue },
+      lines: t.items.map((l) => ({ name: called(l.name, l.variantName), nameBn: l.nameBn, unit: l.unit ?? '', quantity: arrived ? l.received ?? 0 : l.quantity, unitCost: l.unitCost, difference: null, short: arrived ? l.difference ?? 0 : null, sent: l.quantity })),
     };
   } else if (d.kind === 'supplier_return') {
     const r = await api<{ number: string; supplierName: string; amount: number; lines: { name: string; nameBn: string | null; variantName: string; unit: string | null; quantity: number; unitCost: number }[] }>(`/supplier-returns/${d.id}`, {

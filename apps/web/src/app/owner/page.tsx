@@ -19,6 +19,6 @@ export default async function OwnerPage({ searchParams }: { searchParams: Promis
   if (answer.ok) return <OwnerView data={answer.data} today={today} refused={false} />;
   if (answer.error === 'UNAUTHENTICATED') redirect('/sign-in?again=1');
   if (answer.error === 'NO_SHOP_ACCESS') redirect('/shops');
-  if (answer.error === 'VALIDATION') return <OwnerView data={{ from, to, shops: [], together: null as never, transit: { count: 0, value: 0, items: [] } }} today={today} refused />;
+  if (answer.error === 'VALIDATION') return <OwnerView data={{ from, to, shops: [], together: null as never, transit: { count: 0, value: 0, items: [] }, settle: [] }} today={today} refused />;
   throw new Error(answer.error);
 }

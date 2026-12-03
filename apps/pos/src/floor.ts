@@ -1,4 +1,4 @@
-import { shelfLabel, stockSummaryReceipt, type Receipt } from '@positive/documents';
+import { shelfLabel, stockSummaryReceipt, type StockSummaryData, transferSlip, type Receipt } from '@positive/documents';
 import { api, hasEmployeeToken } from './api';
 import { byBarcode, byLabel, priceLocally, type Found } from './catalogue';
 import { meta, one } from './db';
@@ -79,8 +79,15 @@ export async function markSoldOut(variantId: string, soldOut: boolean) {
 // what the backend answered when it stored the document (floordoc.Sent).
 export async function summaryOf(sent: Sent): Promise<Receipt> {
   const paper = (await printerInfo()).paper ?? 58;
+  // a transfer has a slip of its own (chapter 40): both shops, and for one that arrived what was short
+  if (sent.transfer) return transferSlip({
+    shop: JSON.parse(meta('shop') ?? '{}'), direction: sent.kind === 'transfer_in' ? 'in' : 'out', number: sent.number ?? '', from: sent.transfer.from, to: sent.transfer.to, at: sent.at,
+    terminal: meta('terminalCode') ?? '', person: meta('employeeName') ?? '', value: sent.transfer.sentValue,
+    lines: sent.lines.map((l) => (sent.kind === 'transfer_in' ? { name: l.name, nameBn: l.nameBn, unit: l.unit, quantity: l.sent ?? 0, received: l.quantity, short: l.short } : { name: l.name, nameBn: l.nameBn, unit: l.unit, quantity: l.quantity })),
+    ...(sent.kind === 'transfer_in' ? { receivedValue: sent.value, differenceValue: sent.transfer.differenceValue } : {}),
+  }, receiptOptions(paper));
   return stockSummaryReceipt({
-    shop: JSON.parse(meta('shop') ?? '{}'), kind: sent.kind, number: sent.number, party: sent.party, at: sent.at,
+    shop: JSON.parse(meta('shop') ?? '{}'), kind: sent.kind as StockSummaryData['kind'], number: sent.number, party: sent.party, at: sent.at,
     terminal: meta('terminalCode') ?? '', person: meta('employeeName') ?? '', reason: sent.reason, lines: sent.lines, value: sent.value,
   }, receiptOptions(paper));
 }

@@ -597,6 +597,31 @@ after the code, from the code:
 - What is on the way is in no shop's stock. A figure for the owner that adds up stock adds
   what is on the way, or says that it does not.
 
+### Returns and money between the shops (chapter 40)
+
+- The same product in another shop is asked of `counterparts` (`stock/counterpart.ts`), with
+  the database or the transaction it is called in. Never a second query that matches products.
+- A return of another shop's sale is this shop's credit note in every way; only
+  `refunds.other_shop_id` says the sale is the other's. The sale is never touched and the
+  other shop's reports do not change.
+- Money for another shop's sale goes back in cash, as store credit or into an exchange. The
+  till needs no rule for it: such a sale's payments carry no method id.
+- Its goods enter this shop's stock on this shop's variant at the cost the sale line recorded
+  (`mulDiv(cost, 1000, quantity)`). A product not here goes through `wrongHere`: refused by
+  name, or flagged with no stock moved.
+- What the shops owe each other is `SettlementService`, which only reads: credit notes with
+  `other_shop_id`, and `creditCrossings` over the ledger (oldest credit first, no database in
+  it). Nothing is marked settled. A page adds none of its figures.
+- An answer other code reads keeps its shape: a new fact goes on the rows it is true of
+  (`takenBackAt`, only on a credit note another shop wrote), and the whole e2e suite is run
+  before a new test file is believed.
+- On the till, "the backend said there is no such sale" (null) and "nobody answered"
+  (`NoAnswer`) are different words on the screen.
+- A transfer on the handheld is a kind of `floordoc.ts`'s one document. Arriving: the lines
+  are the transfer's, each unanswered until scanned or typed (a dash, never a 0 nobody
+  typed); a scan beyond what was sent changes nothing; what was short is the backend's answer.
+- A device check holds the screen upright while it runs and gives auto-rotate back.
+
 ## Pricing
 
 - Every price, discount and VAT amount is computed by `packages/pricing` and nowhere else. The

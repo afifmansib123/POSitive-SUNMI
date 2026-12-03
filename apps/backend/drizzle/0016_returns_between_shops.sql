@@ -1,0 +1,3 @@
+ALTER TABLE "refunds" ADD COLUMN "other_shop_id" uuid;--> statement-breakpoint
+ALTER TABLE "refunds" ADD CONSTRAINT "refunds_other_shop_id_shops_id_fk" FOREIGN KEY ("other_shop_id") REFERENCES "public"."shops"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "refunds_other_shop" ON "refunds" USING btree ("other_shop_id","refunded_at") WHERE "refunds"."other_shop_id" is not null;

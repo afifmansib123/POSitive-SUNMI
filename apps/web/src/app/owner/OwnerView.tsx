@@ -9,6 +9,7 @@ import { Button, Notice } from '@/ui/bits';
 import { LanguageButton, SignOutButton } from '@/ui/Frame';
 import { ExportButton, ReportTable, Tiles } from '@/ui/Report';
 import { useWords } from '@/ui/Words';
+import { settleSentences, settleTable } from './settle';
 import type { OwnerFigures, OwnerViewData } from './types';
 
 const M = (money: number): Cell => ({ money });
@@ -118,6 +119,15 @@ export function OwnerView({ data: d, today, refused }: { data: OwnerViewData; to
               </div>
             </>
           )}
+        </section>
+      ) : null}
+      {/* What the shops owe each other for these days (HQ-023, AC-18, AC-36): the backend's
+          figures, and its own word on what is left when the two directions are set off. */}
+      {d.settle.length ? (
+        <section data-testid="settle">
+          <ReportTable table={settleTable(d.settle, t, name)} />
+          {settleSentences(d.settle, t, name, money).map((s, i) => <p key={i} data-testid="settle-net"><strong>{s}</strong></p>)}
+          <p className="muted">{t('oSettleNote')} <Link data-testid="to-settlement" href={`/owner/settlement?from=${d.from}&to=${d.to}`}>{t('oSettleList')}</Link></p>
         </section>
       ) : null}
       <ReportTable table={figures} />
