@@ -186,7 +186,7 @@ git tag ch23
 
 ### Waiting right now
 
-- `ch39` is committed and may not be pushed yet (`git status -sb` says "ahead"). That is the owner's to do.
+- `ch39` is pushed. **Chapter 40 is half built and uncommitted in the working tree**: see "Chapter 40 is half built" below before touching anything, and do not `git stash`, `git checkout .` or `git clean`.
 - **Stopping a finishing run takes more than killing the script.** `pkill -f finish.sh` leaves its Playwright (a `node` whose command line does not say "playwright test"), the two servers and Chrome running, and they go on writing into the log of the next run. Stop all of it: `pkill -f finish.sh; pkill -f "@playwright"; pkill -f "nest start"; pkill -f "next start"`, then the ports, then `pgrep -fl "playwright|nest start|next start"` must print nothing. And never free ports 3100 and 3101 while a browser run may be going (chapter 38 lost two runs to this).
 - **The slow first check of the import's rehearsal.** Seen twice (41 s in chapter 23, 25 s once in chapter 24, 5 to 7 s otherwise), both times when the browser checks ran straight after the backend's three e2e runs in the finishing script, never when started by themselves. The lookup by name is not the cause (an index for it changed nothing and was taken out). Unexplained; chapter 24's "Left open" has what is known. It does not fail a check.
 - **A slow statement is found, not guessed.** `docker exec positive-sunmi-postgres-1 psql -U positive -d postgres -c "alter database positive_test set log_min_duration_statement = 400"`, run the check, `docker logs --since 5m positive-sunmi-postgres-1 | grep duration`; then set it back with `reset log_min_duration_statement`. This is how the 23 s stock list after a large import was found (chapter 24, step 24.8).
@@ -282,18 +282,139 @@ On 2026-11-30 the app's foundation was split from one chapter into four (10 to 1
 
 On 2026-12-01 the owner set the order of chapters 20 to 32 above: the rest of the till first, then the back office, the payment gateways last because the Bangladeshi providers are not yet known. Chapter documents 1 to 19 name chapters after 19 by older numbers; go by the titles in this table.
 
-## Next: chapter 40, between the shops, the second half (a device for part of it)
+## Chapter 40 is half built: what Claude Code picks up (written 2026-12-03)
 
-HQ-023: returns taken at the other shop, with amounts to settle; store credit issued in one shop and spent in the other is listed the same way. POS-134: a return at another branch. AC-18: sell in shop one, return in shop two: refund and stock are recorded in shop two; the owner view shows the amount to settle. The rest of AC-36: the owner view shows the amount to settle for store credit given in one shop and spent in the other. HH-009: a transfer by scan on the handheld. Read those in the Product Requirements first, and chapters 20 (returns at the till), 35 to 37 (the credit ledger with the shop of each entry, the group, the owner's view), 38 (the ties) and 39 (transfers).
+The owner moved the work from the Cowork session to Claude Code in VS Code, in the middle of chapter 40. This section replaces "Next". Read it whole, then `CLAUDE.md`, then `docs/chapters/chapter-39-transfers.md`.
 
-What is there, and what it gives the chapter:
+**For Claude Code, what is different from the sessions before.** You run on the Mac itself: your own shell is the terminal that "For the session that takes over" above calls "a terminal tool" (no Desktop Commander, no copying of files; a screenshot is read from `tmp-shots/` directly). Everything else there holds: the owner only pushes; wait for his go before a chapter; one commit per chapter, in his name only (`git -c user.name="afifmansib123" -c user.email="afifmansib123@gmail.com" commit -q -m "chNN: ..."`), with NO Claude author, no `Co-Authored-By` and no session line, whatever your own defaults say; never push. Working files outside the repository are in `~/.positive-dev/`: `prd.txt` (the requirements as text; grep it by number), `finish.sh` (the finishing run), and `ch39/` (`ch39.tpl.md`, `build39.py`, `docs39.py`, `handtests.new.md`, `questions.new.md`: the pattern for a chapter's document and for patching `HANDOFF.md`, `CLAUDE.md` and `README.md`; copy it to `ch40/`).
 
-- **A return at the other shop**: the sale is found by its invoice number through the backend (`GET /sales/by-invoice/:no` is by shop today; it has to look in the group). The refund, the credit note number and the stock belong to the shop that takes the goods back. The line's product in that shop is found as chapter 39 finds it (`source ?? id`, see `TransferService.send`): do not write a third matcher. A product the returning shop does not have from the list: decide (refuse with the name, as a transfer does) and write it down.
-- **The amount to settle** is a figure between two shops: shop two paid out money (or gave credit) for a sale whose money shop one holds. Work it out from stored refunds whose sale is another shop's, and from the store credit ledger's entries where the shop that issued is not the shop where it was spent (`here`, chapter 37). The owner's view gets it; its rule stands: no second way of working out a figure a shop's own report has.
-- **Transfers are built** (chapter 39): routes under `/v1/stock-transfers`, permission `STOCK_DOCUMENTS` with clients HANDHELD and WEB, so the handheld needs a screen and nothing in the backend: "Floor", send by scanning into a list (as chapter 33's stock documents do), and receive by opening what is on the way to this shop and typing or scanning what arrived. The receiver must answer every line; nothing is prefilled.
-- The till's part of AC-18 (finding a sale of the other shop at the returns screen) and HH-009 need a device for their proof; build and test the backend and the back office, drive the V2s if it is on the cable, and put the rest in the hand-test table.
+**State of the repository.** `ch39` is committed, tagged and pushed. The working tree holds the first part of chapter 40, NOT committed (a chapter is one commit). It type-checks; the two unit files pass (11 tests); `test/transfers.e2e-spec.ts` passes (23) after the refactor below. The full e2e suite and the browser checks have not been run on it. No migration has been generated yet for the new column. The Sunmi V2s (`V319225720476`, the shop's handheld T4) is on the cable. No servers are running.
 
-Chapter 29 is not next whatever is on the cable: the owner moved it to the end.
+| In the working tree | What it is | State |
+| --- | --- | --- |
+| `apps/backend/src/v1/stock/counterpart.ts` | `counterparts(db or tx, variantIds, toShopId)`: the ONE place two shops' products are matched (`source_id ?? id`). A map from the variant asked about to the variant in that shop | done |
+| `apps/backend/src/v1/stock/transfer.service.ts` | `send` now asks `counterparts` instead of its own query | done, its e2e passes |
+| `apps/backend/src/v1/sales/refund/schemas/refund.schema.ts` | `refunds.other_shop_id` (the shop that SOLD it, when that is another shop; empty for an ordinary return) and an index on it | written; **run `npx drizzle-kit generate --name returns_between_shops && pnpm db:migrate`** |
+| `packages/error-codes` | `RETURN_PRODUCT_NOT_HERE` (190009), English and Bangla | done |
+| `apps/backend/src/v1/owner/credit-crossings.ts` and `.spec.ts` | `creditCrossings(entries)`, no database: store credit issued in one shop and spent in another, oldest credit first. 7 unit tests | done |
+| `apps/backend/src/v1/owner/settlement.service.ts` | `SettlementService.of(ownedShops, range)`: `pairs` (what each two shops owe each other, and the net), `returns` (credit notes with `other_shop_id`), `credit` (the crossings spent within the days) | written, type-checks, **not registered in `v1.module.ts`, no route, never run** |
+
+**What chapter 40 is** (the owner agreed to this cut): returns taken at the other shop and the amounts to settle (HQ-023, POS-134, AC-18, the rest of AC-36), and the transfer by scan on the handheld (HH-009).
+
+**Decisions already made for it** (write them into the chapter and into "Decisions already made"):
+
+1. A return at the other shop is an ordinary credit note of the shop that takes the goods back: its terminal, its shift, its number, its drawer, its stock. Only the sale is the other shop's. `refunds.other_shop_id` says so.
+2. The till finds the sale as it finds any sale it does not hold: `GET /sales/by-invoice/:no`. That route looks in the shop first and then in the other shops of the group; for another shop's sale it answers the same shape plus `otherShop: { id, code, name }`, every payment with `methodId: null` (the methods are the other shop's), and on each line `notHere: true` when this shop does not have that product from the shared list.
+3. Money for another shop's sale goes back as cash, as store credit (the sale must have a customer) or into an exchange. Not through the other shop's payment methods, and never through a provider. (A question for the customer: should a sale paid by bKash in shop one be paid back by bKash in shop two?)
+4. Stock: the goods enter the returning shop's stock on ITS variant (`counterparts`), at the cost the sale recorded (`sale_lines.cost * 1000 / quantity`, with `mulDiv`), because they come in from outside like a transfer; an ordinary return stays as it is (current average, no cost given). A line whose product this shop does not have: online it is refused with `RETURN_PRODUCT_NOT_HERE` and the name; in a refund that was already made offline it is stored as it happened, flagged `product_not_here`, and moves no stock.
+5. What one shop owes another: for a return, the shop that SOLD owes the shop that took it back the credit note's total, whatever way it went back; for store credit, the shop where it was ISSUED owes the shop where it was SPENT (`creditCrossings`). A return in shop two paid as credit and later spent in shop one nets to nothing, which is right. Nothing is marked "settled": the figures are for the days asked, like a report. (Question for the customer: do the shops need to record that they settled?)
+6. The owner's view gets `settle` (the pairs, for the view's days); `GET /owner/settlement?from=&to=` gives pairs, returns and credit as lists (HQ-023 says "listed").
+7. A credit note is still not opened from the other shop (chapter 37's rule). The sale's page in the shop that sold lists it with the other shop's name and no link.
+
+**Still to do, in order.**
+
+- **Backend.** (a) The migration. (b) `SaleService.byInvoiceNo`: the group fallback of decision 2 (get the group's other shop ids, then `sales.shop_id in (...) and invoice_no = ...`; build the answer from `view(sale)`, never `forReading`). `SaleService.forReading`: each of `creditNotes` gets `shopId`, `shopCode`, `shopName`. (c) `RefundService.checkAndStore`: find the sale in the shop, else in the group (keep `SALE_NOT_FOUND`, the queue waits on it); store `otherShopId`; inside the transaction, for another shop's sale, `counterparts(tx, soldVariantIds, shopId)` and decision 4 (through `wrongHere`, so online refuses and offline flags); everything else (the lock on the sale's row, counting what is left, payments, store credit with the returning shop's id and the group) already works by sale id. `get` and `list` add the selling shop's code and name when `otherShopId` is set; `stored` is not added to. Check `preparePayments`: a provider method must stay refused for another shop's sale, and `originalPaymentId` must not be needed. (d) Register `SettlementService`; `OwnerService.view` adds `settle: (await settlement.of(mine, range)).pairs`; route `GET /owner/settlement` (`rangeOf`). (e) `test/between-shops.e2e-spec.ts`, with its own e-mails and shop codes; the head of `test/owner.e2e-spec.ts` (class `Terminal`, `open()`) is the pattern, plus a push of the list so the two shops' soap is tied (see `test/transfers.e2e-spec.ts`). Every outcome: AC-18 with the figures worked out by hand (refund and stock in shop two, shop one's stock and reports untouched, the owner's amount); what is left of the sale counted across both shops (return 1 in each, then one too many); twice at once; an exchange in shop two; as store credit, then spent in shop one (nets to nothing) and AC-36 (credit from shop one spent in shop two); a product not tied (online refused by name, offline flagged, no stock); a sale of another owner (`SALE_NOT_FOUND`); a provider method refused; who may; days outside the range.
+- **Back office.** The owner's page: "To settle between the shops" (each pair: returns, store credit, total each way, and the net as a sentence), linking to `/owner/settlement` with the two lists and the days in the address. The sale's page: credit notes written in another shop named, not linked. The return's page and the returns list in the shop that took it: "Sold at <shop> (CODE)", no link to the sale. Words in English and Bangla. `e2e/16-between-shops.spec.ts`, figures by hand first; remember `allInnerTexts()` does not wait.
+- **The till** (`apps/pos`). `findSale` in `returns.ts` keeps `otherShop` and `notHere`; `KnownSale` and `KnownLine` in `terminal.ts` get them; `refundRoutes` is empty for another shop's sale (its payments carry no method id, so this already follows; check it). The returns sheet in `Till.tsx` says "Sold at <shop>", and a `notHere` line cannot be picked and says why. Words in `src/ui/words.ts`. A sale of the other shop is never on the terminal, so finding it needs a connection: say so when there is none.
+- **The handheld** (HH-009). No backend work: the routes of chapter 39 take a handheld (`STOCK_DOCUMENTS`). In "Floor": "Send to another shop" (pick the shop from `GET /stock-transfers/shops`, scan things into lines, type quantities, send with the person's PIN token, `PUT /stock-transfers/:id` under an id made when it was started) and "Coming in" (`GET /stock-transfers?direction=in&status=in_transit`, open one, every line starts EMPTY, a scan adds one to its line, a figure can be typed, a line nobody touched must still be answered before "Receive"; shortages are what the backend records). Build both as kinds of `floordoc.ts` (read chapters 33 and 34 first), kept in `meta` at every change. A slip of the transfer on the handheld's printer is a new function in `packages/documents/src/receipt.ts` with tests, printed when asked.
+- **On the device.** The development database needs a second shop of the seeded owner with the list pushed into it and a sale made there: write a small script for it in `apps/backend/scripts/` (the e2e `Terminal` class shows how a sale is built with `@positive/pricing`). Then on the V2s, through the screen's own controls: find that sale by its number, take one thing back for cash, read the refund, the stock movement and `other_shop_id` back from the database; a line that is `notHere`; no connection; an exchange; then a transfer sent from the handheld and one received short. Look at every new sheet once with the keyboard up. Paper is the owner's: use `fail-prints` and `draw-credit`.
+- **Finish** as every chapter: `~/.positive-dev/finish.sh` (nothing else running; see "Waiting right now" for how to stop a run), the document `docs/chapters/chapter-40-between-shops.md` from a template, ending with the prompt, then the hand tests, then the questions for the customer; `HANDOFF.md`, `CLAUDE.md`, `README.md`; commit `ch40: returns and money between the shops`, tag `ch40`; stop the servers; hand over.
+
+Questions for the customer this chapter has raised so far (add them to the list when it is committed): which VAT return a credit note belongs in when shop two takes back shop one's sale and the shops have BINs of their own; paying back by the other shop's non-cash method (decision 3); recording that the shops settled (decision 5).
+
+## Prompts for Claude Code, one per chapter
+
+Give one at a time, and only after the chapter before is pushed.
+
+**Chapter 40 (to finish):**
+
+```text
+Read HANDOFF.md (all of "For the session that takes over" and "Chapter 40 is half built"),
+CLAUDE.md, and docs/chapters/chapter-39-transfers.md. Run the checks of "At the start of every
+session". The working tree holds the first part of chapter 40, uncommitted: read every changed
+and new file (git status, git diff) before writing anything. Then finish chapter 40 exactly as
+"Still to do, in order" says, keeping the seven decisions: the migration; the sale found across
+the group; the refund of another shop's sale with its stock and flags; the settlement in the
+owner's view and at GET /owner/settlement; test/between-shops.e2e-spec.ts with every outcome
+and AC-18 and AC-36 worked out by hand first; the back office pages and e2e/16-between-shops;
+the till's returns sheet for a sale of the other shop; the handheld's "Send to another shop"
+and "Coming in" as kinds of floordoc.ts with a printed slip; the proof on the Sunmi V2s through
+the screen's own controls, read back from the database. Finish with ~/.positive-dev/finish.sh,
+the chapter document built by scripts/chapter-doc.py from a template (ending with the prompt,
+the hand tests, then the questions for the customer, both carried forward from HANDOFF.md),
+HANDOFF.md, CLAUDE.md and README.md. One commit "ch40: returns and money between the shops",
+tag ch40, in the owner's name only, no Claude author, co-author or session line. Do not push.
+Stop the servers and tell me what was checked, what was staged, the new hand tests and
+questions, and the push command.
+```
+
+**Chapter 41 (push and release):**
+
+```text
+Read HANDOFF.md, CLAUDE.md and the newest chapter document; in ~/.positive-dev/prd.txt read
+every requirement that names push or MQTT on the terminal, app versions and updates (AC-19),
+REL-01 and the rest of the release section, hosting and monitoring. Read apps/pos/src/sender.ts
+and sync.ts and the backend's PushService before designing: the backend publishes already, the
+terminal only polls. Build chapter 41 as one commit "ch41: ...", tag ch41, in the owner's name
+only; do not push. Part one: the terminal listens on MQTT and a message only wakes the sender
+(sender.ts still decides when to fetch; a lost message costs nothing because polling stays);
+prove on the V2s that a price changed in the back office is on the terminal within seconds, and
+that nothing breaks with the broker down. Part two: the release pipeline: a release build of
+the app with a keystore that is never committed, the version shown in the back office, CI that
+runs what finish.sh runs, hosting for backend, web, Postgres and the broker, monitoring. What
+needs an account, a secret or money (hosting, the Sunmi partner portal, a signing key) is the
+owner's: prepare everything up to that point, write the exact steps into "Only the owner can do
+these", and do not invent credentials. Put to the owner as one short question, before building,
+which hosting he wants. Finish as every chapter (finish.sh, the document with prompt, hand
+tests and questions, HANDOFF.md, CLAUDE.md, README.md).
+```
+
+**Chapter 29 (the D3 chapter; needs the D3 on the cable and the answer about pictures):**
+
+```text
+Read HANDOFF.md (plan row 29, and the question "Where do pictures live": the owner said they go
+to his AWS bucket; ask him for the bucket's name, region and how the backend may write to it
+before starting, and build nothing that needs it until he answers), CLAUDE.md, chapters 13 and
+14 (printing, the customer's display) and the requirements for receipt stations and templates
+and customer-display pictures in ~/.positive-dev/prd.txt. Build chapter 29 as one commit
+"ch29: ...", tag ch29, in the owner's name only; do not push: receipt templates and stations in
+the back office, through the catalogue feed to the terminal, printed from
+packages/documents/src/receipt.ts (blocks, with a test per new line of paper); pictures for the
+customer's display uploaded in the back office, stored in the bucket, shown on the D3's second
+screen. Prove it on the D3 (D40625BUJ0572); paper is the owner's, so use draw-sale and
+fail-prints and ask him before anything prints. Finish as every chapter.
+```
+
+**Chapter 42 (the hand tests and the customer's questions, with the owner):**
+
+```text
+Read HANDOFF.md: the table "Hand tests waiting for the owner" and "Questions for the customer".
+This chapter builds no feature. With the owner at the devices, go through the hand tests in an
+order that saves his time (group them by device and by shop; prepare each one: data, a page of
+barcodes, the screen to open), record for each what happened in his words, and fix what fails
+(each fix tested as its chapter's tests were). Take his answers to the customer's questions and
+turn each into a change or a line in "Decisions already made"; what the customer has not
+answered stays in the list. Go through the acceptance scenarios (AC-01 onwards) and say for
+each where it is proven. One commit "ch42: ...", tag ch42, in the owner's name only; do not
+push. Its document is the record: every test with its result, every answer with what it changed.
+```
+
+**Chapter 43 (payment gateways, last):**
+
+```text
+Read HANDOFF.md, CLAUDE.md ("Payments"), chapters 6 and 22, and
+apps/backend/src/v1/payments/provider/ (the PaymentProvider interface and the test provider).
+Ask the owner first which Bangla QR provider and which card acquirer the pilot shop has
+contracts with, and for their sandbox credentials and documentation; build nothing on a guess.
+Then build chapter 43 as one commit "ch43: ...", tag ch43, in the owner's name only; do not
+push: one class per provider behind PaymentProvider and nothing outside payments/provider/ that
+knows which it talks to; secrets only through src/config/env.ts; a dynamic QR on the terminal
+and the customer's display, the card flow, refunds back through the provider with our row's id
+as the key, reconciliation against a real statement; every outcome a person can reach (paid,
+declined, timed out, paid after the timeout, the provider down) as a test against the sandbox
+and on a device. Finish as every chapter; then go through the whole hand-test table once more
+for anything payments touched.
+```
 
 ## Still to build in the app
 
@@ -523,3 +644,4 @@ For the rows from chapters 23 to 31 the backend and the back office must run: `c
 | 2026-12-03 | ch37 | The owner's two shops. `shops.group_id` (the id of the owner's first shop; `ShopService.create` joins a second shop to it) and `customers.group_id` (migration `0013_shop_groups`, the existing rows put right by hand and run on the development database). Customers, their phone, their card code and their store credit are the group's: every lookup is by group, `shop_id` only says where; the ledger says which entries are of the asking shop. `OwnerService.view`: each owned shop's own reports and their sum, no SQL of its own; `GET /owner/shops`, `GET /owner/view`. Back office: `/owner`, with a column per shop and 'Together', tiles for a phone, Excel, and a button into each shop. 351 backend e2e, 76 browser checks. An old browser check that raced with paging (`2-products.spec.ts`, after 'Next') got one line that waits for the second page, said to the owner first; one closed page in the rehearsal on a slow Mac stays unexplained. The shared catalogue became chapter 38; later chapters moved up by one; chapter 29 moved to the end by the owner's word. |
 | 2026-12-03 | ch38 | The shared product list. The list is the owner's first shop's catalogue; `catalogue_pushes` is the task (migration `0014_shared_catalogue`, with `source_id` on variants, categories and units beside the one products had since chapter 3). `push-job.ts` decides with no database in it (tie, or one untied product sharing a barcode, or make; only fields that differ; the default follows the list; what leaves goes off sale), so a check and a push are the same code; `CataloguePushService` reads two shops, writes one in slices through that shop's `CatalogueWriter` with the task's row in the same transaction, and writes nothing and moves no revision when nothing differs. Page `/owner/catalogue`: Check, Push with or without prices, the push followed, the pushes listed; a tied product says so in its shop. 25 new backend tests, 3 browser checks; 20,000 products pushed into an empty shop in 6.3 s and again in 1.8 s. Found: a test that depended on the order of two random ids. Mine: two finishing runs spoiled by stopping the script and not its children. No terminal changed; scanning a pushed price on a second shop's terminal is hand test 47. Four questions for the customer added. |
 | 2026-12-03 | ch39 | Goods between the shops. "Between the shops" was cut in two; this is transfers (WS-061, HQ-019, AC-29), and returns at the other shop with the amounts to settle and the handheld's screen are chapter 40; later chapters moved up by one. `stock_transfers` and `stock_transfer_lines` (migration `0015_stock_transfers`), movement types `transfer_out` and `transfer_in`; `StockService.move` now says which batches leaving stock was taken from. `TransferService`: send (PUT under an id, number `TR-` per group), receive (every line; one `UPDATE ... WHERE status = 'in_transit'` decides who receives), cancel; the two shops' products are matched by chapter 38's tie and by nothing else. Owner: `transit` in the view, `GET /owner/stock`. Pages: a Transfers tab (list, send, one transfer with receive and take back, A4), "On the way between the shops" and "Stock in every shop" for the owner. 23 new backend tests and 4 unit tests, 3 browser checks (82 in all). `scripts/chapter-doc.py` learned `{{between:path|start|}}` (to the end of the file). By the owner's word the questions for the customer now end every chapter document together with the hand tests. Mine: a test's expectation. No terminal changed; hand tests 48 to 50; seven questions added. |
+| 2026-12-03 | ch39 fix | Handoff for Claude Code in VS Code, written in the middle of chapter 40: what of chapter 40 is in the working tree (uncommitted: `counterparts`, `refunds.other_shop_id`, `creditCrossings` with its tests, `SettlementService`, `RETURN_PRODUCT_NOT_HERE`), the seven decisions made for it, what is still to do in order, and a prompt for each chapter that remains (40, 41, 29, 42, 43). Only `HANDOFF.md` is in this commit. |
