@@ -23,6 +23,8 @@ export function Shops({ shops }: { shops: Me['shops'] }) {
       <div className="who"><h1>{t('pickShop')}</h1><span className="grow" /><LanguageButton /><SignOutButton /></div>
       {problem ? <Notice id="shop-problem" bad>{problem}</Notice> : null}
       {shops.length === 0 ? <Notice id="no-shops" bad>{t('noShops')}</Notice> : null}
+      {/* An owner of more than one shop can look at them all at once (chapter 37). */}
+      {shops.filter((s) => s.isOwner).length > 1 ? <p><a className="button" data-testid="to-owner" href="/owner">{t('oLink')}</a></p> : null}
       <div className="card list">
         {shops.map((s) => (
           <button key={s.id} type="button" className="row-button" data-testid={`shop-${s.code}`} disabled={!ready} onClick={() => pick(s.id)}>

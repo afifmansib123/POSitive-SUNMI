@@ -11,7 +11,9 @@ import { unique, type World } from './world';
 //   R1  1 soap of S1 comes back     40.00  as store credit      her balance: 40.00
 //   S2  2 soap to Amina             80.00  30.00 store credit + 50.00 cash      her balance: 10.00
 // Soap is 40.00. The shop has a store credit method; the shift stays open.
-export async function creditDay(world: World) {
+// `known`: a customer the owner's other shop already wrote down (chapter 37): the day is then made
+// in the world's current shop for her, and her balance goes on from what she held.
+export async function creditDay(world: World, known?: { id: string; code: string }) {
   const serialNo = unique('D3');
   const terminal = await world.call<{ code: string }>('POST', '/terminals', { serial: serialNo, name: 'Counter', deviceType: 'counter' });
   const pos = { serial: serialNo };
@@ -29,7 +31,7 @@ export async function creditDay(world: World) {
   const credit = (await world.call<{ id: string }>('POST', '/payment-methods', { type: 'store_credit', name: 'Store credit', feeRate: 0 })).id;
   const cash = (await world.call<any[]>('GET', '/payment-methods')).find((m) => m.type === 'cash').id as string;
   // the cashier writes the customer down at the till
-  const amina = await world.call<{ id: string; code: string }>('POST', '/customers', { name: 'Amina', phone: '+880 1712-345678', note: 'Pays on Fridays' }, undefined, cashier.as);
+  const amina = known ?? await world.call<{ id: string; code: string }>('POST', '/customers', { name: 'Amina', phone: '+880 1712-345678', note: 'Pays on Fridays' }, undefined, cashier.as);
 
   const feed = await world.call<any>('GET', '/catalogue/changes?limit=5000', undefined, undefined, pos);
   const settings = Object.fromEntries((await world.call<any[]>('GET', '/settings')).map((s) => [s.key, s.value]));

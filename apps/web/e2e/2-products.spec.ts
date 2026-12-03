@@ -456,6 +456,10 @@ test.describe('the list', () => {
     await page.getByTestId('find').click();
     await expect(page.getByTestId('count')).toHaveText('116 products');
     await page.getByTestId('next').click();
+    // Wait for the second page itself: the filter and the count below read the same on the first.
+    // Without this the ticks further down could land on page one while page two was still coming
+    // (seen on a slow machine, chapter 37: "50 selected" where 49 was expected).
+    await expect(page.getByTestId('page')).toHaveText('Page 2 of 3');
     await expect(page.getByTestId('filter-category').locator('option:checked')).toHaveText('Soap');
     await expect(page.getByTestId('count')).toHaveText('116 products');
 

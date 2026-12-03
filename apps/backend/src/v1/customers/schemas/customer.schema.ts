@@ -11,12 +11,16 @@ import { shops } from '../../organization/shop/schemas/shop.schema.js';
 //                every change is one UPDATE here and one row in store_credit_entries, in the
 //                same transaction (StoreCreditService.change). So the balance is always the
 //                sum of the entries, and reading it costs nothing.
-// shopId         the shop that wrote the customer down. Chapter 37 lets a second shop of the
-//                same owner use the record; until then a customer belongs to one shop.
+// groupId        whose customer this is: the group of the owner's shops (shops.group_id,
+//                chapter 37). One customer record serves both shops (POS-154): the phone and
+//                the code are unique in the group, and the balance is one balance.
+// shopId         the shop that wrote the customer down. Nothing is decided by it any more.
 export const customers = pgTable(
   'customers',
   {
     ...baseColumns,
+    // The default is for the migration only, as on shops: every insert names the group.
+    groupId: uuid().notNull().default(sql`gen_random_uuid()`),
     shopId: uuid().notNull().references(() => shops.id),
     code: varchar({ length: 12 }).notNull(),
     name: varchar({ length: 120 }).notNull(),
@@ -26,9 +30,9 @@ export const customers = pgTable(
     deletedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
-    uniqueIndex('customers_shop_phone').on(t.shopId, t.phone).where(sql`${t.deletedAt} is null`),
-    uniqueIndex('customers_shop_code').on(t.shopId, t.code),
-    index('customers_shop_name').on(t.shopId, sql`lower(${t.name})`),
+    uniqueIndex('customers_group_phone').on(t.groupId, t.phone).where(sql`${t.deletedAt} is null`),
+    uniqueIndex('customers_group_code').on(t.groupId, t.code),
+    index('customers_group_name').on(t.groupId, sql`lower(${t.name})`),
   ],
 );
 

@@ -114,9 +114,11 @@ export class SaleService {
 
     // The customer, if one was attached (chapter 35). An offline sale that names a customer the
     // backend does not know is stored without one, and says so.
+    // A customer is the group's (chapter 37): one of the owner's other shop is a customer here.
+    const [shop] = await this.db.select().from(shops).where(eq(shops.id, shopId));
     let customerId = dto.customerId ?? null;
     if (customerId) {
-      const [customer] = await this.db.select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), eq(customers.shopId, shopId), isNull(customers.deletedAt)));
+      const [customer] = await this.db.select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), eq(customers.groupId, shop!.groupId), isNull(customers.deletedAt)));
       if (!customer) {
         wrong('CUSTOMER_NOT_FOUND', { code: 'customer_unknown', detail: { customerId } });
         customerId = null;
@@ -129,7 +131,6 @@ export class SaleService {
     if (dto.offline && skew > MAX_CLOCK_SKEW_MS) flags.push({ code: 'clock_ahead', detail: { soldAt: cart.at } });
 
     // 5. The invoice number: this shop, this terminal, the fiscal year of the sale
-    const [shop] = await this.db.select().from(shops).where(eq(shops.id, shopId));
     const number = parseInvoiceNo(dto.invoiceNo);
     if (!number) throw new AppError('VALIDATION', [{ path: 'invoiceNo', message: 'not an invoice number' }]);
     if (!invoiceNoFits(dto.invoiceNo, shop!.code, terminal.code, soldAt)) {
@@ -211,7 +212,7 @@ export class SaleService {
         // is undone. A sale that was already paid offline is stored as sold: the credit is taken
         // even below zero, and the manager is told. The customer's row is the last one locked.
         if (payments.storeCredit) {
-          const balance = await this.storeCredit.change(tx, { shopId, customerId: customerId!, type: 'sale', amount: -payments.storeCredit, at: soldAt, saleId: id, employeeId, mayGoBelowZero: dto.offline });
+          const balance = await this.storeCredit.change(tx, { shopId, groupId: shop!.groupId, customerId: customerId!, type: 'sale', amount: -payments.storeCredit, at: soldAt, saleId: id, employeeId, mayGoBelowZero: dto.offline });
           if (balance < 0) all.push({ code: 'store_credit_overdrawn', detail: { balance } });
         }
         await tx.insert(sales).values({

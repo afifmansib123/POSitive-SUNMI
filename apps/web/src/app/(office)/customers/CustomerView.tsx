@@ -46,7 +46,8 @@ export function CustomerView({ customer: c, ledger, sales }: { customer: Custome
     id: 'ledger', title: t('cuLedger'), head: [t('rWhen'), t('cuWhat'), t('cuDocument'), t('cuShop'), t('cuBy'), t('rReason'), t('rAmount'), t('cuBalance')],
     rows: rows.map((e) => [
       { when: e.at }, t(TYPE[e.type]),
-      e.saleId && e.invoiceNo ? { text: e.invoiceNo, href: `/sales/${e.saleId}` } : e.refundId && e.creditNoteNo ? { text: e.creditNoteNo, href: `/sales/returns/${e.refundId}` } : null,
+      // A document of this shop is a link; one of the owner's other shop is its number (chapter 37).
+      !e.here ? e.invoiceNo ?? e.creditNoteNo : e.saleId && e.invoiceNo ? { text: e.invoiceNo, href: `/sales/${e.saleId}` } : e.refundId && e.creditNoteNo ? { text: e.creditNoteNo, href: `/sales/returns/${e.refundId}` } : null,
       e.shopCode, e.by, e.reason, M(e.amount), M(e.balanceAfter),
     ]),
   });

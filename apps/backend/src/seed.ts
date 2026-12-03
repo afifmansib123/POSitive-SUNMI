@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 // Fills an empty development database with one test shop. Safe to run again: it stops if the shop exists.
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { eq } from 'drizzle-orm';
@@ -22,9 +23,10 @@ if (existing) {
       .insert(schema.accounts)
       .values({ name: 'Test Owner', email: 'owner@positive.test', phone: '01700000001', passwordHash: await hashPassword('owner-password') })
       .returning();
+    const shopId = randomUUID(); // a first shop is a group of its own (chapter 37)
     const [shop] = await tx
       .insert(schema.shops)
-      .values({ code: 'DH01', name: 'GPOS Feature and Drivers Test', nameBn: null, address: null, phone: '01700000001', bin: '0000000000001' })
+      .values({ id: shopId, groupId: shopId, code: 'DH01', name: 'GPOS Feature and Drivers Test', nameBn: null, address: null, phone: '01700000001', bin: '0000000000001' })
       .returning();
     await tx.insert(schema.accountShops).values({ accountId: owner!.id, shopId: shop!.id, isOwner: true });
     await insertDefaultUnits(tx, shop!.id);

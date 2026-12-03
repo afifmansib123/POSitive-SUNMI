@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import { AppError } from '../../../common/app-error.js';
 import type { RequestContext } from '../../../common/request-context.js';
 import { type Db, InjectDb } from '../../../db/db.module.js';
@@ -11,6 +13,7 @@ import { insertDefaultUnits } from '../../catalogue/unit/unit.defaults.js';
 import { insertDefaultVatItems } from '../../pricing/vat-item/vat-item.defaults.js';
 import { insertDefaultPaymentMethods } from '../../payments/method/payment-method.defaults.js';
 import type { CreateShopDto, UpdateShopDto } from './dto/shop.dto.js';
+import { shops } from './schemas/shop.schema.js';
 import { ShopRepository } from './shop.repository.js';
 
 @Injectable()
@@ -25,7 +28,15 @@ export class ShopService {
   // A new shop, its owner and its starting roles are created together or not at all.
   async create(ctx: RequestContext, dto: CreateShopDto) {
     return this.db.transaction(async (tx) => {
-      const shop = await this.repo.insert(dto, tx);
+      // The shops of one owner are a group (chapter 37). An owner's second shop joins the group
+      // of their first; a first shop is a group of its own, under its own id.
+      const [first] = await tx
+        .select({ groupId: shops.groupId })
+        .from(accountShops).innerJoin(shops, eq(shops.id, accountShops.shopId))
+        .where(and(eq(accountShops.accountId, ctx.accountId), eq(accountShops.isOwner, true)))
+        .orderBy(shops.createdAt, shops.id).limit(1);
+      const id = randomUUID();
+      const shop = await this.repo.insert({ ...dto, id, groupId: first?.groupId ?? id }, tx);
       if (!shop) throw new AppError('SHOP_CODE_TAKEN');
       await tx.insert(accountShops).values({ accountId: ctx.accountId, shopId: shop.id, isOwner: true });
       await tx.insert(roles).values(

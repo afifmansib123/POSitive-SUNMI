@@ -55,6 +55,7 @@ export function Frame({ access, shops }: { access: Access; shops: number }) {
         <span className="grow" />
         <span data-testid="person">{access.employee?.name ?? t('owner')}</span>
         <LanguageButton />
+        {shops > 1 && access.isOwner ? <Link className="quiet" data-testid="owner-view" href="/owner">{t('oTitle')}</Link> : null}
         {shops > 1 ? <Link className="quiet" data-testid="switch-shop" href="/shops">{t('switchShop')}</Link> : null}
         <SignOutButton />
       </div>

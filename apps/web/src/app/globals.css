@@ -10,6 +10,8 @@ html { font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans Bengali', '
 body { margin: 0; }
 main { max-width: 1180px; margin: 0 auto; padding: var(--step); }
 main.narrow { max-width: 420px; padding-top: 48px; }
+main.owner { padding-top: 24px; }
+main.owner section > h2 { margin: 16px 0 8px; }
 h1 { font-size: 1.25rem; margin: 0; }
 h2 { font-size: 1.1rem; margin: 0 0 var(--step); }
 h3 { font-size: 0.95rem; margin: var(--step) 0 6px; }

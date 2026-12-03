@@ -5,7 +5,8 @@ import type { Tx } from '../catalogue/catalogue-writer.js';
 import { customers, storeCreditEntries, type StoreCreditEntry } from './schemas/customer.schema.js';
 
 export interface CreditChange {
-  shopId: string;
+  shopId: string; // where it happens: written on the ledger entry
+  groupId: string; // whose customers these are: the shop's group (chapter 37)
   customerId: string;
   type: StoreCreditEntry['type'];
   amount: number; // + issued, - used
@@ -39,14 +40,14 @@ export class StoreCreditService {
       .update(customers)
       .set({ creditBalance: sql`${customers.creditBalance} + ${c.amount}` })
       .where(and(
-        eq(customers.id, c.customerId), eq(customers.shopId, c.shopId),
+        eq(customers.id, c.customerId), eq(customers.groupId, c.groupId),
         // Spending needs a customer who is still on the list and a balance that covers it.
         // Credit that is GIVEN (a credit note that arrives late) is never turned away.
         c.amount < 0 && !c.mayGoBelowZero ? and(isNull(customers.deletedAt), gte(customers.creditBalance, -c.amount)) : undefined,
       ))
       .returning({ balance: customers.creditBalance });
     if (!after) {
-      const [customer] = await tx.select({ balance: customers.creditBalance }).from(customers).where(and(eq(customers.id, c.customerId), eq(customers.shopId, c.shopId), isNull(customers.deletedAt)));
+      const [customer] = await tx.select({ balance: customers.creditBalance }).from(customers).where(and(eq(customers.id, c.customerId), eq(customers.groupId, c.groupId), isNull(customers.deletedAt)));
       if (!customer) throw new AppError('CUSTOMER_NOT_FOUND');
       throw new AppError('STORE_CREDIT_INSUFFICIENT', { balance: customer.balance, wanted: -c.amount });
     }

@@ -61,6 +61,8 @@ import { StockService } from './stock/stock.service.js';
 import { CustomerService } from './customers/customer.service.js';
 import { CustomersController } from './customers/customers.controller.js';
 import { StoreCreditService } from './customers/store-credit.service.js';
+import { OwnerController } from './owner/owner.controller.js';
+import { OwnerService } from './owner/owner.service.js';
 import { ReportService } from './reports/report.service.js';
 import { ReportsController } from './reports/reports.controller.js';
 
@@ -68,7 +70,7 @@ import { ReportsController } from './reports/reports.controller.js';
   imports: [JwtModule.register({ global: true, secret: env.JWT_SECRET })],
   controllers: [
     HealthController, AuthController, ShopController, TerminalController,
-    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController, StockController, PurchasingController, CustomersController, ReportsController,
+    RoleController, EmployeeController, PinController, SettingsController, AuditController, CatalogueController, PricingController, SalesController, PaymentsController, RefundsController, StockController, PurchasingController, CustomersController, ReportsController, OwnerController,
   ],
   providers: [
     AuthService, ShopRepository, ShopService, TerminalService, RoleService,
@@ -76,7 +78,7 @@ import { ReportsController } from './reports/reports.controller.js';
     CatalogueWriter, UnitService, CategoryService, ProductService, ImportService, CatalogueSyncService,
     VatItemService, PromotionService, PricingService,
     ActorService, ShiftService, SaleService, HeldSaleService, RefundService, VoidService,
-    StockService, StockDocumentService, StockQueryService, ReportService, PurchasingService, ReorderService, SupplierReturnService, CustomerService, StoreCreditService,
+    StockService, StockDocumentService, StockQueryService, ReportService, PurchasingService, ReorderService, SupplierReturnService, CustomerService, StoreCreditService, OwnerService,
     PaymentMethodService, ProviderPaymentService, SalePaymentService, ReconciliationService,
     // The one place that decides which provider the backend talks to. A real provider is one more line here.
     { provide: PAYMENT_PROVIDER, useFactory: () => (env.PAYMENT_PROVIDER === 'test' ? new TestProvider() : null) },

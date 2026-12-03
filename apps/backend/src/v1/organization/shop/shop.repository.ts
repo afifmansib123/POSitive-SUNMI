@@ -13,6 +13,12 @@ export class ShopRepository {
     return row;
   }
 
+  // The group a shop belongs to: every lookup of a customer starts here (chapter 37).
+  async groupOf(shopId: string): Promise<string> {
+    const [row] = await this.db.select({ groupId: shops.groupId }).from(shops).where(eq(shops.id, shopId));
+    return row!.groupId;
+  }
+
   async insert(values: NewShop, tx: Pick<Db, 'insert'> = this.db): Promise<Shop | undefined> {
     // A taken shop code gives no row back instead of a database error.
     const [row] = await tx.insert(shops).values(values).onConflictDoNothing({ target: shops.code }).returning();

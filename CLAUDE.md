@@ -525,12 +525,31 @@ after the code, from the code:
   only while the backend answers, and asks before it sells (chapter 36).
 - A phone number is stored as `normalisePhone` gives it; a card code as `formatCustomerCode`
   (`packages/documents`). Both sides use these and nothing else.
-- A customer belongs to the shop in `customers.shop_id` until the second shop exists; an entry
-  of the ledger records the shop it happened in.
+- A customer belongs to a GROUP (chapter 37); an entry of the ledger records the shop it
+  happened in.
 - In a subquery written with `sql`, name the outer table in full (`"customers"."id"`): Drizzle
   writes `${table.column}` there without its table.
 - The back office makes every file from the tables on the page (`lib/export.ts`). Do not add
   an export to the backend for a page.
+
+### Two shops of one owner (chapter 37)
+
+- The shops of one owner are a group: `shops.group_id`, the id of the owner's first shop. It is
+  set when a shop is made (`ShopService.create`) and asked with `ShopRepository.groupOf`.
+  Never work a group out from `account_shops` at a request. Anything that inserts a shop
+  without `ShopService` (a seed, a script) must name the group.
+- Customers, their phone, their card code and their store credit are the group's. Find a
+  customer by `group_id`, never by `shop_id`; `shop_id` on a customer or a ledger entry only
+  says where. `StoreCreditService.change` takes both.
+- Everything else is still one shop's: catalogue, prices, stock, costs, sales, numbers, staff,
+  settings. A document of one shop is not opened from the other (the ledger's `here`).
+- The owner's view (`OwnerService`) has no SQL of its own: each shop's figures are that shop's
+  own reports, and "together" is their sum. Only counts and money are added.
+- A route that is about all of an owner's shops is asked without a shop and decided by
+  `account_shops.is_owner`, not by a permission.
+- A figure in a check is worked out by hand BEFORE the check runs, with the engine's rounding
+  (the first of three takes the share rounded down), and when the page disagrees, find out
+  which of the two is wrong before changing either.
 
 ## Pricing
 

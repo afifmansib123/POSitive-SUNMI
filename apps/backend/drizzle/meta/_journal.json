@@ -92,6 +92,13 @@
       "when": 1796219137775,
       "tag": "0012_customers_store_credit",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796291004450,
+      "tag": "0013_shop_groups",
+      "breakpoints": true
     }
   ]
 }

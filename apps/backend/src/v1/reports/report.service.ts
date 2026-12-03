@@ -145,19 +145,21 @@ export class ReportService {
   }
 
   // ----- store credit (WS-081) -----
-  // What the shop owes its customers NOW, and what was given and spent within the range.
+  // What is owed to customers NOW, and what was given and spent within the range.
   // Both are read: the balances from the customers, the movements from the ledger.
+  // Since chapter 37 customers are the group's: what is owed is owed by the owner's shops
+  // together, and so is `holders`. What moved is what moved in THIS shop.
   async storeCredit(shopId: string, range: Range) {
     const [now] = await this.rows<{ outstanding: number; customers: number }>(sql`
       select coalesce(sum(credit_balance), 0)::float8 as outstanding, count(*) filter (where credit_balance <> 0)::int as customers
-      from customers where shop_id = ${shopId}`);
+      from customers where group_id = (select group_id from shops where id = ${shopId})`);
     const moved = await this.rows<{ type: string; entries: number; amount: number }>(sql`
       select type, count(*)::int as entries, sum(amount)::float8 as amount from store_credit_entries
       where shop_id = ${shopId} and at >= ${range.start} and at < ${range.end} group by 1`);
     const of = (type: string) => moved.find((m) => m.type === type) ?? { entries: 0, amount: 0 };
     const holders = await this.rows<{ id: string; code: string; name: string; phone: string; balance: number }>(sql`
       select id, code, name, phone, credit_balance::float8 as balance from customers
-      where shop_id = ${shopId} and credit_balance <> 0 order by credit_balance desc, name limit 50`);
+      where group_id = (select group_id from shops where id = ${shopId}) and credit_balance <> 0 order by credit_balance desc, name limit 50`);
     return {
       from: range.from, to: range.to, outstanding: now!.outstanding, customers: now!.customers,
       issued: { entries: of('refund').entries, amount: of('refund').amount },

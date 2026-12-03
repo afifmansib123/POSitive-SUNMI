@@ -163,7 +163,7 @@ export class RefundService {
         // Store credit (chapter 35): issued here, with the credit note, or not at all. After the
         // sale's row and the stock rows, so the customer's row is the last one locked.
         const credit = payments.filter((p) => p.method === 'store_credit').reduce((a, p) => a + p.amount, 0);
-        if (credit && sale.customerId) await this.storeCredit.change(tx, { shopId, customerId: sale.customerId, type: 'refund', amount: credit, at: refundedAt, refundId: id, employeeId });
+        if (credit && sale.customerId) await this.storeCredit.change(tx, { shopId, groupId: shop!.groupId, customerId: sale.customerId, type: 'refund', amount: credit, at: refundedAt, refundId: id, employeeId });
         await this.audit.record({ ...ctx, employeeId: employeeId ?? undefined }, {
           action: 'refund.create', entity: 'refund', entityId: id,
           after: { creditNoteNo: dto.creditNoteNo, invoiceNo: sale.invoiceNo, total: dto.totals.total, reason: dto.reason, offline: dto.offline, flags: all.map((f) => f.code) },

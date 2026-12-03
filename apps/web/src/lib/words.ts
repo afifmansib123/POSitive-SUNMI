@@ -858,6 +858,21 @@ export const WORDS = {
   rcAdjusted: ['Changed by hand', 'হাতে পরিবর্তন'],
   rcHolders: ['Customers who hold store credit', 'যে গ্রাহকদের স্টোর ক্রেডিট আছে'],
   rcNoHolders: ['No customer holds store credit.', 'কোনো গ্রাহকের স্টোর ক্রেডিট নেই।'],
+  // ----- the owner's view (chapter 37) -----
+  oTitle: ['Your shops', 'আপনার দোকানগুলো'],
+  oLink: ['Your shops side by side', 'আপনার দোকানগুলো পাশাপাশি'],
+  oPick: ['Pick a shop', 'দোকান বাছুন'],
+  oTogether: ['Together', 'একসাথে'],
+  oEnter: ['Open {shop}', '{shop} খুলুন'],
+  oFigures: ['Sales and stock', 'বিক্রয় ও স্টক'],
+  oStockValue: ['Stock now, at cost', 'এখনকার স্টক, ক্রয়মূল্যে'],
+  oStockItems: ['Items in stock lists', 'স্টক তালিকায় আইটেম'],
+  oBelowZero: ['Items below zero', 'শূন্যের নিচে আইটেম'],
+  oBelowZeroNote: ['{n} below zero', '{n}টি শূন্যের নিচে'],
+  oPayments: ['Taken, by method', 'পদ্ধতি অনুযায়ী গৃহীত'],
+  oExpected: ['Expected together, after fees and refunds', 'ফি ও ফেরতের পর একসাথে প্রত্যাশিত'],
+  oVat: ['VAT, net of credit notes', 'ভ্যাট, ক্রেডিট নোট বাদে'],
+  oExempt: ['Exempt (value)', 'অব্যাহতি (মূল্য)'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type Word = keyof typeof WORDS;

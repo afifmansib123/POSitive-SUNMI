@@ -13,7 +13,7 @@ let shop = (await db.query("select id from shops where code = 'BIG1'")).rows[0];
 if (!shop) {
   const started = Date.now();
   await db.query('begin');
-  shop = (await db.query("insert into shops (code, name, catalogue_rev) values ('BIG1', 'Timing shop', 1) returning id")).rows[0];
+  shop = (await db.query("insert into shops (id, group_id, code, name, catalogue_rev) select g, g, 'BIG1', 'Timing shop', 1 from (select gen_random_uuid() as g) x returning id")).rows[0];
   const owner = (await db.query("select id from accounts where email = 'owner@positive.test'")).rows[0];
   await db.query('insert into account_shops (account_id, shop_id, is_owner) values ($1, $2, true)', [owner.id, shop.id]);
   const terminal = (await db.query("insert into terminals (shop_id, serial, code, name, device_type) values ($1, 'BIG-TIMING-0001', 'T1', 'Counter', 'counter') returning id", [shop.id])).rows[0];
